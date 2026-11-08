@@ -1,0 +1,69 @@
+# 01-architecture: AWS構成
+
+## 全体像
+
+| 層 | 構成 |
+|---|---|
+| フロントエンド | S3 + CloudFront の静的SPA |
+| 認証 | Cognito(サインアップ無効、ユーザーは手動作成) |
+| API | API Gateway(HTTP)+ Lambda(議論作成、一覧、履歴取得) |
+| 議論エンジン | Step Functions + Lambda(発言生成)+ Bedrock |
+| 保存 | DynamoDB(Debates、Messages、Connections) |
+| リアルタイム配信 | API Gateway WebSocket + Lambda(接続・購読、配信) |
+
+## 処理の流れ
+
+1. ブラウザがWebSocketに接続し、議論IDを購読する。
+2. ブラウザがHTTP APIでテーマを投入する。議論IDが即座に返る。
+3. Step Functionsが1ターンずつ発言を生成し、Messagesに保存する。
+4. DynamoDB Streamsが保存を検知し、配信Lambdaが購読中の接続へ送信する。
+5. 規定ターン後に完了を保存し、完了通知を送る。
+
+- 議論エンジンは「保存するだけ」。配信はStreams経由で切り離されている。
+
+## CDKスタック分割
+
+| スタック | 内容 | 依存 |
+|---|---|---|
+| AuthStack | Cognito(セルフサインアップ無効、ユーザーは手動作成) | なし |
+| DataStack | Debates、Messages、Connections | なし |
+| EngineStack | Step Functions、発言生成Lambda、Bedrock呼び出し権限 | Data |
+| ApiStack | HTTP API、Cognito JWT認可 | Auth、Data、Engine |
+| RealtimeStack | WebSocket API、接続・購読Lambda、配信Lambda(Streamsトリガー) | Auth、Data |
+| WebStack | S3 + CloudFront(SPA、静的なイラスト) | Api、Realtime |
+
+- 公開時の変更点は、Cognitoのセルフサインアップ有効化と利用上限の追加のみ。
+
+## 各サービスの位置づけ
+
+| サービス | 役割 |
+|---|---|
+| Step Functions | 進行制御のみ。ターンの順序、繰り返し、終了判定を管理する。Lambdaの15分上限の影響を受けず、失敗したターンだけ再試行できる |
+| Bedrock | Converse APIで呼ぶ。モデルが違っても同じ呼び出し形式で扱える |
+| DynamoDB Streams | Messagesの変更を検知して配信Lambdaを起動する(下表) |
+
+### DynamoDB Streams
+
+| 項目 | 内容 |
+|---|---|
+| StreamViewType | NEW_IMAGE(発言をそのまま配信できる) |
+| イベント | INSERTのみに絞る(フィルタ) |
+| 保持期間 | 24時間。それ以前の欠落分は、Messagesの直接参照で補う |
+| 重複 | Lambdaの再試行で重複し得る。`turn` で排除する |
+| 失敗時 | バッチ単位で再試行され後続が止まるため、再試行上限と失敗時の送信先(SQSなど)を設定する |
+
+## 実装時の制約
+
+| 項目 | 内容 | 対応 |
+|---|---|---|
+| WebSocketの認証 | ブラウザはハンドシェイクにヘッダーを付けられない | トークンをクエリ文字列で渡し、`$connect` のLambdaオーソライザーで検証 |
+| 接続の寿命 | アイドル10分、最大2時間で切断される | 定期pingと自動再接続 |
+| 再接続時の欠落 | 切断中の発言を取り逃す | 「購読 → 履歴取得」の順に行い、`turn` で重複を排除 |
+| Bedrockのモデル | リージョンごとにモデルアクセスの有効化が必要。モデルによっては推論プロファイル指定が必要 | モデルIDはコードに固定せず `participants` で持つ |
+
+## 検討事項(未決)
+
+- Step Functionsから発言生成を呼ぶ方法: Lambda経由(独自ロジックを含められる)か、BedrockのSDK直接統合(往復1回、自作コード不要、監視対象が減る)か。発言生成に独自ロジックが必要かで決める。
+- ワークフロー種別(Standard / Express)の選択。
+- 利用可能な画像生成・テキスト生成モデルの、対象リージョンでの提供状況の確認。
+- リソース名の接頭辞を `agorawl` に統一するか(推奨、未確認)。
