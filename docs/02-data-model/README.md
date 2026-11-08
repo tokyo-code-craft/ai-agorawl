@@ -6,9 +6,21 @@
 
 | テーブル | キー | 主な属性 | 備考 |
 |---|---|---|---|
-| Debates | PK: `debateId` | `ownerId`、`theme`、`status`(running / done / failed)、`participants`、`judges`、`maxTurns`、`createdAt` | 議論1件の設定と状態。エンジンが参照する設定の正本 |
-| Messages | PK: `debateId`、SK: `turn`(数値) | `role`、`modelId`、`content`、`createdAt` | Streams有効(NEW_IMAGE)。`turn` が表示順と重複排除のキー |
-| Connections | PK: `connectionId` | `debateId`、`userId`、`ttl` | `debateId` にGSI。配信先の検索に使う |
+| Debates | PK: `debateId` | `ownerId`、`theme`、`status`(running / done / failed)、`participants`、`judges`、`maxTurns`、`createdAt`、`listKey` | 議論1件の設定と状態。エンジンが参照する設定の正本。GSIは `byCreatedAt` |
+| Messages | PK: `debateId`、SK: `turn`(数値) | `role`、`modelId`、`content`、`createdAt` | Streams有効(NEW_IMAGE)。`turn` が表示順と重複排除のキー。GSIなし |
+| Connections | PK: `connectionId` | `debateId`、`userId`、`ttl` | GSIは `byDebateId`。配信先の検索に使う |
+
+## GSI
+
+| テーブル | インデックス名 | PK | SK | 射影 | 用途 | 状態 |
+|---|---|---|---|---|---|---|
+| Debates | `byCreatedAt` | `listKey`(常に `"ALL"`) | `createdAt` | ALL | 議論の一覧(全件、新しい順) | 確定 |
+| Connections | `byDebateId` | `debateId` | なし | KEYS_ONLY | 配信Lambdaが、議論を購読中の接続IDを検索する | 確定 |
+
+- Messagesは「議論IDごとに `turn` 順」の取得だけなので、主キーで足りる。
+- 議論の一覧は、作成者に関係なく全件を対象にする(→ `04-app`)。
+- `byCreatedAt` は全件が1つのパーティションに集まる。本システムの書き込み量では問題にならない。
+- GSIへの反映は結果整合性で、購読直後のごく短い間は配信Lambdaから接続が見えない場合がある。取り逃した発言は、「購読 → 履歴取得」の順序と `turn` の重複排除で補う。
 
 ## 識別子
 
@@ -75,7 +87,7 @@
 
 ## 未決
 
-- 各属性の型、`ttl` の値、GSIの詳細。
+- 各属性の型、`ttl` の値。
 - 設定の検証ルール(`maxTurns` の上限・下限、テーマの最大文字数、モデルIDの形式)。
 - `verdict` の詳細(判定機能を作るときに決める)
   - 保存先: Debatesの属性か、Messagesの判定ターンか。

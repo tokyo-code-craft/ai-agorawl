@@ -10,6 +10,7 @@
 | SPA | 議論の経過をリアルタイムに表示する(S3 + CloudFront) |
 
 - HTTP APIはサーバーからブラウザへ自発的に送れないため、配信にはWebSocketを使う。生成そのものにはどちらのAPIも関与しない。
+- 議論の一覧は、作成者に関係なく全件を新しい順に返す(DebatesのGSI `byCreatedAt` → `02-data-model`)。
 
 ## 時系列(新規の議論)
 
