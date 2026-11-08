@@ -28,6 +28,7 @@
 | 議論役 | 賛成・反対・司会の3役。別モデル同士で対戦 | 確定 |
 | 開発方法 | Claude Code。仕様は `docs/` のマークダウン経由で管理 | 確定 |
 | リポジトリ | モノレポ(1リポジトリ) | 確定 |
+| PRレビュー | PRの作成・更新時に、GitHub Actions(`anthropics/claude-code-action`)でClaudeが自動レビューし、PRにコメントする。認証はClaudeのサブスクリプション(Max)のトークン(Secret: `CLAUDE_CODE_OAUTH_TOKEN`) | 確定 |
 
 ## 領域の一覧(目次)
 
