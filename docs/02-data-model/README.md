@@ -85,10 +85,55 @@
 - 開発初期は `judges` を使わないため、`verdict` も生成されない。
 - 詳細(下記の未決)は、判定機能を作るときに決める。
 
+## 属性の型
+
+開発初期の動作確認を優先した初期値。挙動を確認したうえで見直す。
+
+| テーブル | 属性 | 型 | 内容 |
+|---|---|---|---|
+| Debates | `debateId` | 文字列 | UUID v4。HTTP APIが発行する |
+| Debates | `ownerId` | 文字列 | 作成者のCognitoユーザーID(`sub`) |
+| Debates | `theme` | 文字列 | |
+| Debates | `status` | 文字列 | `running` / `done` / `failed`。HTTP APIが `running` で作成する |
+| Debates | `participants` | リスト(マップの配列) | 要素は `role`(文字列)、`modelId`(文字列)、`personaId`(文字列、省略可) |
+| Debates | `judges` | リスト(マップの配列) | 要素は `modelId`(文字列)。省略可 |
+| Debates | `maxTurns` | 数値 | |
+| Debates | `createdAt` | 文字列 | ISO 8601、UTC、ミリ秒まで(例: `2026-11-08T12:34:56.789Z`)。文字列の並びが時刻順になる |
+| Debates | `listKey` | 文字列 | 常に `"ALL"` |
+| Debates | `verdict` | マップ | 詳細は未決。省略可 |
+| Messages | `debateId` | 文字列 | |
+| Messages | `turn` | 数値 | 1始まりの連番 |
+| Messages | `role` | 文字列 | `pro` / `con` / `moderator` |
+| Messages | `modelId` | 文字列 | 発言したモデルのID |
+| Messages | `content` | 文字列 | 発言の本文 |
+| Messages | `createdAt` | 文字列 | `Debates.createdAt` と同じ形式 |
+| Connections | `connectionId` | 文字列 | API Gatewayが発行する |
+| Connections | `debateId` | 文字列 | 購読時に設定する。購読前は持たない(GSIに載らない) |
+| Connections | `userId` | 文字列 | 接続したユーザーのCognitoユーザーID(`sub`) |
+| Connections | `ttl` | 数値 | 期限(UNIX秒)。下記 |
+
+### Connectionsの `ttl`
+
+- 値: 接続時刻 + 2時間(7200秒)。WebSocket接続の最大寿命(2時間)に合わせる。
+- 用途: `$disconnect` が呼ばれずに残った接続情報の掃除。通常の削除は `$disconnect` で行う。
+- TTLによる削除は即時ではないため、配信Lambdaは送信先が切断済み(GoneException)なら、その接続情報を削除する。
+
+## 設定の検証ルール
+
+議論の作成時にHTTP APIで検証し、違反なら作成しない。開発初期の初期値で、挙動を確認したうえで見直す。
+
+| 項目 | ルール |
+|---|---|
+| `theme` | 前後の空白を除いて1〜200文字 |
+| `maxTurns` | 整数で4〜20。下限は進行の段階数(立論・反論・再反論・総括) |
+| `participants` | 3要素。`pro`、`con`、`moderator` を1つずつ持つ |
+| `participants` の `modelId` | `pro` と `con` は異なるモデルにする |
+| `modelId` | 1〜200文字。英数字と `. _ : / -` のみ(推論プロファイルのIDやARNを含む)。モデルが実在するかは検証しない(Bedrock呼び出しの失敗で `failed` になる) |
+| `personaId` | 省略可。1〜64文字。英小文字・数字・`-` のみ |
+| `judges` | 省略可。0〜5要素 |
+
 ## 未決
 
-- 各属性の型、`ttl` の値。
-- 設定の検証ルール(`maxTurns` の上限・下限、テーマの最大文字数、モデルIDの形式)。
 - `verdict` の詳細(判定機能を作るときに決める)
   - 保存先: Debatesの属性か、Messagesの判定ターンか。
   - 審判が複数いる場合の形: 審判ごとの結果の配列か、集約後の結果のみか。
