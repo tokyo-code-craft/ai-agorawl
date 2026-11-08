@@ -6,7 +6,7 @@
 
 | テーブル | キー | 主な属性 | 備考 |
 |---|---|---|---|
-| Debates | PK: `debateId` | `ownerId`、`theme`、`status`(running / done / failed)、`participants`、`maxTurns`、`createdAt` | 議論1件の設定と状態 |
+| Debates | PK: `debateId` | `ownerId`、`theme`、`status`(running / done / failed)、`participants`、`judges`、`maxTurns`、`createdAt` | 議論1件の設定と状態。エンジンが参照する設定の正本 |
 | Messages | PK: `debateId`、SK: `turn`(数値) | `role`、`modelId`、`content`、`createdAt` | Streams有効(NEW_IMAGE)。`turn` が表示順と重複排除のキー |
 | Connections | PK: `connectionId` | `debateId`、`userId`、`ttl` | `debateId` にGSI。配信先の検索に使う |
 
@@ -24,18 +24,52 @@
 
 ## 起動入力(エンジンへ)
 
-- 内容: 議論ID、テーマ、`participants`(役割とモデルの対応)、最大ターン数。
-- `participants` は、役割ごとにモデルIDを持つ。モデルIDはコードに固定しない。
+| 項目 | 内容 | 状態 |
+|---|---|---|
+| 内容 | 議論ID(`debateId`)のみ | 確定 |
+| 設定の取得 | エンジンは議論IDでDebatesを読み、議論の設定を取得する | 確定 |
+
+```json
+{ "debateId": "…" }
+```
+
+- HTTP APIは、議論の設定をDebatesに保存してから、議論IDだけを渡してエンジンを起動する。
+- 設定の正本はDebatesの1か所のみ。起動入力と保存内容の食い違いは起こらない。
+
+## 議論の設定(Debatesに保存)
+
+| 項目 | 内容 | 状態 |
+|---|---|---|
+| `theme` | 議論のテーマ | 確定 |
+| `maxTurns` | 最大ターン数。議論ごとに自由に設定できる | 確定 |
+| `participants` | 役割ごとの参加者の配列。要素は `role`、`modelId`、`personaId` | 確定 |
+| `participants[].role` | 役割(`pro` / `con` / `moderator`) | 確定 |
+| `participants[].modelId` | BedrockのモデルID。コードに固定しない | 確定 |
+| `participants[].personaId` | 人格の参照(→ `05-persona-illustration`)。人格定義は別に管理する | 確定 |
+| `judges` | 審判の配列。要素は `modelId`。人数を設定で増減できる(→ `03-engine`) | 確定 |
+
+```json
+{
+  "theme": "…",
+  "maxTurns": 7,
+  "participants": [
+    { "role": "pro",       "modelId": "…", "personaId": "…" },
+    { "role": "con",       "modelId": "…", "personaId": "…" },
+    { "role": "moderator", "modelId": "…", "personaId": "…" }
+  ],
+  "judges": [ { "modelId": "…" } ]
+}
+```
+
+- 開発初期は最低限の設定で動かして検証する。`personaId` と `judges` は項目として定義するが、初期の実装では使わない(省略可)。
 
 ## 検討中(推奨、未確認)
 
 | 項目 | 内容 |
 |---|---|
-| `participants` の `personaId` | 人格を参照する(→ `05-persona-illustration`)。人格定義は別に管理する |
-| `judges` | 審判の設定(モデルの一覧)。人数を設定で増減できる(→ `03-engine`) |
 | Debatesの `verdict` | 判定結果(基準別スコア、理由、勝者)を保存する |
 
 ## 未決
 
 - 各属性の型、`ttl` の値、GSIの詳細。
-- 起動入力のスキーマの確定(`contract/` に定義する)。
+- 設定の検証ルール(`maxTurns` の上限・下限、テーマの最大文字数、モデルIDの形式)。
