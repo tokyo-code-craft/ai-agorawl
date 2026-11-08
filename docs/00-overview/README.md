@@ -13,7 +13,7 @@
 | システム名(英語) | Agorawl(agora + brawl) | 確定 |
 | 日本語名 | AI言い合いバトル | 確定 |
 | リポジトリ名 | `<屋号のGitHub organization>/ai-agorawl` | 確定 |
-| リソース名の接頭辞 | `agorawl` に統一 | 推奨(未確認) |
+| リソース名の接頭辞 | `agorawl` に統一(CloudFormationのスタック名は `Agorawl` + スタック名。例: `AgorawlData`) | 確定 |
 
 ## 確定している方針
 

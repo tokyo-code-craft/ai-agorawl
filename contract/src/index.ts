@@ -1,0 +1,140 @@
+// エンジンとアプリの共通の取り決め。仕様: docs/02-data-model/README.md
+
+/** 議論の役割 */
+export type Role = 'pro' | 'con' | 'moderator';
+
+/** 議論の状態 */
+export type DebateStatus = 'running' | 'done' | 'failed';
+
+/** 参加者(役割ごとのモデルと人格) */
+export interface Participant {
+  role: Role;
+  /** BedrockのモデルID(推論プロファイルのIDを含む) */
+  modelId: string;
+  /** 人格の参照。開発初期は使わない */
+  personaId?: string;
+}
+
+/** 審判。開発初期は使わない */
+export interface Judge {
+  modelId: string;
+}
+
+/** Debatesテーブルの項目 */
+export interface Debate {
+  debateId: string;
+  /** 作成者のCognitoユーザーID(sub) */
+  ownerId: string;
+  theme: string;
+  status: DebateStatus;
+  participants: Participant[];
+  judges?: Judge[];
+  /** 5〜19の奇数 */
+  maxTurns: number;
+  /** ISO 8601(UTC、ミリ秒まで) */
+  createdAt: string;
+  /** 一覧用GSIのパーティションキー。常に LIST_KEY */
+  listKey: typeof LIST_KEY;
+  /** 判定結果。詳細は未決 */
+  verdict?: Record<string, unknown>;
+}
+
+/** Messagesテーブルの項目 */
+export interface Message {
+  debateId: string;
+  /** 1始まりの連番 */
+  turn: number;
+  role: Role;
+  modelId: string;
+  content: string;
+  /** ISO 8601(UTC、ミリ秒まで) */
+  createdAt: string;
+}
+
+/** Connectionsテーブルの項目 */
+export interface Connection {
+  connectionId: string;
+  /** 購読前は持たない */
+  debateId?: string;
+  userId: string;
+  /** 期限(UNIX秒) */
+  ttl: number;
+}
+
+/** エンジン(Step Functions)の起動入力 */
+export interface EngineStartInput {
+  debateId: string;
+}
+
+/** Debates.listKey の固定値 */
+export const LIST_KEY = 'ALL' as const;
+
+/** GSIの名前 */
+export const INDEX_NAMES = {
+  debatesByCreatedAt: 'byCreatedAt',
+  connectionsByDebateId: 'byDebateId',
+} as const;
+
+/** 設定の検証ルール */
+export const LIMITS = {
+  themeMaxLength: 200,
+  minTurns: 5,
+  maxTurns: 19,
+  modelIdMaxLength: 200,
+  personaIdMaxLength: 64,
+  maxJudges: 5,
+} as const;
+
+/** 議論の設定を検証し、違反の一覧を返す(空なら妥当) */
+export function validateDebateSettings(input: {
+  theme: string;
+  maxTurns: number;
+  participants: Participant[];
+  judges?: Judge[];
+}): string[] {
+  const errors: string[] = [];
+  const theme = input.theme.trim();
+  if (theme.length < 1 || theme.length > LIMITS.themeMaxLength) {
+    errors.push(`theme は前後の空白を除いて1〜${LIMITS.themeMaxLength}文字にしてください`);
+  }
+
+  const t = input.maxTurns;
+  if (!Number.isInteger(t) || t < LIMITS.minTurns || t > LIMITS.maxTurns || t % 2 === 0) {
+    errors.push(`maxTurns は${LIMITS.minTurns}〜${LIMITS.maxTurns}の奇数にしてください`);
+  }
+
+  const roles: Role[] = ['pro', 'con', 'moderator'];
+  const ps = input.participants;
+  const hasEachOnce = ps.length === 3 && roles.every((r) => ps.filter((p) => p.role === r).length === 1);
+  if (!hasEachOnce) {
+    errors.push('participants は pro、con、moderator を1つずつ持つ3要素にしてください');
+  } else {
+    const pro = ps.find((p) => p.role === 'pro')!;
+    const con = ps.find((p) => p.role === 'con')!;
+    if (pro.modelId === con.modelId) {
+      errors.push('pro と con には異なるモデルを指定してください');
+    }
+  }
+
+  for (const p of ps) {
+    if (!isValidModelId(p.modelId)) errors.push(`modelId が不正です: ${p.modelId}`);
+    if (p.personaId !== undefined && !/^[a-z0-9-]{1,64}$/.test(p.personaId)) {
+      errors.push(`personaId が不正です: ${p.personaId}`);
+    }
+  }
+
+  if (input.judges !== undefined) {
+    if (input.judges.length > LIMITS.maxJudges) {
+      errors.push(`judges は0〜${LIMITS.maxJudges}要素にしてください`);
+    }
+    for (const j of input.judges) {
+      if (!isValidModelId(j.modelId)) errors.push(`modelId が不正です: ${j.modelId}`);
+    }
+  }
+
+  return errors;
+}
+
+function isValidModelId(id: string): boolean {
+  return id.length >= 1 && id.length <= LIMITS.modelIdMaxLength && /^[A-Za-z0-9._:/-]+$/.test(id);
+}

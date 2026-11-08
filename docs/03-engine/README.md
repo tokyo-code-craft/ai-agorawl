@@ -44,12 +44,23 @@
 - 各ターンで前の発言履歴を次の発言の入力にする。
 - 出力: 話者、モデル名、内容、ターン番号を発言ごとにMessagesへ保存する。
 
-## Step Functionsの状態遷移(概念)
+## Step Functionsの状態遷移
 
-1. 初期化: 起動入力の議論IDでDebatesから設定を読み込む。`status` を `running`、ターン番号を1にする。
-2. 発言生成: ターンに対応する役割とモデルでLambdaを呼び、発言を保存する。
-3. 終了判定: 規定ターン数に達したか。未達なら2へ戻る。
-4. 完了処理: `status` を `done` にする。失敗時は `failed`。
+1. 初期化: Step FunctionsからDynamoDBを直接更新し、Debatesの `status` を `running` にする。更新後の項目から `maxTurns` を取り出し、ターン番号を1にする。議論IDがDebatesにない場合は失敗とする。
+2. 発言生成: 発言生成Lambdaを呼ぶ。
+3. 終了判定: ターン番号が `maxTurns` 未満なら、ターン番号を1増やして2へ戻る。
+4. 完了処理: Step FunctionsからDynamoDBを直接更新し、`status` を `done` にする。
+5. 失敗時: どの状態で失敗しても、`status` を `failed` にして実行を失敗で終える。
+
+### 発言生成Lambdaの入出力
+
+| 項目 | 内容 |
+|---|---|
+| 入力 | `{ "debateId": "…", "turn": 1 }` |
+| 出力 | `{ "debateId": "…", "turn": 1 }` |
+
+- `maxTurns` はStep Functionsの状態で保持し、Lambdaには渡さない。Lambdaは議論IDでDebatesとMessagesを読む。
+- 再試行の対象になるエラーは、エラー名 `TransientError` で返す。
 
 ### 実行方式と失敗時の扱い
 
@@ -62,8 +73,6 @@
 | 再試行しないエラー | 上記以外(設定の誤り、モデルIDの誤りなど)。`status` を `failed` にして終了する | 確定 |
 | Lambdaのタイムアウト | 2分 | 確定 |
 | 二重保存の防止 | Messagesへの保存は、同じ `debateId` と `turn` の発言がない場合のみ書く条件付き書き込みにする。既にあれば保存済みとして次へ進む | 確定 |
-
-- Lambdaの入出力の詳細は未決。
 
 ## Bedrockの呼び出し設定
 

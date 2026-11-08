@@ -21,3 +21,4 @@
 | 2026-11-08 | PRの自動レビューは GitHub Actions(`anthropics/claude-code-action` + `code-review` プラグイン)で行い、認証はMaxプランのサブスクリプションのトークンを使う | どのプランでも使え、利用はサブスクリプションの枠内に収まる | Anthropic管理のCode Review(Team/Enterprise限定)、APIキー(従量課金) | 確定 |
 | 2026-11-08 | PRの自動レビューの観点とコメントの言語(日本語)を `CLAUDE.md` の短い節に書く | レビューは `CLAUDE.md` に従うため。指定がないとコメントが英語になる。本リポジトリ固有の確認点(仕様と実装の整合、決定記録の追記漏れなど)を重点的に見させる。普段の作業でも読み込まれるため短くする | 観点を書かない(一般的なバグ確認とルール確認のみになる)、ワークフローのプロンプトに書く | 確定 |
 | 2026-11-08 | 実装言語はTypeScriptに統一する(CDK、Lambda、SPA、`contract/`) | CDKとLambdaを同じ言語で書け、`contract/` の型定義を `engine/`・`app/`・`infra/` で共有できる | Python(CDKとSPAで言語が分かれ、型の共有ができない) | 確定 |
+| 2026-11-09 | リソース名の接頭辞を `agorawl` に統一する(詳細は `01-architecture/decisions.md`) | 同じアカウント内で本システムのリソースを見分けられる | 接頭辞なし | 確定 |
