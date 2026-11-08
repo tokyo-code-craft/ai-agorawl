@@ -43,6 +43,7 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 - `app/web/` : SPA
 - `infra/` : CDK(全スタック)
 - `tools/` : 開発用CLI(イラスト生成など)。本番スタックには含めない
+- `.github/workflows/` : GitHub Actions(PRの自動レビュー)
 - `video/` : 解説動画の自動生成
 - `docs/` : 仕様の正本
 
