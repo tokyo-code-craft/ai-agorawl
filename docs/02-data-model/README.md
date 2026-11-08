@@ -6,9 +6,21 @@
 
 | テーブル | キー | 主な属性 | 備考 |
 |---|---|---|---|
-| Debates | PK: `debateId` | `ownerId`、`theme`、`status`(running / done / failed)、`participants`、`maxTurns`、`createdAt` | 議論1件の設定と状態 |
-| Messages | PK: `debateId`、SK: `turn`(数値) | `role`、`modelId`、`content`、`createdAt` | Streams有効(NEW_IMAGE)。`turn` が表示順と重複排除のキー |
-| Connections | PK: `connectionId` | `debateId`、`userId`、`ttl` | `debateId` にGSI。配信先の検索に使う |
+| Debates | PK: `debateId` | `ownerId`、`theme`、`status`(running / done / failed)、`participants`、`judges`、`maxTurns`、`createdAt`、`listKey` | 議論1件の設定と状態。エンジンが参照する設定の正本。GSIは `byCreatedAt` |
+| Messages | PK: `debateId`、SK: `turn`(数値) | `role`、`modelId`、`content`、`createdAt` | Streams有効(NEW_IMAGE)。`turn` が表示順と重複排除のキー。GSIなし |
+| Connections | PK: `connectionId` | `debateId`、`userId`、`ttl` | GSIは `byDebateId`。配信先の検索に使う |
+
+## GSI
+
+| テーブル | インデックス名 | PK | SK | 射影 | 用途 | 状態 |
+|---|---|---|---|---|---|---|
+| Debates | `byCreatedAt` | `listKey`(常に `"ALL"`) | `createdAt` | ALL | 議論の一覧(全件、新しい順) | 確定 |
+| Connections | `byDebateId` | `debateId` | なし | KEYS_ONLY | 配信Lambdaが、議論を購読中の接続IDを検索する | 確定 |
+
+- Messagesは「議論IDごとに `turn` 順」の取得だけなので、主キーで足りる。
+- 議論の一覧は、作成者に関係なく全件を対象にする(→ `04-app`)。
+- `byCreatedAt` は全件が1つのパーティションに集まる。本システムの書き込み量では問題にならない。
+- GSIへの反映は結果整合性で、購読直後のごく短い間は配信Lambdaから接続が見えない場合がある。取り逃した発言は、「購読 → 履歴取得」の順序と `turn` の重複排除で補う。
 
 ## 識別子
 
@@ -24,18 +36,106 @@
 
 ## 起動入力(エンジンへ)
 
-- 内容: 議論ID、テーマ、`participants`(役割とモデルの対応)、最大ターン数。
-- `participants` は、役割ごとにモデルIDを持つ。モデルIDはコードに固定しない。
+| 項目 | 内容 | 状態 |
+|---|---|---|
+| 内容 | 議論ID(`debateId`)のみ | 確定 |
+| 設定の取得 | エンジンは議論IDでDebatesを読み、議論の設定を取得する | 確定 |
 
-## 検討中(推奨、未確認)
+```json
+{ "debateId": "…" }
+```
 
-| 項目 | 内容 |
+- HTTP APIは、議論の設定をDebatesに保存してから、議論IDだけを渡してエンジンを起動する。
+- 設定の正本はDebatesの1か所のみ。起動入力と保存内容の食い違いは起こらない。
+
+## 議論の設定(Debatesに保存)
+
+| 項目 | 内容 | 状態 |
+|---|---|---|
+| `theme` | 議論のテーマ | 確定 |
+| `maxTurns` | 最大ターン数。議論ごとに自由に設定できる | 確定 |
+| `participants` | 役割ごとの参加者の配列。要素は `role`、`modelId`、`personaId` | 確定 |
+| `participants[].role` | 役割(`pro` / `con` / `moderator`) | 確定 |
+| `participants[].modelId` | BedrockのモデルID。コードに固定しない | 確定 |
+| `participants[].personaId` | 人格の参照(→ `05-persona-illustration`)。人格定義は別に管理する | 確定 |
+| `judges` | 審判の配列。要素は `modelId`。人数を設定で増減できる(→ `03-engine`) | 確定 |
+
+```json
+{
+  "theme": "…",
+  "maxTurns": 7,
+  "participants": [
+    { "role": "pro",       "modelId": "…", "personaId": "…" },
+    { "role": "con",       "modelId": "…", "personaId": "…" },
+    { "role": "moderator", "modelId": "…", "personaId": "…" }
+  ],
+  "judges": [ { "modelId": "…" } ]
+}
+```
+
+- 開発初期は最低限の設定で動かして検証する。`personaId` と `judges` は項目として定義するが、初期の実装では使わない(省略可)。
+
+## 判定結果(`verdict`)
+
+| 項目 | 内容 | 状態 |
+|---|---|---|
+| 採用 | 審判の判定結果を `verdict` として構造化データで保存する(基準別スコア、理由、勝者) | 確定 |
+| 保存先 | Debatesの属性とし、完了通知に載せる | 推奨 |
+
+- 開発初期は `judges` を使わないため、`verdict` も生成されない。
+- 詳細(下記の未決)は、判定機能を作るときに決める。
+
+## 属性の型
+
+開発初期の動作確認を優先した初期値。挙動を確認したうえで見直す。
+
+| テーブル | 属性 | 型 | 内容 |
+|---|---|---|---|
+| Debates | `debateId` | 文字列 | UUID v4。HTTP APIが発行する |
+| Debates | `ownerId` | 文字列 | 作成者のCognitoユーザーID(`sub`) |
+| Debates | `theme` | 文字列 | |
+| Debates | `status` | 文字列 | `running` / `done` / `failed`。HTTP APIが `running` で作成する |
+| Debates | `participants` | リスト(マップの配列) | 要素は `role`(文字列)、`modelId`(文字列)、`personaId`(文字列、省略可) |
+| Debates | `judges` | リスト(マップの配列) | 要素は `modelId`(文字列)。省略可 |
+| Debates | `maxTurns` | 数値 | |
+| Debates | `createdAt` | 文字列 | ISO 8601、UTC、ミリ秒まで(例: `2026-11-08T12:34:56.789Z`)。文字列の並びが時刻順になる |
+| Debates | `listKey` | 文字列 | 常に `"ALL"` |
+| Debates | `verdict` | マップ | 詳細は未決。省略可 |
+| Messages | `debateId` | 文字列 | |
+| Messages | `turn` | 数値 | 1始まりの連番 |
+| Messages | `role` | 文字列 | `pro` / `con` / `moderator` |
+| Messages | `modelId` | 文字列 | 発言したモデルのID |
+| Messages | `content` | 文字列 | 発言の本文 |
+| Messages | `createdAt` | 文字列 | `Debates.createdAt` と同じ形式 |
+| Connections | `connectionId` | 文字列 | API Gatewayが発行する |
+| Connections | `debateId` | 文字列 | 購読時に設定する。購読前は持たない(GSIに載らない) |
+| Connections | `userId` | 文字列 | 接続したユーザーのCognitoユーザーID(`sub`) |
+| Connections | `ttl` | 数値 | 期限(UNIX秒)。下記 |
+
+### Connectionsの `ttl`
+
+- 値: 接続時刻 + 2時間(7200秒)。WebSocket接続の最大寿命(2時間)に合わせる。
+- 用途: `$disconnect` が呼ばれずに残った接続情報の掃除。通常の削除は `$disconnect` で行う。
+- TTLによる削除は即時ではないため、配信Lambdaは送信先が切断済み(GoneException)なら、その接続情報を削除する。
+
+## 設定の検証ルール
+
+議論の作成時にHTTP APIで検証し、違反なら作成しない。開発初期の初期値で、挙動を確認したうえで見直す。
+
+| 項目 | ルール |
 |---|---|
-| `participants` の `personaId` | 人格を参照する(→ `05-persona-illustration`)。人格定義は別に管理する |
-| `judges` | 審判の設定(モデルの一覧)。人数を設定で増減できる(→ `03-engine`) |
-| Debatesの `verdict` | 判定結果(基準別スコア、理由、勝者)を保存する |
+| `theme` | 前後の空白を除いて1〜200文字 |
+| `maxTurns` | 整数で4〜20。下限は進行の段階数(立論・反論・再反論・総括) |
+| `participants` | 3要素。`pro`、`con`、`moderator` を1つずつ持つ |
+| `participants` の `modelId` | `pro` と `con` は異なるモデルにする |
+| `modelId` | 1〜200文字。英数字と `. _ : / -` のみ(推論プロファイルのIDやARNを含む)。モデルが実在するかは検証しない(Bedrock呼び出しの失敗で `failed` になる) |
+| `personaId` | 省略可。1〜64文字。英小文字・数字・`-` のみ |
+| `judges` | 省略可。0〜5要素 |
 
 ## 未決
 
-- 各属性の型、`ttl` の値、GSIの詳細。
-- 起動入力のスキーマの確定(`contract/` に定義する)。
+- `verdict` の詳細(判定機能を作るときに決める)
+  - 保存先: Debatesの属性か、Messagesの判定ターンか。
+  - 審判が複数いる場合の形: 審判ごとの結果の配列か、集約後の結果のみか。
+  - スキーマ: 採点基準の定義、点数の範囲、引き分けを認めるか。
+  - 判定中の `status`(`judging` などを追加するか)。
