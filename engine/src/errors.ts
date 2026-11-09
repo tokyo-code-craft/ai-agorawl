@@ -6,6 +6,14 @@ export class TransientError extends Error {
   }
 }
 
+// 賛成・反対の出力が決められた形式でない。Step Functionsが再試行し、発言を生成し直す
+export class OutputFormatError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'OutputFormatError';
+  }
+}
+
 // 一時的な失敗とみなすAWS SDKのエラー名
 const TRANSIENT_ERROR_NAMES = new Set([
   // Bedrock

@@ -1,12 +1,13 @@
 // ターン番号から話者と段階を決める。仕様: docs/03-engine/README.md「ターンと段階・話者の対応」
-import type { Role } from '@agorawl/contract';
+import type { DebaterRole, Role } from '@agorawl/contract';
 
-export type Stage = 'opening' | 'rebuttal' | 'counter' | 'summary';
+/** 生成前に決まる段階。投了(concession)は生成後の判定で決まる */
+export type Stage = 'opening' | 'exchange' | 'summary';
 
-export const STAGE_LABELS: Record<Stage, string> = {
+export const STAGE_LABELS: Record<Stage | 'concession', string> = {
   opening: '立論',
-  rebuttal: '反論',
-  counter: '再反論',
+  exchange: '攻防',
+  concession: '投了',
   summary: '総括',
 };
 
@@ -15,15 +16,23 @@ export interface TurnPlan {
   stage: Stage;
 }
 
-export function planTurn(turn: number, maxTurns: number): TurnPlan {
+/**
+ * @param concededBefore これより前のターンで投了があったか
+ */
+export function planTurn(turn: number, maxTurns: number, concededBefore: boolean): TurnPlan {
   if (!Number.isInteger(turn) || turn < 1 || turn > maxTurns) {
     throw new Error(`turn が範囲外です: turn=${turn}, maxTurns=${maxTurns}`);
   }
-  if (turn === maxTurns) return { role: 'moderator', stage: 'summary' };
+  if (concededBefore || turn === maxTurns) return { role: 'moderator', stage: 'summary' };
 
   // 賛成と反対が交互に発言し、常に賛成が先(奇数ターンが賛成)
-  const role: Role = turn % 2 === 1 ? 'pro' : 'con';
-  if (turn <= 2) return { role, stage: 'opening' };
-  if (turn <= 4) return { role, stage: 'rebuttal' };
-  return { role, stage: 'counter' };
+  const role: DebaterRole = turn % 2 === 1 ? 'pro' : 'con';
+  return { role, stage: turn === 1 ? 'opening' : 'exchange' };
+}
+
+/** このターンを含めた、その発言者の残りの発言回数(ターン N−1 まで) */
+export function remainingTurns(turn: number, maxTurns: number): number {
+  const lastDebaterTurn = maxTurns - 1;
+  if (turn > lastDebaterTurn) return 0;
+  return Math.floor((lastDebaterTurn - turn) / 2) + 1;
 }

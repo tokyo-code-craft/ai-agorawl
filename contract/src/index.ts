@@ -6,6 +6,12 @@ export type Role = 'pro' | 'con' | 'moderator';
 /** 議論の状態 */
 export type DebateStatus = 'running' | 'done' | 'failed';
 
+/** 賛成・反対(作戦メモを持ち、投了しうる側) */
+export type DebaterRole = Exclude<Role, 'moderator'>;
+
+/** 議論の終了理由 */
+export type EndReason = 'maxTurns' | 'conceded';
+
 /** 参加者(役割ごとのモデルと人格) */
 export interface Participant {
   role: Role;
@@ -37,6 +43,39 @@ export interface Debate {
   listKey: typeof LIST_KEY;
   /** 判定結果。詳細は未決 */
   verdict?: Record<string, unknown>;
+  /** 終了理由。完了時にエンジンが保存する */
+  endReason?: EndReason;
+  /** 投了した側。投了で終わったときのみ */
+  concededBy?: DebaterRole;
+}
+
+/** 主張一覧の項目 */
+export interface Claim {
+  /** C1 など。ターンをまたいで同じ主張を指す */
+  id: string;
+  text: string;
+  /** 0〜10の整数 */
+  score: number;
+  status: 'defending' | 'abandoned';
+}
+
+/** 反論一覧の項目 */
+export interface Rebuttal {
+  /** R1 など。ターンをまたいで同じ反論を指す */
+  id: string;
+  /** 相手のどの主張への反論か */
+  target: string;
+  text: string;
+  /** 0〜10の整数 */
+  score: number;
+  /** 点数からエンジンが決める */
+  status: 'won' | 'pursuing' | 'dropped';
+}
+
+/** 作戦メモ(賛成・反対の発言のみ) */
+export interface DebaterNotes {
+  claims: Claim[];
+  rebuttals: Rebuttal[];
 }
 
 /** Messagesテーブルの項目 */
@@ -49,6 +88,10 @@ export interface Message {
   content: string;
   /** ISO 8601(UTC、ミリ秒まで) */
   createdAt: string;
+  /** 発言者の作戦メモ。賛成・反対の発言のみ */
+  notes?: DebaterNotes;
+  /** この発言で投了したか。賛成・反対の発言のみ */
+  conceded?: boolean;
 }
 
 /** Connectionsテーブルの項目 */
@@ -108,12 +151,6 @@ export function validateDebateSettings(input: {
   const hasEachOnce = ps.length === 3 && roles.every((r) => ps.filter((p) => p.role === r).length === 1);
   if (!hasEachOnce) {
     errors.push('participants は pro、con、moderator を1つずつ持つ3要素にしてください');
-  } else {
-    const pro = ps.find((p) => p.role === 'pro')!;
-    const con = ps.find((p) => p.role === 'con')!;
-    if (pro.modelId === con.modelId) {
-      errors.push('pro と con には異なるモデルを指定してください');
-    }
   }
 
   for (const p of ps) {

@@ -1,22 +1,35 @@
 // 発言生成Lambda。1回の呼び出しで1ターン分の発言を生成して保存する。
-// 仕様: docs/03-engine/README.md「発言生成Lambdaの入出力」「実行方式と失敗時の扱い」
+// 仕様: docs/03-engine/README.md「発言生成Lambdaの入出力」「実行方式と失敗時の扱い」「作戦メモ」「投了」
 import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
 import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
-import type { Debate, Message } from '@agorawl/contract';
+import type { Debate, DebaterRole, EndReason, Message } from '@agorawl/contract';
 import { classifyError } from './errors';
-import { buildSystemPrompt, buildUserMessage } from './prompts';
-import { planTurn } from './turn-plan';
+import { averageScores, parseDebaterOutput, shouldConcede } from './notes';
+import {
+  buildConcessionSystemPrompt,
+  buildConcessionUserMessage,
+  buildDebaterSystemPrompt,
+  buildDebaterUserMessage,
+  buildModeratorSystemPrompt,
+  buildModeratorUserMessage,
+} from './prompts';
+import { planTurn, remainingTurns } from './turn-plan';
 
 export interface GenerateTurnInput {
   debateId: string;
   turn: number;
 }
 
-export type GenerateTurnOutput = GenerateTurnInput;
+export interface GenerateTurnOutput extends GenerateTurnInput {
+  /** このターンで司会の総括を生成したら true */
+  finished: boolean;
+  endReason: EndReason | null;
+  concededBy: DebaterRole | null;
+}
 
 // Bedrockの呼び出し設定(全役割で共通)
-const INFERENCE_CONFIG = { maxTokens: 1500, temperature: 0.7 };
+const INFERENCE_CONFIG = { maxTokens: 3000, temperature: 0.7 };
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const bedrock = new BedrockRuntimeClient({});
@@ -42,51 +55,54 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
   const messages = await loadMessages(debateId);
 
   // 再試行で既に保存済みなら、Bedrockを呼ばずに次へ進む
-  if (messages.some((m) => m.turn === turn)) return { debateId, turn };
-
-  const plan = planTurn(turn, debate.maxTurns);
-  const participant = debate.participants.find((p) => p.role === plan.role);
-  if (!participant) throw new Error(`役割 ${plan.role} の参加者が設定されていません`);
+  const saved = messages.find((m) => m.turn === turn);
+  if (saved) return outcome(debateId, turn, saved, messages);
 
   const history = messages.filter((m) => m.turn < turn);
-  const res = await bedrock.send(
-    new ConverseCommand({
-      modelId: participant.modelId,
-      system: [{ text: buildSystemPrompt(plan.role, debate.theme) }],
-      messages: [
-        {
-          role: 'user',
-          content: [
-            {
-              text: buildUserMessage({
-                history,
-                turn,
-                stage: plan.stage,
-                stageOf: (t) => planTurn(t, debate.maxTurns).stage,
-              }),
-            },
-          ],
-        },
-      ],
-      inferenceConfig: INFERENCE_CONFIG,
-    }),
-  );
+  const plan = planTurn(turn, debate.maxTurns, history.some((m) => m.conceded));
+  const participant = debate.participants.find((p) => p.role === plan.role);
+  if (!participant) throw new Error(`役割 ${plan.role} の参加者が設定されていません`);
+  const modelId = participant.modelId;
 
-  // 推論の過程(reasoningContent)を返すモデルもあるため、text のブロックだけを使う
-  const content = (res.output?.message?.content ?? [])
-    .map((block) => block.text ?? '')
-    .join('')
-    .trim();
-  if (!content) throw new Error(`モデルの応答に本文がありません: ${participant.modelId}`);
+  const base = { debateId, turn, role: plan.role, modelId, createdAt: '' };
+  let message: Message;
 
-  const message: Message = {
-    debateId,
-    turn,
-    role: plan.role,
-    modelId: participant.modelId,
-    content,
-    createdAt: new Date().toISOString(),
-  };
+  if (plan.role === 'moderator') {
+    const content = await converse(
+      modelId,
+      buildModeratorSystemPrompt(debate.theme),
+      buildModeratorUserMessage({ history, turn }),
+    );
+    message = { ...base, content };
+  } else {
+    const role = plan.role;
+    const previousNotes = [...history].reverse().find((m) => m.role === role)?.notes;
+    const output = await converse(
+      modelId,
+      buildDebaterSystemPrompt(role, debate.theme),
+      buildDebaterUserMessage({
+        history,
+        previousNotes,
+        turn,
+        stage: plan.stage === 'opening' ? 'opening' : 'exchange',
+        remaining: remainingTurns(turn, debate.maxTurns),
+      }),
+    );
+    const { notes, speech } = parseDebaterOutput(output);
+    const conceded = shouldConcede(notes);
+    console.log(JSON.stringify({ debateId, turn, role, averages: averageScores(notes), conceded }));
+
+    // 投了なら、負けを認める発言に差し替える(作戦メモはそのまま保存する)
+    const content = conceded
+      ? await converse(
+          modelId,
+          buildConcessionSystemPrompt(role, debate.theme),
+          buildConcessionUserMessage({ history, notes, turn }),
+        )
+      : speech;
+    message = { ...base, content, notes, conceded };
+  }
+  message.createdAt = new Date().toISOString();
 
   try {
     await ddb.send(
@@ -102,7 +118,40 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
     if (!(err instanceof ConditionalCheckFailedException)) throw err;
   }
 
-  return { debateId, turn };
+  return outcome(debateId, turn, message, [...history, message]);
+}
+
+/** 保存したターンの発言から、終了したか・終了理由を返す */
+function outcome(debateId: string, turn: number, message: Message, messages: Message[]): GenerateTurnOutput {
+  if (message.role !== 'moderator') {
+    return { debateId, turn, finished: false, endReason: null, concededBy: null };
+  }
+  const conceded = messages.find((m) => m.conceded);
+  return {
+    debateId,
+    turn,
+    finished: true,
+    endReason: conceded ? 'conceded' : 'maxTurns',
+    concededBy: conceded ? (conceded.role as DebaterRole) : null,
+  };
+}
+
+async function converse(modelId: string, system: string, user: string): Promise<string> {
+  const res = await bedrock.send(
+    new ConverseCommand({
+      modelId,
+      system: [{ text: system }],
+      messages: [{ role: 'user', content: [{ text: user }] }],
+      inferenceConfig: INFERENCE_CONFIG,
+    }),
+  );
+  // 推論の過程(reasoningContent)を返すモデルもあるため、text のブロックだけを使う
+  const text = (res.output?.message?.content ?? [])
+    .map((block) => block.text ?? '')
+    .join('')
+    .trim();
+  if (!text) throw new Error(`モデルの応答に本文がありません: ${modelId}`);
+  return text;
 }
 
 async function loadMessages(debateId: string): Promise<Message[]> {

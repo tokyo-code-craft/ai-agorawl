@@ -3,42 +3,45 @@
 
 const RETRYABLE_ERRORS = [
   'TransientError',
+  'OutputFormatError',
   'Lambda.ServiceException',
   'Lambda.AWSLambdaException',
   'Lambda.SdkClientException',
   'Lambda.TooManyRequestsException',
 ];
 
-function setStatus(status: string) {
+function updateDebate(set: Record<string, Record<string, string>>) {
+  const names = Object.keys(set);
   return {
     TableName: '${DebatesTable}',
     Key: { debateId: { 'S.$': '$.debateId' } },
-    UpdateExpression: 'SET #status = :status',
+    UpdateExpression: `SET ${names.map((n) => `#${n} = :${n}`).join(', ')}`,
     ConditionExpression: 'attribute_exists(debateId)',
-    ExpressionAttributeNames: { '#status': 'status' },
-    ExpressionAttributeValues: { ':status': { S: status } },
+    ExpressionAttributeNames: Object.fromEntries(names.map((n) => [`#${n}`, n])),
+    ExpressionAttributeValues: Object.fromEntries(names.map((n) => [`:${n}`, set[n]])),
   };
 }
+
+const setStatus = (status: string) => updateDebate({ status: { S: status } });
 
 const catchToFailed = [{ ErrorEquals: ['States.ALL'], ResultPath: '$.error', Next: 'MarkFailed' }];
 
 export function buildDebateDefinition() {
   return {
-    Comment: 'Agorawl: 1ターンずつ発言を生成し、最終ターンで終了する',
+    Comment: 'Agorawl: 1ターンずつ発言を生成し、司会の総括(最大ターンか投了の次のターン)で終了する',
     StartAt: 'Initialize',
     States: {
       Initialize: {
         Type: 'Task',
         Resource: 'arn:aws:states:::dynamodb:updateItem',
-        Parameters: { ...setStatus('running'), ReturnValues: 'ALL_NEW' },
-        ResultSelector: { 'maxTurns.$': 'States.StringToJson($.Attributes.maxTurns.N)' },
-        ResultPath: '$.config',
+        Parameters: setStatus('running'),
+        ResultPath: null,
         Catch: catchToFailed,
         Next: 'PrepareFirstTurn',
       },
       PrepareFirstTurn: {
         Type: 'Pass',
-        Parameters: { 'debateId.$': '$.debateId', 'maxTurns.$': '$.config.maxTurns', turn: 1 },
+        Parameters: { 'debateId.$': '$.debateId', turn: 1 },
         Next: 'GenerateTurn',
       },
       GenerateTurn: {
@@ -48,29 +51,49 @@ export function buildDebateDefinition() {
           FunctionName: '${GenerateTurnFunction}',
           Payload: { 'debateId.$': '$.debateId', 'turn.$': '$.turn' },
         },
-        ResultPath: null,
+        ResultSelector: {
+          'finished.$': '$.Payload.finished',
+          'endReason.$': '$.Payload.endReason',
+          'concededBy.$': '$.Payload.concededBy',
+        },
+        ResultPath: '$.result',
         Retry: [{ ErrorEquals: RETRYABLE_ERRORS, IntervalSeconds: 2, MaxAttempts: 3, BackoffRate: 2 }],
         Catch: catchToFailed,
-        Next: 'IsLastTurn',
+        Next: 'IsFinished',
       },
-      IsLastTurn: {
+      IsFinished: {
         Type: 'Choice',
-        Choices: [{ Variable: '$.turn', NumericLessThanPath: '$.maxTurns', Next: 'NextTurn' }],
-        Default: 'MarkDone',
+        Choices: [
+          { Variable: '$.result.finished', BooleanEquals: true, Next: 'IsConceded' },
+        ],
+        Default: 'NextTurn',
       },
       NextTurn: {
         Type: 'Pass',
-        Parameters: {
-          'debateId.$': '$.debateId',
-          'maxTurns.$': '$.maxTurns',
-          'turn.$': 'States.MathAdd($.turn, 1)',
-        },
+        Parameters: { 'debateId.$': '$.debateId', 'turn.$': 'States.MathAdd($.turn, 1)' },
         Next: 'GenerateTurn',
+      },
+      IsConceded: {
+        Type: 'Choice',
+        Choices: [{ Variable: '$.result.endReason', StringEquals: 'conceded', Next: 'MarkConceded' }],
+        Default: 'MarkDone',
       },
       MarkDone: {
         Type: 'Task',
         Resource: 'arn:aws:states:::dynamodb:updateItem',
-        Parameters: setStatus('done'),
+        Parameters: updateDebate({ status: { S: 'done' }, endReason: { S: 'maxTurns' } }),
+        ResultPath: null,
+        Catch: catchToFailed,
+        End: true,
+      },
+      MarkConceded: {
+        Type: 'Task',
+        Resource: 'arn:aws:states:::dynamodb:updateItem',
+        Parameters: updateDebate({
+          status: { S: 'done' },
+          endReason: { S: 'conceded' },
+          concededBy: { 'S.$': '$.result.concededBy' },
+        }),
         ResultPath: null,
         Catch: catchToFailed,
         End: true,

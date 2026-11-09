@@ -1,52 +1,102 @@
 import { describe, expect, it } from 'vitest';
-import { buildSystemPrompt, buildUserMessage } from '../src/prompts';
-import { planTurn } from '../src/turn-plan';
+import type { DebaterNotes } from '@agorawl/contract';
+import {
+  buildDebaterSystemPrompt,
+  buildDebaterUserMessage,
+  buildModeratorSystemPrompt,
+  buildModeratorUserMessage,
+} from '../src/prompts';
 
-describe('buildSystemPrompt', () => {
-  it('賛成側は立場とテーマを含む', () => {
-    const p = buildSystemPrompt('pro', '猫は犬より優れている');
+const NOTES: DebaterNotes = {
+  claims: [{ id: 'C1', text: '通勤がない', score: 7, status: 'defending' }],
+  rebuttals: [{ id: 'R1', target: '対面の価値', text: '代替できる', score: 5, status: 'pursuing' }],
+};
+
+describe('buildDebaterSystemPrompt', () => {
+  it('立場、テーマ、根拠のルール、出力の形式を含む', () => {
+    const p = buildDebaterSystemPrompt('pro', '猫は犬より優れている');
     expect(p).toContain('ディベートの賛成側の討論者');
     expect(p).toContain('テーマ:「猫は犬より優れている」');
-    expect(p).toContain('400字程度');
-  });
-
-  it('司会は勝敗を判定しない', () => {
-    const p = buildSystemPrompt('moderator', 'X');
-    expect(p).toContain('中立な司会者');
-    expect(p).toContain('勝敗は判定しない');
-    expect(p).toContain('600字程度');
+    expect(p).toContain('統計の数字');
+    expect(p).toContain('<notes>');
+    expect(p).toContain('<speech>');
   });
 });
 
-describe('buildUserMessage', () => {
-  const stageOf = (t: number) => planTurn(t, 7).stage;
-
-  it('履歴がないときは「まだありません」', () => {
-    const m = buildUserMessage({ history: [], turn: 1, stage: 'opening', stageOf });
+describe('buildDebaterUserMessage', () => {
+  it('ターン1: 履歴と作戦メモは「まだありません」、立論の指示', () => {
+    const m = buildDebaterUserMessage({
+      history: [],
+      previousNotes: undefined,
+      turn: 1,
+      stage: 'opening',
+      remaining: 7,
+    });
     expect(m).toBe(
       [
         'これまでの発言:',
         '(まだありません)',
         '',
-        'あなたの番です(ターン1、立論)。',
-        '自分の立場の主張を、根拠とともに2〜3点示してください。',
+        'あなたの前回の作戦メモ:',
+        '(まだありません)',
+        '',
+        'あなたの番です(ターン1、立論)。このターンを含めて、あなたの発言は残り7回です。',
+        '自分の立場の主張を2〜3点立てて主張一覧を作り、述べてください。相手の発言はまだないので、反論一覧は空にしてください。',
       ].join('\n'),
     );
   });
 
-  it('履歴は立場と段階のラベル付きで、モデル名を含まない', () => {
-    const m = buildUserMessage({
-      history: [
-        { turn: 1, role: 'pro', content: '賛成の立論' },
-        { turn: 2, role: 'con', content: '反対の立論' },
-      ],
-      turn: 3,
-      stage: 'rebuttal',
-      stageOf,
+  it('自分の最初の攻防では、主張一覧と反論一覧を作らせる', () => {
+    const m = buildDebaterUserMessage({
+      history: [{ turn: 1, role: 'pro', content: '賛成の立論' }],
+      previousNotes: undefined,
+      turn: 2,
+      stage: 'exchange',
+      remaining: 7,
     });
     expect(m).toContain('[ターン1 賛成・立論] 賛成の立論');
-    expect(m).toContain('[ターン2 反対・立論] 反対の立論');
-    expect(m).toContain('あなたの番です(ターン3、反論)。');
+    expect(m).toContain('あなたの番です(ターン2、攻防)');
+    expect(m).toContain('相手の主張への反論を反論一覧に加え');
+  });
+
+  it('2回目以降は前回の作戦メモを渡し、守りと攻めを指示する。モデル名は含めない', () => {
+    const m = buildDebaterUserMessage({
+      history: [
+        { turn: 1, role: 'pro', content: '賛成の立論' },
+        { turn: 2, role: 'con', content: '反対の攻め' },
+      ],
+      previousNotes: NOTES,
+      turn: 3,
+      stage: 'exchange',
+      remaining: 6,
+    });
+    expect(m).toContain('[ターン2 反対・攻防] 反対の攻め');
+    expect(m).toContain('"id": "R1"');
+    expect(m).toContain('"status": "pursuing"');
+    expect(m).toContain('残り6回');
+    expect(m).toContain('守り:');
     expect(m).not.toMatch(/anthropic|amazon|openai/);
+  });
+});
+
+describe('司会', () => {
+  it('勝敗は判定しない', () => {
+    const p = buildModeratorSystemPrompt('X');
+    expect(p).toContain('中立な司会者');
+    expect(p).toContain('勝敗は判定しない');
+    expect(p).toContain('600字程度');
+  });
+
+  it('投了で終わった場合は、その旨を伝える。履歴に作戦メモは入れない', () => {
+    const m = buildModeratorUserMessage({
+      history: [
+        { turn: 1, role: 'pro', content: '賛成の立論' },
+        { turn: 2, role: 'con', content: '負けを認めます', conceded: true },
+      ],
+      turn: 3,
+    });
+    expect(m).toContain('[ターン2 反対・投了] 負けを認めます');
+    expect(m).toContain('ターン2で反対側が負けを認め、議論が終わりました。');
+    expect(m).not.toContain('claims');
   });
 });

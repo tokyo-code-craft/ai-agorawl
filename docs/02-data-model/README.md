@@ -6,8 +6,8 @@
 
 | テーブル | キー | 主な属性 | 備考 |
 |---|---|---|---|
-| Debates | PK: `debateId` | `ownerId`、`theme`、`status`(running / done / failed)、`participants`、`judges`、`maxTurns`、`createdAt`、`listKey` | 議論1件の設定と状態。エンジンが参照する設定の正本。GSIは `byCreatedAt` |
-| Messages | PK: `debateId`、SK: `turn`(数値) | `role`、`modelId`、`content`、`createdAt` | Streams有効(NEW_IMAGE)。`turn` が表示順と重複排除のキー。GSIなし |
+| Debates | PK: `debateId` | `ownerId`、`theme`、`status`(running / done / failed)、`participants`、`judges`、`maxTurns`、`createdAt`、`listKey`、`endReason`、`concededBy` | 議論1件の設定と状態。エンジンが参照する設定の正本。GSIは `byCreatedAt` |
+| Messages | PK: `debateId`、SK: `turn`(数値) | `role`、`modelId`、`content`、`createdAt`、`notes`、`conceded` | Streams有効(NEW_IMAGE)。`turn` が表示順と重複排除のキー。GSIなし |
 | Connections | PK: `connectionId` | `debateId`、`userId`、`ttl` | GSIは `byDebateId`。配信先の検索に使う |
 
 ## GSI
@@ -101,16 +101,41 @@
 | Debates | `createdAt` | 文字列 | ISO 8601、UTC、ミリ秒まで(例: `2026-11-08T12:34:56.789Z`)。文字列の並びが時刻順になる |
 | Debates | `listKey` | 文字列 | 常に `"ALL"` |
 | Debates | `verdict` | マップ | 詳細は未決。省略可 |
+| Debates | `endReason` | 文字列 | 議論の終了理由。`maxTurns`(最大ターン数に達した)/ `conceded`(投了)。完了時にエンジンが保存する。実行中は持たない |
+| Debates | `concededBy` | 文字列 | 投了した側(`pro` / `con`)。投了で終わったときのみ持つ |
 | Messages | `debateId` | 文字列 | |
 | Messages | `turn` | 数値 | 1始まりの連番 |
 | Messages | `role` | 文字列 | `pro` / `con` / `moderator` |
 | Messages | `modelId` | 文字列 | 発言したモデルのID |
 | Messages | `content` | 文字列 | 発言の本文 |
+| Messages | `notes` | マップ | 発言者の作戦メモ(下記)。賛成・反対の発言のみ持つ |
+| Messages | `conceded` | 真偽値 | この発言で投了したか。賛成・反対の発言のみ持つ |
 | Messages | `createdAt` | 文字列 | `Debates.createdAt` と同じ形式 |
 | Connections | `connectionId` | 文字列 | API Gatewayが発行する |
 | Connections | `debateId` | 文字列 | 購読時に設定する。購読前は持たない(GSIに載らない) |
 | Connections | `userId` | 文字列 | 接続したユーザーのCognitoユーザーID(`sub`) |
 | Connections | `ttl` | 数値 | 期限(UNIX秒)。下記 |
+
+### Messagesの `notes`(作戦メモ)
+
+意味と使い方は `03-engine`「作戦メモ」。
+
+| 属性 | 型 | 内容 |
+|---|---|---|
+| `claims` | リスト(マップの配列) | 主張一覧。1件以上 |
+| `claims[].id` | 文字列 | `C1` など。ターンをまたいで同じ主張を指す |
+| `claims[].text` | 文字列 | 主張の内容 |
+| `claims[].score` | 数値 | 0〜10の整数 |
+| `claims[].status` | 文字列 | `defending`(守る)/ `abandoned`(捨てる) |
+| `rebuttals` | リスト(マップの配列) | 反論一覧。0件以上 |
+| `rebuttals[].id` | 文字列 | `R1` など。ターンをまたいで同じ反論を指す |
+| `rebuttals[].target` | 文字列 | 相手のどの主張への反論か |
+| `rebuttals[].text` | 文字列 | 反論の内容 |
+| `rebuttals[].score` | 数値 | 0〜10の整数 |
+| `rebuttals[].status` | 文字列 | `won`(獲得)/ `pursuing`(追及中)/ `dropped`(断念)。点数からエンジンが決める |
+
+- 作戦メモは発言者本人の作戦用。相手と司会のプロンプトには入れない(→ `03-engine`)。
+- 画面に表示するかは未決。配信(DynamoDB Streams)には発言と一緒に流れるため、表示しない場合はクライアントで使わない。
 
 ### Connectionsの `ttl`
 
@@ -125,9 +150,9 @@
 | 項目 | ルール |
 |---|---|
 | `theme` | 前後の空白を除いて1〜200文字 |
-| `maxTurns` | 5〜19の奇数。賛成と反対の発言回数をそろえるため奇数にする。下限5は、立論と反論を両者が1回ずつ行い総括する最小の数(→ `03-engine`) |
+| `maxTurns` | 5〜19の奇数。賛成と反対の発言回数をそろえるため奇数にする。下限5は、両者が2回ずつ発言(立論と攻防)して総括する最小の数(→ `03-engine`) |
 | `participants` | 3要素。`pro`、`con`、`moderator` を1つずつ持つ |
-| `participants` の `modelId` | `pro` と `con` は異なるモデルにする |
+| `participants` の `modelId` | `pro` と `con` は同じモデルでもよい(→ `03-engine`「モデルの割当」) |
 | `modelId` | 1〜200文字。英数字と `. _ : / -` のみ(推論プロファイルのIDやARNを含む)。モデルが実在するかは検証しない(Bedrock呼び出しの失敗で `failed` になる) |
 | `personaId` | 省略可。1〜64文字。英小文字・数字・`-` のみ |
 | `judges` | 省略可。0〜5要素 |

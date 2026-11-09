@@ -26,9 +26,9 @@ describe('validateDebateSettings', () => {
     expect(validateDebateSettings({ theme: 'あ'.repeat(201), maxTurns: 5, participants })).toHaveLength(1);
   });
 
-  it('賛否が同じモデルならエラー', () => {
-    const same = participants.map((p) => (p.role === 'con' ? { ...p, modelId: participants[0].modelId } : p));
-    expect(validateDebateSettings({ theme: 't', maxTurns: 5, participants: same })).toHaveLength(1);
+  it('賛否が同じモデルでもよい', () => {
+    const same = participants.map((p) => (p.role === 'con' ? { ...p, modelId: participants[0]!.modelId } : p));
+    expect(validateDebateSettings({ theme: 't', maxTurns: 5, participants: same })).toEqual([]);
   });
 
   it('役割が欠けているとエラー', () => {

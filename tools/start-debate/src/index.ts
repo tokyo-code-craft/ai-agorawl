@@ -1,5 +1,5 @@
 // 動作確認用CLI: Debatesに議論を1件登録し、エンジン(Step Functions)を起動して、発言を順に表示する。
-// 使い方: npm run start-debate -- "テーマ" [maxTurns]
+// 使い方: npm run start-debate -- "テーマ" [maxTurns(省略時15)]
 // 本番スタックには含めない。HTTP APIができるまでの代わり。
 import { randomUUID } from 'node:crypto';
 import { CloudFormationClient, DescribeStacksCommand } from '@aws-sdk/client-cloudformation';
@@ -10,6 +10,7 @@ import {
   LIST_KEY,
   validateDebateSettings,
   type Debate,
+  type DebaterNotes,
   type EngineStartInput,
   type Message,
   type Participant,
@@ -18,20 +19,21 @@ import {
 // 動作確認用のモデルの組み合わせ(docs/03-engine/README.md)
 const PARTICIPANTS: Participant[] = [
   { role: 'pro', modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
-  { role: 'con', modelId: 'jp.amazon.nova-2-lite-v1:0' },
+  { role: 'con', modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
   { role: 'moderator', modelId: 'openai.gpt-oss-120b-1:0' },
 ];
 
 const ROLE_LABELS = { pro: '賛成', con: '反対', moderator: '司会' } as const;
 const POLL_INTERVAL_MS = 3000;
+const DEFAULT_MAX_TURNS = 15;
 
 async function main() {
   const [theme, maxTurnsArg] = process.argv.slice(2);
   if (!theme) {
-    console.error('使い方: npm run start-debate -- "テーマ" [maxTurns(5〜19の奇数、省略時5)]');
+    console.error(`使い方: npm run start-debate -- "テーマ" [maxTurns(5〜19の奇数、省略時${DEFAULT_MAX_TURNS})]`);
     process.exit(1);
   }
-  const maxTurns = maxTurnsArg ? Number(maxTurnsArg) : 5;
+  const maxTurns = maxTurnsArg ? Number(maxTurnsArg) : DEFAULT_MAX_TURNS;
 
   const errors = validateDebateSettings({ theme, maxTurns, participants: PARTICIPANTS });
   if (errors.length > 0) {
@@ -78,8 +80,9 @@ async function main() {
     );
     for (const m of (res.Items ?? []) as Message[]) {
       if (m.turn !== shown + 1) break;
-      console.log(`── ターン${m.turn} ${ROLE_LABELS[m.role]}(${m.modelId})`);
+      console.log(`── ターン${m.turn} ${ROLE_LABELS[m.role]}${m.conceded ? '【投了】' : ''}(${m.modelId})`);
       console.log(`${m.content}\n`);
+      if (m.notes) console.log(`${formatNotes(m.notes)}\n`);
       shown = m.turn;
     }
 
@@ -91,10 +94,41 @@ async function main() {
       console.error('議論が失敗しました。Step Functionsの実行履歴を確認してください。');
       process.exit(1);
     }
-    if (status === 'done' && shown >= maxTurns) break;
+    // 投了で早く終わることがあるため、最後の発言(司会の総括)まで表示してから終える
+    if (status === 'done') {
+      const last = await ddb.send(
+        new QueryCommand({
+          TableName: messagesTable,
+          KeyConditionExpression: 'debateId = :id',
+          ExpressionAttributeValues: { ':id': debate.debateId },
+          ScanIndexForward: false,
+          Limit: 1,
+        }),
+      );
+      const lastTurn = (last.Items?.[0] as Message | undefined)?.turn ?? 0;
+      if (shown >= lastTurn) {
+        const d = current.Item as Debate;
+        const reason =
+          d.endReason === 'conceded' ? `${ROLE_LABELS[d.concededBy ?? 'pro']}側の投了` : '最大ターン数に到達';
+        console.log(`議論が完了しました(終了理由: ${reason})。`);
+        return;
+      }
+    }
     await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
   }
-  console.log('議論が完了しました。');
+}
+
+const REBUTTAL_STATUS_LABELS = { won: '獲得', pursuing: '追及中', dropped: '断念' } as const;
+
+/** 作戦メモの要約(動作確認用。エンジンは発言者本人にしか渡さない) */
+function formatNotes(notes: DebaterNotes): string {
+  const claims = notes.claims.map(
+    (c) => `  ${c.id} ${c.score}点 [${c.status === 'abandoned' ? '捨てる' : '守る'}] ${c.text}`,
+  );
+  const rebuttals = notes.rebuttals.map(
+    (r) => `  ${r.id} ${r.score}点 [${REBUTTAL_STATUS_LABELS[r.status]}] ${r.text}(対象: ${r.target})`,
+  );
+  return ['〔作戦メモ〕主張', ...claims, '〔作戦メモ〕反論', ...(rebuttals.length ? rebuttals : ['  (なし)'])].join('\n');
 }
 
 async function loadStackOutputs(stackNames: string[]): Promise<Record<string, string>> {

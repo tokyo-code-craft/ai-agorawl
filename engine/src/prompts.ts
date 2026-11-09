@@ -1,5 +1,5 @@
 // プロンプトの組み立て。仕様: docs/03-engine/prompts.md
-import type { Message, Role } from '@agorawl/contract';
+import type { DebaterNotes, DebaterRole, Message, Role } from '@agorawl/contract';
 import { STAGE_LABELS, type Stage } from './turn-plan';
 
 const ROLE_LABELS: Record<Role, string> = {
@@ -8,63 +8,151 @@ const ROLE_LABELS: Record<Role, string> = {
   moderator: '司会',
 };
 
-const STAGE_INSTRUCTIONS: Record<Stage, string> = {
-  opening: '自分の立場の主張を、根拠とともに2〜3点示してください。',
-  rebuttal: '相手の立論の弱点や矛盾を指摘してください。',
-  counter: '相手の直前の反論に答え、自分の主張を補強してください。',
-  summary: '議論全体を総括してください。',
-};
+export type HistoryItem = Pick<Message, 'turn' | 'role' | 'content' | 'conceded'>;
 
-export function buildSystemPrompt(role: Role, theme: string): string {
-  if (role === 'moderator') {
-    return [
-      'あなたはディベートの中立な司会者です。',
-      `テーマ:「${theme}」`,
-      '',
-      '守ること:',
-      '- どちらの側にも肩入れしない。勝敗は判定しない。',
-      '- 両者の主な主張、対立した論点、議論で明らかになった点を整理して総括する。',
-      '- 日本語で、600字程度で述べる。',
-      '- 発言の本文だけを出力する。',
-    ].join('\n');
-  }
-
+export function buildDebaterSystemPrompt(role: DebaterRole, theme: string): string {
   const side = ROLE_LABELS[role];
   return [
     `あなたはディベートの${side}側の討論者です。`,
     `テーマ:「${theme}」`,
     '',
-    '守ること:',
-    `- 最後まで${side}の立場を貫く。相手に同意して立場を変えない。`,
+    '目的:',
+    '- 自分の主張を守り、相手の主張を崩して、点数を稼ぐ。',
+    `- 立場(${side})は最後まで変えない。ただし、守りきれない個々の主張は捨ててよい。`,
+    '',
+    '作戦メモ:',
+    '- 主張一覧: 自分の主張ごとに、ID(C1、C2…)、内容、点数、状態を持つ。',
+    '  - 点数(0〜10の整数): その主張が相手の反論を受けてもどれだけ持ちこたえているか。相手の反論に根拠付きで答えられていれば高く、答えられていない反論が残っていれば低くする。',
+    '  - 状態: defending(守る)か abandoned(捨てる)。',
+    '- 反論一覧: 相手の主張への反論ごとに、ID(R1、R2…)、対象(相手のどの主張への反論か)、内容、点数を持つ。',
+    '  - 点数(0〜10の整数): その反論で相手をどれだけ崩せているか。相手がはぐらかした、または根拠を示せなかったら高く、相手が根拠付きで直接答えたら低くする。相手がまだ答えていない反論は見込みで付ける。',
+    '  - 8点以上は獲得(追及を終えて次の反論を探す)、4〜7点は追及中(追及を続ける)、3点以下は断念(次の反論を探す)として扱われる。',
+    '- 点数は甘くせず、相手の発言を踏まえて正直に付ける。',
+    '- 主張の平均点(捨てた主張は0点)と反論の平均点がどちらも3点以下になると、あなたの負け(投了)になる。',
+    '- 毎ターン、相手の最新の発言を読んで一覧を更新する(主張・反論の追加、点数の更新、主張を捨てる)。同じ項目には同じIDを使い続ける。',
+    '',
+    '根拠のルール:',
+    '- 調査名、統計の数字、人名、企業名などの固有の事実は出さない。根拠は、論理、一般的な知識、仮の例(仮の例であると明示する)で示す。',
+    '- 相手の根拠が示されていない、または不確かであれば、それを指摘してよい。',
+    '',
+    '発言のルール:',
     '- 日本語で、400字程度で述べる。',
-    '- 主張には具体的な根拠や例を添える。不確かな事実を断定しない。',
-    '- 発言の本文だけを出力する(見出し、話者名、前置きは書かない)。',
+    '- 相手の発言があるときは、守り(相手の反論に答える)と攻め(相手の主張を追及する)の両方を行う。',
+    '- 相手の主張に反論するときは、相手の発言を短く引用してから反論する(例:「相手は『…』と言うが、…」)。',
+    '- 発言には、見出し、話者名、前置き、点数、IDを書かない。',
+    '',
+    '出力の形式(これ以外は書かない):',
+    '<notes>',
+    '{"claims":[{"id":"C1","text":"…","score":7,"status":"defending"}],"rebuttals":[{"id":"R1","target":"…","text":"…","score":6}]}',
+    '</notes>',
+    '<speech>',
+    '発言の本文',
+    '</speech>',
   ].join('\n');
 }
 
-/**
- * 履歴の各発言の段階は、その発言のターン番号から求める。
- * 履歴にモデル名は入れない。
- */
-export function buildUserMessage(params: {
-  history: Pick<Message, 'turn' | 'role' | 'content'>[];
+const INSTRUCTIONS = {
+  opening:
+    '自分の立場の主張を2〜3点立てて主張一覧を作り、述べてください。相手の発言はまだないので、反論一覧は空にしてください。',
+  firstExchange:
+    '自分の立場の主張を2〜3点立てて主張一覧を作り、述べてください。あわせて、相手の主張への反論を反論一覧に加え、追及してください。',
+  exchange:
+    '守り: 相手の最新の発言で受けた反論に答えてください。攻め: 反論一覧から点数を稼げそうな反論を選んで追及し、必要なら新しい反論を加えてください。残りの発言回数を考えて、力を入れる反論を選んでください。',
+};
+
+export function buildDebaterUserMessage(params: {
+  history: HistoryItem[];
+  previousNotes: DebaterNotes | undefined;
   turn: number;
-  stage: Stage;
-  stageOf: (turn: number) => Stage;
+  stage: Exclude<Stage, 'summary'>;
+  remaining: number;
 }): string {
-  const { history, turn, stage, stageOf } = params;
+  const { history, previousNotes, turn, stage, remaining } = params;
+  const instruction =
+    stage === 'opening'
+      ? INSTRUCTIONS.opening
+      : previousNotes
+        ? INSTRUCTIONS.exchange
+        : INSTRUCTIONS.firstExchange;
+
+  return [
+    ...historyLines(history),
+    '',
+    'あなたの前回の作戦メモ:',
+    previousNotes ? JSON.stringify(previousNotes, null, 2) : '(まだありません)',
+    '',
+    `あなたの番です(ターン${turn}、${STAGE_LABELS[stage]})。このターンを含めて、あなたの発言は残り${remaining}回です。`,
+    instruction,
+  ].join('\n');
+}
+
+export function buildConcessionSystemPrompt(role: DebaterRole, theme: string): string {
+  return [
+    `あなたはディベートの${ROLE_LABELS[role]}側の討論者です。`,
+    `テーマ:「${theme}」`,
+    'あなたは、この議論で負けを認めることになりました(作戦メモの主張の平均点と反論の平均点が、どちらも3点以下になったため)。',
+    '',
+    '守ること:',
+    '- 負けを認める発言をする。相手の主張のうち、崩せなかった点や優れていた点を具体的に挙げる。',
+    '- 日本語で、300字程度で述べる。',
+    '- 発言の本文だけを出力する(見出し、話者名、前置き、点数、IDは書かない)。',
+  ].join('\n');
+}
+
+export function buildConcessionUserMessage(params: {
+  history: HistoryItem[];
+  notes: DebaterNotes;
+  turn: number;
+}): string {
+  return [
+    ...historyLines(params.history),
+    '',
+    'あなたの作戦メモ:',
+    JSON.stringify(params.notes, null, 2),
+    '',
+    `あなたの番です(ターン${params.turn}、${STAGE_LABELS.concession})。`,
+    '負けを認める発言をしてください。',
+  ].join('\n');
+}
+
+export function buildModeratorSystemPrompt(theme: string): string {
+  return [
+    'あなたはディベートの中立な司会者です。',
+    `テーマ:「${theme}」`,
+    '',
+    '守ること:',
+    '- どちらの側にも肩入れしない。勝敗は判定しない。',
+    '- 両者の主な主張、対立した論点、議論で明らかになった点を整理して総括する。',
+    '- 一方が負けを認めて終わった場合は、その経緯にも触れる。',
+    '- 日本語で、600字程度で述べる。',
+    '- 発言の本文だけを出力する。',
+  ].join('\n');
+}
+
+export function buildModeratorUserMessage(params: { history: HistoryItem[]; turn: number }): string {
+  const conceded = params.history.find((m) => m.conceded);
+  return [
+    ...historyLines(params.history),
+    '',
+    `あなたの番です(ターン${params.turn}、${STAGE_LABELS.summary})。`,
+    '議論全体を総括してください。',
+    ...(conceded
+      ? [`ターン${conceded.turn}で${ROLE_LABELS[conceded.role]}側が負けを認め、議論が終わりました。`]
+      : []),
+  ].join('\n');
+}
+
+/** 履歴は立場と段階のラベル付き。モデル名と作戦メモは入れない */
+function historyLines(history: HistoryItem[]): string[] {
   const lines =
     history.length === 0
       ? ['(まだありません)']
-      : history.map(
-          (m) => `[ターン${m.turn} ${ROLE_LABELS[m.role]}・${STAGE_LABELS[stageOf(m.turn)]}] ${m.content}`,
-        );
+      : history.map((m) => `[ターン${m.turn} ${ROLE_LABELS[m.role]}・${STAGE_LABELS[stageOfMessage(m)]}] ${m.content}`);
+  return ['これまでの発言:', ...lines];
+}
 
-  return [
-    'これまでの発言:',
-    ...lines,
-    '',
-    `あなたの番です(ターン${turn}、${STAGE_LABELS[stage]})。`,
-    STAGE_INSTRUCTIONS[stage],
-  ].join('\n');
+function stageOfMessage(m: HistoryItem): Stage | 'concession' {
+  if (m.role === 'moderator') return 'summary';
+  if (m.conceded) return 'concession';
+  return m.turn === 1 ? 'opening' : 'exchange';
 }
