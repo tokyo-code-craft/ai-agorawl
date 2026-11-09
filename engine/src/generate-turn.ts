@@ -81,6 +81,7 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
       modelId,
       buildDebaterSystemPrompt(role, debate.theme),
       buildDebaterUserMessage({
+        role,
         history,
         previousNotes,
         turn,
@@ -97,7 +98,7 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
       ? await converse(
           modelId,
           buildConcessionSystemPrompt(role, debate.theme),
-          buildConcessionUserMessage({ history, notes, turn }),
+          buildConcessionUserMessage({ role, history, notes, turn }),
         )
       : speech;
     message = { ...base, content, notes, conceded };

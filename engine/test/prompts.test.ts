@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { DebaterNotes } from '@agorawl/contract';
 import {
+  buildConcessionSystemPrompt,
+  buildConcessionUserMessage,
   buildDebaterSystemPrompt,
   buildDebaterUserMessage,
   buildModeratorSystemPrompt,
@@ -20,12 +22,14 @@ describe('buildDebaterSystemPrompt', () => {
     expect(p).toContain('統計の数字');
     expect(p).toContain('<notes>');
     expect(p).toContain('<speech>');
+    expect(p).toContain('作戦については、発言で触れない');
   });
 });
 
 describe('buildDebaterUserMessage', () => {
   it('ターン1: 履歴と作戦メモは「まだありません」、立論の指示', () => {
     const m = buildDebaterUserMessage({
+      role: 'pro',
       history: [],
       previousNotes: undefined,
       turn: 1,
@@ -48,19 +52,21 @@ describe('buildDebaterUserMessage', () => {
 
   it('自分の最初の攻防では、主張一覧と反論一覧を作らせる', () => {
     const m = buildDebaterUserMessage({
+      role: 'con',
       history: [{ turn: 1, role: 'pro', content: '賛成の立論' }],
       previousNotes: undefined,
       turn: 2,
       stage: 'exchange',
       remaining: 7,
     });
-    expect(m).toContain('[ターン1 賛成・立論] 賛成の立論');
+    expect(m).toContain('[ターン1 相手(賛成)・立論] 賛成の立論');
     expect(m).toContain('あなたの番です(ターン2、攻防)');
     expect(m).toContain('相手の主張への反論を反論一覧に加え');
   });
 
   it('2回目以降は前回の作戦メモを渡し、守りと攻めを指示する。モデル名は含めない', () => {
     const m = buildDebaterUserMessage({
+      role: 'pro',
       history: [
         { turn: 1, role: 'pro', content: '賛成の立論' },
         { turn: 2, role: 'con', content: '反対の攻め' },
@@ -70,12 +76,29 @@ describe('buildDebaterUserMessage', () => {
       stage: 'exchange',
       remaining: 6,
     });
-    expect(m).toContain('[ターン2 反対・攻防] 反対の攻め');
+    expect(m).toContain('[ターン1 あなた(賛成)・立論] 賛成の立論');
+    expect(m).toContain('[ターン2 相手(反対)・攻防] 反対の攻め');
     expect(m).toContain('"id": "R1"');
     expect(m).toContain('"status": "pursuing"');
     expect(m).toContain('残り6回');
     expect(m).toContain('守り:');
     expect(m).not.toMatch(/anthropic|amazon|openai/);
+  });
+});
+
+describe('投了', () => {
+  it('あなたと相手の区別を明示し、履歴も本人の視点で書く', () => {
+    const p = buildConcessionSystemPrompt('con', 'X');
+    expect(p).toContain('あなた(反対)の主張は');
+    expect(p).toContain('相手(賛成)の主張は');
+    const m = buildConcessionUserMessage({
+      role: 'con',
+      history: [{ turn: 1, role: 'pro', content: '賛成の立論' }],
+      notes: NOTES,
+      turn: 2,
+    });
+    expect(m).toContain('[ターン1 相手(賛成)・立論] 賛成の立論');
+    expect(m).toContain('あなたの番です(ターン2、投了)');
   });
 });
 

@@ -40,6 +40,7 @@ export function buildDebaterSystemPrompt(role: DebaterRole, theme: string): stri
     '- 相手の発言があるときは、守り(相手の反論に答える)と攻め(相手の主張を追及する)の両方を行う。',
     '- 相手の主張に反論するときは、相手の発言を短く引用してから反論する(例:「相手は『…』と言うが、…」)。',
     '- 発言には、見出し、話者名、前置き、点数、IDを書かない。',
+    '- 残りの発言回数、点数、作戦メモ、自分の作戦については、発言で触れない。',
     '',
     '出力の形式(これ以外は書かない):',
     '<notes>',
@@ -61,13 +62,14 @@ const INSTRUCTIONS = {
 };
 
 export function buildDebaterUserMessage(params: {
+  role: DebaterRole;
   history: HistoryItem[];
   previousNotes: DebaterNotes | undefined;
   turn: number;
   stage: Exclude<Stage, 'summary'>;
   remaining: number;
 }): string {
-  const { history, previousNotes, turn, stage, remaining } = params;
+  const { role, history, previousNotes, turn, stage, remaining } = params;
   const instruction =
     stage === 'opening'
       ? INSTRUCTIONS.opening
@@ -76,7 +78,7 @@ export function buildDebaterUserMessage(params: {
         : INSTRUCTIONS.firstExchange;
 
   return [
-    ...historyLines(history),
+    ...historyLines(history, role),
     '',
     'あなたの前回の作戦メモ:',
     previousNotes ? JSON.stringify(previousNotes, null, 2) : '(まだありません)',
@@ -87,10 +89,17 @@ export function buildDebaterUserMessage(params: {
 }
 
 export function buildConcessionSystemPrompt(role: DebaterRole, theme: string): string {
+  const side = ROLE_LABELS[role];
+  const opponent = ROLE_LABELS[opponentOf(role)];
   return [
-    `あなたはディベートの${ROLE_LABELS[role]}側の討論者です。`,
+    `あなたはディベートの${side}側の討論者です。`,
     `テーマ:「${theme}」`,
     'あなたは、この議論で負けを認めることになりました(作戦メモの主張の平均点と反論の平均点が、どちらも3点以下になったため)。',
+    '',
+    'あなたと相手の区別:',
+    `- あなた(${side})の主張は、作戦メモの主張一覧と、履歴で「あなた(${side})」と書かれた発言にあるもの。`,
+    `- 相手(${opponent})の主張は、履歴で「相手(${opponent})」と書かれた発言にあるもの。`,
+    '- 両者を取り違えない。',
     '',
     '守ること:',
     '- 負けを認める発言をする。相手の主張のうち、崩せなかった点や優れていた点を具体的に挙げる。',
@@ -100,12 +109,13 @@ export function buildConcessionSystemPrompt(role: DebaterRole, theme: string): s
 }
 
 export function buildConcessionUserMessage(params: {
+  role: DebaterRole;
   history: HistoryItem[];
   notes: DebaterNotes;
   turn: number;
 }): string {
   return [
-    ...historyLines(params.history),
+    ...historyLines(params.history, params.role),
     '',
     'あなたの作戦メモ:',
     JSON.stringify(params.notes, null, 2),
@@ -142,13 +152,24 @@ export function buildModeratorUserMessage(params: { history: HistoryItem[]; turn
   ].join('\n');
 }
 
-/** 履歴は立場と段階のラベル付き。モデル名と作戦メモは入れない */
-function historyLines(history: HistoryItem[]): string[] {
+/**
+ * 履歴は話者と段階のラベル付き。モデル名と作戦メモは入れない。
+ * viewer(賛成・反対)を渡すと、話者を本人の視点で「あなた(反対)」「相手(賛成)」と書く。
+ */
+function historyLines(history: HistoryItem[], viewer?: DebaterRole): string[] {
+  const speaker = (role: Role) => {
+    if (!viewer || role === 'moderator') return ROLE_LABELS[role];
+    return `${role === viewer ? 'あなた' : '相手'}(${ROLE_LABELS[role]})`;
+  };
   const lines =
     history.length === 0
       ? ['(まだありません)']
-      : history.map((m) => `[ターン${m.turn} ${ROLE_LABELS[m.role]}・${STAGE_LABELS[stageOfMessage(m)]}] ${m.content}`);
+      : history.map((m) => `[ターン${m.turn} ${speaker(m.role)}・${STAGE_LABELS[stageOfMessage(m)]}] ${m.content}`);
   return ['これまでの発言:', ...lines];
+}
+
+function opponentOf(role: DebaterRole): DebaterRole {
+  return role === 'pro' ? 'con' : 'pro';
 }
 
 function stageOfMessage(m: HistoryItem): Stage | 'concession' {
