@@ -1,9 +1,9 @@
 // 発言生成Lambda。1回の呼び出しで1ターン分の発言を生成して保存する。
 // 仕様: docs/03-engine/README.md「発言生成Lambdaの入出力」「実行方式と失敗時の扱い」「作戦メモ」「投了」
-import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
-import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
+import { GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
 import type { Debate, DebaterRole, EndReason, Message } from '@agorawl/contract';
+import { converse as converseWith, ddb, loadMessages as loadMessagesFrom, requireEnv } from './aws';
 import { classifyError } from './errors';
 import { isExhausted, parseDebaterOutput, restoreMissingItems, shouldConcede } from './notes';
 import {
@@ -30,9 +30,6 @@ export interface GenerateTurnOutput extends GenerateTurnInput {
 
 // Bedrockの呼び出し設定(全役割で共通)
 const INFERENCE_CONFIG = { maxTokens: 3000, temperature: 0.7 };
-
-const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
-const bedrock = new BedrockRuntimeClient({});
 
 const DEBATES_TABLE = requireEnv('DEBATES_TABLE');
 const MESSAGES_TABLE = requireEnv('MESSAGES_TABLE');
@@ -145,45 +142,10 @@ function outcome(debateId: string, turn: number, message: Message, messages: Mes
   };
 }
 
-async function converse(modelId: string, system: string, user: string): Promise<string> {
-  const res = await bedrock.send(
-    new ConverseCommand({
-      modelId,
-      system: [{ text: system }],
-      messages: [{ role: 'user', content: [{ text: user }] }],
-      inferenceConfig: INFERENCE_CONFIG,
-    }),
-  );
-  // 推論の過程(reasoningContent)を返すモデルもあるため、text のブロックだけを使う
-  const text = (res.output?.message?.content ?? [])
-    .map((block) => block.text ?? '')
-    .join('')
-    .trim();
-  if (!text) throw new Error(`モデルの応答に本文がありません: ${modelId}`);
-  return text;
+function converse(modelId: string, system: string, user: string): Promise<string> {
+  return converseWith(modelId, system, user, INFERENCE_CONFIG);
 }
 
-async function loadMessages(debateId: string): Promise<Message[]> {
-  const items: Message[] = [];
-  let startKey: Record<string, unknown> | undefined;
-  do {
-    const res = await ddb.send(
-      new QueryCommand({
-        TableName: MESSAGES_TABLE,
-        KeyConditionExpression: 'debateId = :id',
-        ExpressionAttributeValues: { ':id': debateId },
-        ConsistentRead: true,
-        ExclusiveStartKey: startKey,
-      }),
-    );
-    items.push(...((res.Items ?? []) as Message[]));
-    startKey = res.LastEvaluatedKey;
-  } while (startKey);
-  return items.sort((a, b) => a.turn - b.turn);
-}
-
-function requireEnv(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`環境変数 ${name} が設定されていません`);
-  return value;
+function loadMessages(debateId: string): Promise<Message[]> {
+  return loadMessagesFrom(MESSAGES_TABLE, debateId);
 }

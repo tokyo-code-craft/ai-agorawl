@@ -5,6 +5,8 @@ import {
   buildConcessionUserMessage,
   buildDebaterSystemPrompt,
   buildDebaterUserMessage,
+  buildJudgeSystemPrompt,
+  buildJudgeUserMessage,
   buildModeratorSystemPrompt,
   buildModeratorUserMessage,
 } from '../src/prompts';
@@ -99,6 +101,23 @@ describe('投了', () => {
     });
     expect(m).toContain('[ターン1 相手(賛成)・立論] 賛成の立論');
     expect(m).toContain('あなたの番です(ターン2、投了)');
+  });
+});
+
+describe('審判', () => {
+  it('4つの基準とJSONの出力形式を含み、履歴は賛成・反対・司会のラベルで作戦メモを含まない', () => {
+    const p = buildJudgeSystemPrompt('X');
+    for (const k of ['logic', 'evidence', 'rebuttal', 'response']) expect(p).toContain(k);
+    expect(p).toContain('出力はJSONのみ');
+    expect(p).toContain('示していないことは減点しない');
+    const m = buildJudgeUserMessage([
+      { turn: 1, role: 'pro', content: '賛成の立論' },
+      { turn: 2, role: 'con', content: '反対の攻防' },
+      { turn: 3, role: 'moderator', content: '総括' },
+    ]);
+    expect(m).toContain('[ターン1 賛成・立論] 賛成の立論');
+    expect(m).toContain('[ターン3 司会・総括] 総括');
+    expect(m).not.toContain('あなた');
   });
 });
 

@@ -12,6 +12,8 @@ import {
   type Debate,
   type DebaterNotes,
   type EngineStartInput,
+  type Judge,
+  type Verdict,
   type Message,
   type Participant,
 } from '@agorawl/contract';
@@ -22,6 +24,9 @@ const PARTICIPANTS: Participant[] = [
   { role: 'con', modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
   { role: 'moderator', modelId: 'openai.gpt-oss-120b-1:0' },
 ];
+
+// 審判は賛否と別のモデル(docs/03-engine/README.md「優劣判定」)
+const JUDGES: Judge[] = [{ modelId: 'openai.gpt-oss-120b-1:0' }];
 
 const ROLE_LABELS = { pro: '賛成', con: '反対', moderator: '司会' } as const;
 const POLL_INTERVAL_MS = 3000;
@@ -35,7 +40,7 @@ async function main() {
   }
   const maxTurns = maxTurnsArg ? Number(maxTurnsArg) : DEFAULT_MAX_TURNS;
 
-  const errors = validateDebateSettings({ theme, maxTurns, participants: PARTICIPANTS });
+  const errors = validateDebateSettings({ theme, maxTurns, participants: PARTICIPANTS, judges: JUDGES });
   if (errors.length > 0) {
     errors.forEach((e) => console.error(`エラー: ${e}`));
     process.exit(1);
@@ -53,6 +58,7 @@ async function main() {
     theme: theme.trim(),
     status: 'running',
     participants: PARTICIPANTS,
+    judges: JUDGES,
     maxTurns,
     createdAt: new Date().toISOString(),
     listKey: LIST_KEY,
@@ -115,11 +121,27 @@ async function main() {
               ? '両者の攻め手が尽きて引き分け'
               : '最大ターン数に到達';
         console.log(`議論が完了しました(終了理由: ${reason})。`);
+        if (d.verdict) console.log(`\n${formatVerdict(d.verdict)}`);
         return;
       }
     }
     await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
   }
+}
+
+const CRITERION_LABELS = { logic: '論理', evidence: '根拠', rebuttal: '反論', response: '応答' } as const;
+
+function formatVerdict(verdict: Verdict): string {
+  return verdict.judgments
+    .map((j) => {
+      const side = (label: string, s: Verdict['judgments'][number]['pro']) =>
+        `  ${label} 合計${s.total}点(${Object.entries(s.scores)
+          .map(([k, v]) => `${CRITERION_LABELS[k as keyof typeof CRITERION_LABELS]}${v}`)
+          .join(' ')})\n    ${s.reason}`;
+      const winner = j.winner === 'draw' ? '引き分け' : `${ROLE_LABELS[j.winner]}側の勝ち`;
+      return [`〔判定〕${j.modelId}: ${winner}`, side('賛成', j.pro), side('反対', j.con)].join('\n');
+    })
+    .join('\n');
 }
 
 const REBUTTAL_STATUS_LABELS = { won: '獲得', pursuing: '追及中', dropped: '断念' } as const;

@@ -184,3 +184,30 @@ function stageOfMessage(m: HistoryItem): Stage | 'concession' {
   if (m.conceded) return 'concession';
   return m.turn === 1 ? 'opening' : 'exchange';
 }
+
+export function buildJudgeSystemPrompt(theme: string): string {
+  return [
+    'あなたはディベートの中立な審判です。',
+    `テーマ:「${theme}」`,
+    '',
+    '守ること:',
+    '- 賛成側と反対側の発言を、次の4つの基準で、それぞれ0〜10の整数で採点する。',
+    '  - logic(論理の一貫性): 主張と推論に矛盾や飛躍がないか。',
+    '  - evidence(根拠の確かさ): 根拠を論理・一般的な知識・仮の例で示しているか。確かめられない固有の事実(調査名、統計の数字など)を断定していないか。討論者には固有の事実を出さないよう指示しているため、統計やデータを示していないことは減点しない。',
+    '  - rebuttal(反論の的確さ): 相手の発言を踏まえ、かみ合った反論をしているか。',
+    '  - response(追及への応答): 相手の追及に正面から答えたか。はぐらかしていないか。',
+    '- 発言の内容だけで採点する。テーマについてどちらの立場が正しいかでは採点しない。',
+    '- 発言の順番(賛成が先に話す)や発言の長さで、有利・不利をつけない。',
+    '- 司会の総括は議論の整理として参考にするだけで、採点の対象にしない。',
+    '- 理由は、側ごとに日本語で200字程度で書く。',
+    '- 出力はJSONのみとする(前置き、説明、コードブロックの記号は書かない)。',
+    '',
+    '出力の形式:',
+    '{"pro":{"scores":{"logic":0,"evidence":0,"rebuttal":0,"response":0},"reason":"…"},"con":{"scores":{"logic":0,"evidence":0,"rebuttal":0,"response":0},"reason":"…"}}',
+  ].join('\n');
+}
+
+/** 審判は第三者のため、話者は「賛成」「反対」「司会」と書く */
+export function buildJudgeUserMessage(history: HistoryItem[]): string {
+  return [...historyLines(history), '', '議論は最大ターン数で終わりました。採点してください。'].join('\n');
+}

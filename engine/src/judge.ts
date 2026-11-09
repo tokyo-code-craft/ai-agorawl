@@ -1,0 +1,63 @@
+// 判定Lambda。最大ターン数で終わった議論を、審判(judges)ごとに採点してDebatesの verdict に保存する。
+// 仕様: docs/03-engine/README.md「優劣判定」「判定Lambda」
+import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
+import { GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import type { Debate, Judgment, Verdict } from '@agorawl/contract';
+import { converse, ddb, loadMessages, requireEnv } from './aws';
+import { classifyError } from './errors';
+import { parseJudgeOutput } from './judging';
+import { buildJudgeSystemPrompt, buildJudgeUserMessage } from './prompts';
+
+export interface JudgeInput {
+  debateId: string;
+}
+
+// 採点のぶれを抑えるため temperature を低くする
+const INFERENCE_CONFIG = { maxTokens: 4000, temperature: 0.2 };
+
+const DEBATES_TABLE = requireEnv('DEBATES_TABLE');
+const MESSAGES_TABLE = requireEnv('MESSAGES_TABLE');
+
+export async function handler(event: JudgeInput): Promise<JudgeInput> {
+  try {
+    await judge(event);
+    return event;
+  } catch (err) {
+    throw classifyError(err);
+  }
+}
+
+async function judge({ debateId }: JudgeInput): Promise<void> {
+  const res = await ddb.send(new GetCommand({ TableName: DEBATES_TABLE, Key: { debateId }, ConsistentRead: true }));
+  const debate = res.Item as Debate | undefined;
+  if (!debate) throw new Error(`議論が見つかりません: ${debateId}`);
+  // judges がない場合と、再試行で既に保存済みの場合は何もしない
+  if (!debate.judges?.length || debate.verdict) return;
+
+  const messages = await loadMessages(MESSAGES_TABLE, debateId);
+  const system = buildJudgeSystemPrompt(debate.theme);
+  const user = buildJudgeUserMessage(messages);
+
+  const judgments: Judgment[] = [];
+  for (const { modelId } of debate.judges) {
+    const output = await converse(modelId, system, user, INFERENCE_CONFIG);
+    judgments.push(parseJudgeOutput(output, modelId, new Date().toISOString()));
+  }
+  const verdict: Verdict = { judgments };
+  console.log(JSON.stringify({ debateId, winners: judgments.map((j) => j.winner) }));
+
+  try {
+    await ddb.send(
+      new UpdateCommand({
+        TableName: DEBATES_TABLE,
+        Key: { debateId },
+        UpdateExpression: 'SET verdict = :v',
+        ConditionExpression: 'attribute_exists(debateId) AND attribute_not_exists(verdict)',
+        ExpressionAttributeValues: { ':v': verdict },
+      }),
+    );
+  } catch (err) {
+    // 既に保存されている場合は、保存済みとして扱う
+    if (!(err instanceof ConditionalCheckFailedException)) throw err;
+  }
+}

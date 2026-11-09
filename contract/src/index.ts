@@ -21,7 +21,7 @@ export interface Participant {
   personaId?: string;
 }
 
-/** 審判。開発初期は使わない */
+/** 審判。省略すると判定しない */
 export interface Judge {
   modelId: string;
 }
@@ -41,12 +41,42 @@ export interface Debate {
   createdAt: string;
   /** 一覧用GSIのパーティションキー。常に LIST_KEY */
   listKey: typeof LIST_KEY;
-  /** 判定結果。詳細は未決 */
-  verdict?: Record<string, unknown>;
+  /** 判定結果。最大ターン数で終わり、judges があるときのみ */
+  verdict?: Verdict;
   /** 終了理由。完了時にエンジンが保存する */
   endReason?: EndReason;
   /** 投了した側。投了で終わったときのみ */
   concededBy?: DebaterRole;
+}
+
+/** 採点の基準 */
+export const CRITERIA = ['logic', 'evidence', 'rebuttal', 'response'] as const;
+export type Criterion = (typeof CRITERIA)[number];
+
+/** 審判による片側の採点 */
+export interface SideJudgment {
+  /** 基準ごとの点数(0〜10の整数) */
+  scores: Record<Criterion, number>;
+  /** 4つの基準の合計(0〜40)。エンジンが計算する */
+  total: number;
+  reason: string;
+}
+
+/** 審判1人の判定結果 */
+export interface Judgment {
+  modelId: string;
+  pro: SideJudgment;
+  con: SideJudgment;
+  /** 合計点から、エンジンが決める */
+  winner: DebaterRole | 'draw';
+  /** ISO 8601(UTC、ミリ秒まで) */
+  createdAt: string;
+}
+
+/** 判定結果(Debates.verdict) */
+export interface Verdict {
+  /** 審判ごとの結果。judges と同じ順 */
+  judgments: Judgment[];
 }
 
 /** 主張一覧の項目 */
@@ -166,8 +196,12 @@ export function validateDebateSettings(input: {
     if (input.judges.length > LIMITS.maxJudges) {
       errors.push(`judges は0〜${LIMITS.maxJudges}要素にしてください`);
     }
+    const debaterModels = new Set(ps.filter((p) => p.role !== 'moderator').map((p) => p.modelId));
     for (const j of input.judges) {
       if (!isValidModelId(j.modelId)) errors.push(`modelId が不正です: ${j.modelId}`);
+      if (debaterModels.has(j.modelId)) {
+        errors.push(`審判には pro と con と異なるモデルを指定してください: ${j.modelId}`);
+      }
     }
   }
 

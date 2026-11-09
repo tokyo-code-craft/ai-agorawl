@@ -1,5 +1,5 @@
 // 議論の進行(Step Functionsの定義、JSONPath)。仕様: docs/03-engine/README.md「Step Functionsの状態遷移」
-// ${DebatesTable} と ${GenerateTurnFunction} は definitionSubstitutions で置き換える。
+// ${DebatesTable}、${GenerateTurnFunction}、${JudgeFunction} は definitionSubstitutions で置き換える。
 
 const RETRYABLE_ERRORS = [
   'TransientError',
@@ -75,8 +75,24 @@ export function buildDebateDefinition() {
       },
       IsConceded: {
         Type: 'Choice',
-        Choices: [{ Variable: '$.result.endReason', StringEquals: 'conceded', Next: 'MarkConceded' }],
+        Choices: [
+          { Variable: '$.result.endReason', StringEquals: 'conceded', Next: 'MarkConceded' },
+          // 最大ターン数で終わった議論だけ審判が判定する
+          { Variable: '$.result.endReason', StringEquals: 'maxTurns', Next: 'Judge' },
+        ],
         Default: 'MarkDone',
+      },
+      Judge: {
+        Type: 'Task',
+        Resource: 'arn:aws:states:::lambda:invoke',
+        Parameters: {
+          FunctionName: '${JudgeFunction}',
+          Payload: { 'debateId.$': '$.debateId' },
+        },
+        ResultPath: null,
+        Retry: [{ ErrorEquals: RETRYABLE_ERRORS, IntervalSeconds: 2, MaxAttempts: 3, BackoffRate: 2 }],
+        Catch: catchToFailed,
+        Next: 'MarkDone',
       },
       MarkDone: {
         Type: 'Task',

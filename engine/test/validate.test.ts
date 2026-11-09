@@ -31,6 +31,13 @@ describe('validateDebateSettings', () => {
     expect(validateDebateSettings({ theme: 't', maxTurns: 5, participants: same })).toEqual([]);
   });
 
+  it('審判は賛否と異なるモデル', () => {
+    const judges = [{ modelId: participants[2]!.modelId }];
+    expect(validateDebateSettings({ theme: 't', maxTurns: 5, participants, judges })).toEqual([]);
+    const same = [{ modelId: participants[0]!.modelId }];
+    expect(validateDebateSettings({ theme: 't', maxTurns: 5, participants, judges: same })).toHaveLength(1);
+  });
+
   it('役割が欠けているとエラー', () => {
     expect(validateDebateSettings({ theme: 't', maxTurns: 5, participants: participants.slice(0, 2) })).toHaveLength(1);
   });
