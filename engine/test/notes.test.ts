@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DebaterNotes } from '@agorawl/contract';
-import { isExhausted, parseDebaterOutput, rebuttalStatus, shouldConcede } from '../src/notes';
+import { isExhausted, parseDebaterOutput, rebuttalStatus, restoreMissingItems, shouldConcede } from '../src/notes';
 
 const notesJson = JSON.stringify({
   claims: [{ id: 'C1', text: '主張', score: 7.4, status: 'defending' }],
@@ -32,6 +32,39 @@ describe('parseDebaterOutput', () => {
     for (const c of cases) {
       expect(() => parseDebaterOutput(c)).toThrow(expect.objectContaining({ name: 'OutputFormatError' }));
     }
+  });
+});
+
+describe('restoreMissingItems', () => {
+  const claim = (id: string, status: 'defending' | 'abandoned') => ({ id, text: id, score: 5, status });
+  const rebuttal = (id: string, score: number) => ({
+    id,
+    target: 't',
+    text: id,
+    score,
+    status: rebuttalStatus(score),
+  });
+
+  it('前回にあって今回にない項目を、前回の内容のまま末尾に戻す', () => {
+    const previous: DebaterNotes = {
+      claims: [claim('C1', 'defending'), claim('C2', 'abandoned')],
+      rebuttals: [rebuttal('R1', 2), rebuttal('R2', 6)],
+    };
+    const now: DebaterNotes = { claims: [claim('C1', 'defending')], rebuttals: [rebuttal('R2', 7)] };
+    const r = restoreMissingItems(now, previous);
+    expect(r.claims.map((c) => [c.id, c.status])).toEqual([
+      ['C1', 'defending'],
+      ['C2', 'abandoned'],
+    ]);
+    expect(r.rebuttals.map((x) => [x.id, x.score])).toEqual([
+      ['R2', 7],
+      ['R1', 2],
+    ]);
+  });
+
+  it('前回の作戦メモがなければそのまま', () => {
+    const now: DebaterNotes = { claims: [claim('C1', 'defending')], rebuttals: [] };
+    expect(restoreMissingItems(now, undefined)).toBe(now);
   });
 });
 

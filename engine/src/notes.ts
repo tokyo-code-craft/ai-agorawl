@@ -16,6 +16,19 @@ export function rebuttalStatus(score: number): Rebuttal['status'] {
   return 'pursuing';
 }
 
+/** 前回の作戦メモにあって今回の出力にない項目(IDで比べる)を、前回の内容のまま末尾に戻す */
+export function restoreMissingItems(notes: DebaterNotes, previous: DebaterNotes | undefined): DebaterNotes {
+  if (!previous) return notes;
+  const missing = <T extends { id: string }>(now: T[], before: T[]) => {
+    const ids = new Set(now.map((x) => x.id));
+    return before.filter((x) => !ids.has(x.id));
+  };
+  return {
+    claims: [...notes.claims, ...missing(notes.claims, previous.claims)],
+    rebuttals: [...notes.rebuttals, ...missing(notes.rebuttals, previous.rebuttals)],
+  };
+}
+
 /** 投了: 守っている主張が1件もない */
 export function shouldConcede(notes: DebaterNotes): boolean {
   return !notes.claims.some((c) => c.status === 'defending');

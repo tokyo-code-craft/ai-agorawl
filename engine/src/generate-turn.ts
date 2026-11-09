@@ -5,7 +5,7 @@ import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import type { Debate, DebaterRole, EndReason, Message } from '@agorawl/contract';
 import { classifyError } from './errors';
-import { isExhausted, parseDebaterOutput, shouldConcede } from './notes';
+import { isExhausted, parseDebaterOutput, restoreMissingItems, shouldConcede } from './notes';
 import {
   buildConcessionSystemPrompt,
   buildConcessionUserMessage,
@@ -90,7 +90,10 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
         remaining: remainingTurns(turn, debate.maxTurns),
       }),
     );
-    const { notes, speech } = parseDebaterOutput(output);
+    const parsed = parseDebaterOutput(output);
+    const speech = parsed.speech;
+    // モデルが消した項目は、前回の内容のまま戻す
+    const notes = restoreMissingItems(parsed.notes, previousNotes);
     const conceded = shouldConcede(notes);
     // 引き分けはターン3以降、投了しなかった場合のみ判定する
     const exhausted =
