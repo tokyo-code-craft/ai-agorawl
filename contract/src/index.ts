@@ -79,6 +79,21 @@ export interface Verdict {
   judgments: Judgment[];
 }
 
+/** 資料一覧の1件(Web検索の結果) */
+export interface Source {
+  /** 議論全体の通し番号(1から) */
+  id: number;
+  /** 検索したターン */
+  turn: number;
+  /** 検索した側 */
+  role: DebaterRole;
+  query: string;
+  /** 検索用のモデルがまとめた事実の要約 */
+  text: string;
+  /** 出典のURL(重複なし) */
+  urls: string[];
+}
+
 /** 主張一覧の項目 */
 export interface Claim {
   /** C1 など。ターンをまたいで同じ主張を指す */
@@ -124,6 +139,12 @@ export interface Message {
   conceded?: boolean;
   /** この発言で引き分け(両者の攻め手が尽きた)になったか。賛成・反対の発言のみ */
   exhausted?: boolean;
+  /** この発言のために検索して資料一覧に追加した資料 */
+  sources?: Source[];
+  /** 発言で引用した資料の番号(重複なし、昇順) */
+  citations?: number[];
+  /** 引用した番号のうち、資料一覧にないもの */
+  invalidCitations?: number[];
 }
 
 /** Connectionsテーブルの項目 */

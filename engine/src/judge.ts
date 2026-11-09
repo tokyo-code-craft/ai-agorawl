@@ -7,6 +7,7 @@ import { converse, ddb, loadMessages, requireEnv } from './aws';
 import { classifyError } from './errors';
 import { parseJudgeOutput } from './judging';
 import { buildJudgeSystemPrompt, buildJudgeUserMessage } from './prompts';
+import { collectSources } from './sources';
 
 export interface JudgeInput {
   debateId: string;
@@ -36,7 +37,7 @@ async function judge({ debateId }: JudgeInput): Promise<void> {
 
   const messages = await loadMessages(MESSAGES_TABLE, debateId);
   const system = buildJudgeSystemPrompt(debate.theme);
-  const user = buildJudgeUserMessage(messages);
+  const user = buildJudgeUserMessage(messages, collectSources(messages));
 
   const judgments: Judgment[] = [];
   for (const { modelId } of debate.judges) {

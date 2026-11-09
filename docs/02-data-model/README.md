@@ -7,7 +7,7 @@
 | テーブル | キー | 主な属性 | 備考 |
 |---|---|---|---|
 | Debates | PK: `debateId` | `ownerId`、`theme`、`status`(running / done / failed)、`participants`、`judges`、`maxTurns`、`createdAt`、`listKey`、`endReason`、`concededBy` | 議論1件の設定と状態。エンジンが参照する設定の正本。GSIは `byCreatedAt` |
-| Messages | PK: `debateId`、SK: `turn`(数値) | `role`、`modelId`、`content`、`createdAt`、`notes`、`conceded` | Streams有効(NEW_IMAGE)。`turn` が表示順と重複排除のキー。GSIなし |
+| Messages | PK: `debateId`、SK: `turn`(数値) | `role`、`modelId`、`content`、`createdAt`、`notes`、`conceded`、`exhausted`、`sources`、`citations`、`invalidCitations` | Streams有効(NEW_IMAGE)。`turn` が表示順と重複排除のキー。GSIなし |
 | Connections | PK: `connectionId` | `debateId`、`userId`、`ttl` | GSIは `byDebateId`。配信先の検索に使う |
 
 ## GSI
@@ -139,6 +139,9 @@
 | Messages | `notes` | マップ | 発言者の作戦メモ(下記)。賛成・反対の発言のみ持つ |
 | Messages | `conceded` | 真偽値 | この発言で投了したか。賛成・反対の発言のみ持つ |
 | Messages | `exhausted` | 真偽値 | この発言で引き分け(両者の攻め手が尽きた)になったか。賛成・反対の発言のみ持つ |
+| Messages | `sources` | リスト(マップの配列) | この発言のために検索して資料一覧に追加した資料(下記)。検索しなかった発言は持たない |
+| Messages | `citations` | リスト(数値の配列) | 発言で引用した資料の番号(重複なし、昇順)。引用がなければ持たない |
+| Messages | `invalidCitations` | リスト(数値の配列) | 引用した番号のうち、資料一覧にないもの。なければ持たない |
 | Messages | `createdAt` | 文字列 | `Debates.createdAt` と同じ形式 |
 | Connections | `connectionId` | 文字列 | API Gatewayが発行する |
 | Connections | `debateId` | 文字列 | 購読時に設定する。購読前は持たない(GSIに載らない) |
@@ -165,6 +168,19 @@
 
 - 作戦メモは発言者本人の作戦用。相手と司会のプロンプトには入れない(→ `03-engine`)。
 - 画面に表示するかは未決。配信(DynamoDB Streams)には発言と一緒に流れるため、表示しない場合はクライアントで使わない。
+
+### Messagesの `sources`(資料)
+
+意味と使い方は `03-engine`「Web検索と資料一覧」。資料一覧は、全発言の `sources` をターン順に並べたもの。
+
+| 属性 | 型 | 内容 |
+|---|---|---|
+| `id` | 数値 | 資料の通し番号(議論全体で1から) |
+| `turn` | 数値 | 検索したターン |
+| `role` | 文字列 | 検索した側(`pro` / `con`) |
+| `query` | 文字列 | 検索語 |
+| `text` | 文字列 | 検索用のモデルがまとめた事実の要約 |
+| `urls` | リスト(文字列の配列) | 出典のURL(重複なし)。見つからなければ空 |
 
 ### Connectionsの `ttl`
 

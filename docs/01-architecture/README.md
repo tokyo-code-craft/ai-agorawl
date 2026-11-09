@@ -27,7 +27,7 @@
 |---|---|---|
 | AuthStack | Cognito(セルフサインアップ無効、ユーザーは手動作成) | なし |
 | DataStack | Debates、Messages、Connections | なし |
-| EngineStack | Step Functions、発言生成Lambda、判定Lambda、Bedrock呼び出し権限 | Data |
+| EngineStack | Step Functions、発言生成Lambda、判定Lambda、Bedrock呼び出し権限(Web検索用に `us-east-1` のモデルも含む) | Data |
 | ApiStack | HTTP API、Cognito JWT認可 | Auth、Data、Engine |
 | RealtimeStack | WebSocket API、接続・購読Lambda、配信Lambda(Streamsトリガー) | Auth、Data |
 | WebStack | S3 + CloudFront(SPA、静的なイラスト) | Api、Realtime |

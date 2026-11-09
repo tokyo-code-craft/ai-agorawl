@@ -1,0 +1,41 @@
+// 資料一覧の組み立てと、発言の引用番号の取り出し。仕様: docs/03-engine/README.md「Web検索と資料一覧」
+import type { DebaterRole, Message, Source } from '@agorawl/contract';
+
+const SIDE_LABELS: Record<DebaterRole, string> = { pro: '賛成', con: '反対' };
+
+/** 資料一覧: 全発言の sources をターン順に並べたもの */
+export function collectSources(messages: Pick<Message, 'turn' | 'sources'>[]): Source[] {
+  return [...messages].sort((a, b) => a.turn - b.turn).flatMap((m) => m.sources ?? []);
+}
+
+/** 次に登録する資料の番号 */
+export function nextSourceId(sources: Source[]): number {
+  return sources.reduce((max, s) => Math.max(max, s.id), 0) + 1;
+}
+
+/**
+ * プロンプト用の資料一覧の行。
+ * viewer(賛成・反対)を渡すと、検索した側を本人の視点で「あなた(賛成)」「相手(反対)」と書く。
+ */
+export function sourceLines(sources: Source[], viewer?: DebaterRole): string[] {
+  if (sources.length === 0) return ['(まだありません)'];
+  return sources.map((s) => {
+    const side = SIDE_LABELS[s.role];
+    const who = viewer ? `${s.role === viewer ? 'あなた' : '相手'}(${side})` : side;
+    const urls = s.urls.length ? s.urls.join(' ') : '(なし)';
+    return `[${s.id}] 検索語「${s.query}」(ターン${s.turn} ${who}が検索): ${s.text} 出典: ${urls}`;
+  });
+}
+
+/** 検索の結果として討論者に返す文 */
+export function searchResultText(source: Source): string {
+  const urls = source.urls.length ? source.urls.join(' ') : 'なし';
+  return `[${source.id}] ${source.text}(出典: ${urls})`;
+}
+
+/** 発言から引用番号([n])を取り出す。重複なし、昇順。資料一覧にない番号は invalid に分ける */
+export function extractCitations(speech: string, sources: Source[]): { citations: number[]; invalid: number[] } {
+  const known = new Set(sources.map((s) => s.id));
+  const cited = [...new Set([...speech.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])))].sort((a, b) => a - b);
+  return { citations: cited, invalid: cited.filter((n) => !known.has(n)) };
+}

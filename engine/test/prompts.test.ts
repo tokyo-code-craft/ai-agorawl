@@ -25,6 +25,8 @@ describe('buildDebaterSystemPrompt', () => {
     expect(p).toContain('<notes>');
     expect(p).toContain('<speech>');
     expect(p).toContain('作戦については、発言で触れない');
+    expect(p).toContain('資料一覧の番号を付けて引用するときだけ');
+    expect(p).toContain('search ツール');
   });
 });
 
@@ -33,6 +35,7 @@ describe('buildDebaterUserMessage', () => {
     const m = buildDebaterUserMessage({
       role: 'pro',
       history: [],
+      sources: [],
       previousNotes: undefined,
       turn: 1,
       stage: 'opening',
@@ -41,6 +44,9 @@ describe('buildDebaterUserMessage', () => {
     expect(m).toBe(
       [
         'これまでの発言:',
+        '(まだありません)',
+        '',
+        '資料一覧:',
         '(まだありません)',
         '',
         'あなたの前回の作戦メモ:',
@@ -56,6 +62,7 @@ describe('buildDebaterUserMessage', () => {
     const m = buildDebaterUserMessage({
       role: 'con',
       history: [{ turn: 1, role: 'pro', content: '賛成の立論' }],
+      sources: [],
       previousNotes: undefined,
       turn: 2,
       stage: 'exchange',
@@ -73,6 +80,7 @@ describe('buildDebaterUserMessage', () => {
         { turn: 1, role: 'pro', content: '賛成の立論' },
         { turn: 2, role: 'con', content: '反対の攻め' },
       ],
+      sources: [{ id: 1, turn: 2, role: 'con', query: '週休3日 事例', text: '事例の要約', urls: ['https://example.com/a'] }],
       previousNotes: NOTES,
       turn: 3,
       stage: 'exchange',
@@ -80,6 +88,7 @@ describe('buildDebaterUserMessage', () => {
     });
     expect(m).toContain('[ターン1 あなた(賛成)・立論] 賛成の立論');
     expect(m).toContain('[ターン2 相手(反対)・攻防] 反対の攻め');
+    expect(m).toContain('[1] 検索語「週休3日 事例」(ターン2 相手(反対)が検索): 事例の要約 出典: https://example.com/a');
     expect(m).toContain('"id": "R1"');
     expect(m).toContain('"status": "pursuing"');
     expect(m).toContain('残り6回');
@@ -109,12 +118,17 @@ describe('審判', () => {
     const p = buildJudgeSystemPrompt('X');
     for (const k of ['logic', 'evidence', 'rebuttal', 'response']) expect(p).toContain(k);
     expect(p).toContain('出力はJSONのみ');
-    expect(p).toContain('示していないことは減点しない');
-    const m = buildJudgeUserMessage([
-      { turn: 1, role: 'pro', content: '賛成の立論' },
-      { turn: 2, role: 'con', content: '反対の攻防' },
-      { turn: 3, role: 'moderator', content: '総括' },
-    ]);
+    expect(p).toContain('示していないこと自体は減点しない');
+    expect(p).toContain('引用が資料の内容と合っているか');
+    const m = buildJudgeUserMessage(
+      [
+        { turn: 1, role: 'pro', content: '賛成の立論' },
+        { turn: 2, role: 'con', content: '反対の攻防' },
+        { turn: 3, role: 'moderator', content: '総括' },
+      ],
+      [{ id: 1, turn: 1, role: 'pro', query: 'q', text: '要約', urls: [] }],
+    );
+    expect(m).toContain('[1] 検索語「q」(ターン1 賛成が検索): 要約 出典: (なし)');
     expect(m).toContain('[ターン1 賛成・立論] 賛成の立論');
     expect(m).toContain('[ターン3 司会・総括] 総括');
     expect(m).not.toContain('あなた');

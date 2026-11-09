@@ -88,6 +88,14 @@ async function main() {
       if (m.turn !== shown + 1) break;
       console.log(`── ターン${m.turn} ${ROLE_LABELS[m.role]}${m.conceded ? '【投了】' : ''}${m.exhausted ? '【引き分け】' : ''}(${m.modelId})`);
       console.log(`${m.content}\n`);
+      for (const s of m.sources ?? []) {
+        console.log(`〔検索〕[${s.id}]「${s.query}」: ${s.text}\n  出典: ${s.urls.join(' ') || 'なし'}`);
+      }
+      if (m.citations?.length) console.log(`〔引用〕${m.citations.map((n) => `[${n}]`).join(' ')}`);
+      if (m.invalidCitations?.length) {
+        console.log(`〔警告〕資料一覧にない番号を引用: ${m.invalidCitations.map((n) => `[${n}]`).join(' ')}`);
+      }
+      if (m.sources?.length || m.citations?.length) console.log('');
       if (m.notes) console.log(`${formatNotes(m.notes)}\n`);
       shown = m.turn;
     }

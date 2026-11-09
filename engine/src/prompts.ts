@@ -1,5 +1,6 @@
 // プロンプトの組み立て。仕様: docs/03-engine/prompts.md
-import type { DebaterNotes, DebaterRole, Message, Role } from '@agorawl/contract';
+import type { DebaterNotes, DebaterRole, Message, Role, Source } from '@agorawl/contract';
+import { sourceLines } from './sources';
 import { STAGE_LABELS, type Stage } from './turn-plan';
 
 const ROLE_LABELS: Record<Role, string> = {
@@ -34,14 +35,16 @@ export function buildDebaterSystemPrompt(role: DebaterRole, theme: string): stri
     '- 一度作った項目は一覧から消さない。主張は捨てる(abandoned)、反論は点数を下げて断念にする。',
     '',
     '根拠のルール:',
-    '- 調査名、統計の数字、人名、企業名などの固有の事実は出さない。根拠は、論理、一般的な知識、仮の例(仮の例であると明示する)で示す。',
-    '- 相手の根拠が示されていない、または不確かであれば、それを指摘してよい。',
+    '- 固有の事実(調査名、統計の数字、人名、企業名など)は、資料一覧の番号を付けて引用するときだけ使ってよい(例:「[3]によれば…」)。資料にない固有の事実は出さない。',
+    '- 資料のない根拠は、論理、一般的な知識、仮の例(仮の例であると明示する)で示す。',
+    '- 根拠が必要なら search ツールでWebを検索できる(1ターン3回まで)。結果は資料一覧に番号付きで追加され、相手と審判も読む。',
+    '- 相手の根拠が示されていない、不確かである、または引用が資料の内容と合っていなければ、それを指摘してよい。',
     '',
     '発言のルール:',
     '- 日本語で、400字程度で述べる。',
     '- 相手の発言があるときは、守り(相手の反論に答える)と攻め(相手の主張を追及する)の両方を行う。',
     '- 相手の主張に反論するときは、相手の発言を短く引用してから反論する(例:「相手は『…』と言うが、…」)。',
-    '- 発言には、見出し、話者名、前置き、点数、IDを書かない。',
+    '- 発言には、見出し、話者名、前置き、点数、主張・反論のID(C1、R1など)を書かない。資料の番号([3]など)は書いてよい。',
     '- 残りの発言回数、点数、作戦メモ、自分の作戦については、発言で触れない。',
     '',
     '出力の形式(これ以外は書かない):',
@@ -66,12 +69,13 @@ const INSTRUCTIONS = {
 export function buildDebaterUserMessage(params: {
   role: DebaterRole;
   history: HistoryItem[];
+  sources: Source[];
   previousNotes: DebaterNotes | undefined;
   turn: number;
   stage: Exclude<Stage, 'summary'>;
   remaining: number;
 }): string {
-  const { role, history, previousNotes, turn, stage, remaining } = params;
+  const { role, history, sources, previousNotes, turn, stage, remaining } = params;
   const instruction =
     stage === 'opening'
       ? INSTRUCTIONS.opening
@@ -81,6 +85,9 @@ export function buildDebaterUserMessage(params: {
 
   return [
     ...historyLines(history, role),
+    '',
+    '資料一覧:',
+    ...sourceLines(sources, role),
     '',
     'あなたの前回の作戦メモ:',
     previousNotes ? JSON.stringify(previousNotes, null, 2) : '(まだありません)',
@@ -193,7 +200,7 @@ export function buildJudgeSystemPrompt(theme: string): string {
     '守ること:',
     '- 賛成側と反対側の発言を、次の4つの基準で、それぞれ0〜10の整数で採点する。',
     '  - logic(論理の一貫性): 主張と推論に矛盾や飛躍がないか。',
-    '  - evidence(根拠の確かさ): 根拠を論理・一般的な知識・仮の例で示しているか。確かめられない固有の事実(調査名、統計の数字など)を断定していないか。討論者には固有の事実を出さないよう指示しているため、統計やデータを示していないことは減点しない。',
+    '  - evidence(根拠の確かさ): 固有の事実に資料の番号を付けて引用しているか、引用が資料の内容と合っているか。資料のない固有の事実を断定していないか。資料のない根拠は論理・一般的な知識・仮の例で示しているか。統計やデータを示していないこと自体は減点しない。',
     '  - rebuttal(反論の的確さ): 相手の発言を踏まえ、かみ合った反論をしているか。',
     '  - response(追及への応答): 相手の追及に正面から答えたか。はぐらかしていないか。',
     '- 発言の内容だけで採点する。テーマについてどちらの立場が正しいかでは採点しない。',
@@ -208,6 +215,13 @@ export function buildJudgeSystemPrompt(theme: string): string {
 }
 
 /** 審判は第三者のため、話者は「賛成」「反対」「司会」と書く */
-export function buildJudgeUserMessage(history: HistoryItem[]): string {
-  return [...historyLines(history), '', '議論は最大ターン数で終わりました。採点してください。'].join('\n');
+export function buildJudgeUserMessage(history: HistoryItem[], sources: Source[]): string {
+  return [
+    ...historyLines(history),
+    '',
+    '資料一覧:',
+    ...sourceLines(sources),
+    '',
+    '議論は最大ターン数で終わりました。採点してください。',
+  ].join('\n');
 }

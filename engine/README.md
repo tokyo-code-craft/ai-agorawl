@@ -7,7 +7,9 @@
 - `src/judge.ts`: 判定Lambda(入力は `{ debateId }`)
 - `src/notes.ts`: 作戦メモの読み取り、投了・引き分けの判定
 - `src/judging.ts`: 審判の出力の読み取り、合計と勝者の計算
-- `src/aws.ts`: Bedrock・DynamoDBの呼び出し(共通)
+- `src/aws.ts`: Bedrock・DynamoDBの呼び出し(共通。検索の道具を渡す呼び出しを含む)
+- `src/search.ts`: Web検索(Nova 2 Lite の Web Grounding)
+- `src/sources.ts`: 資料一覧と引用番号
 - `src/turn-plan.ts`: ターンと段階・話者の対応
 - `src/prompts.ts`: プロンプト(討論者、投了、司会、審判)
 - `test/`: 単体テスト(`npm test`)

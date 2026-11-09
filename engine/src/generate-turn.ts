@@ -1,9 +1,17 @@
 // 発言生成Lambda。1回の呼び出しで1ターン分の発言を生成して保存する。
-// 仕様: docs/03-engine/README.md「発言生成Lambdaの入出力」「実行方式と失敗時の扱い」「作戦メモ」「投了」
+// 仕様: docs/03-engine/README.md「発言生成Lambdaの入出力」「実行方式と失敗時の扱い」「作戦メモ」「投了」「Web検索と資料一覧」
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import { GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
-import type { Debate, DebaterRole, EndReason, Message } from '@agorawl/contract';
-import { converse as converseWith, ddb, loadMessages as loadMessagesFrom, requireEnv } from './aws';
+import type { Debate, DebaterRole, EndReason, Message, Source } from '@agorawl/contract';
+import {
+  converse as converseWith,
+  converseWithSearch,
+  ddb,
+  loadMessages as loadMessagesFrom,
+  requireEnv,
+} from './aws';
+import { webSearch } from './search';
+import { collectSources, extractCitations, nextSourceId, searchResultText } from './sources';
 import { classifyError } from './errors';
 import { isExhausted, parseDebaterOutput, restoreMissingItems, shouldConcede } from './notes';
 import {
@@ -30,6 +38,17 @@ export interface GenerateTurnOutput extends GenerateTurnInput {
 
 // Bedrockの呼び出し設定(全役割で共通)
 const INFERENCE_CONFIG = { maxTokens: 3000, temperature: 0.7 };
+
+// 1ターンの検索回数の上限(docs/03-engine/README.md「Web検索と資料一覧」)
+const MAX_SEARCHES_PER_TURN = 3;
+
+/** 引用がない項目は保存しない */
+function citationFields({ citations, invalid }: { citations: number[]; invalid: number[] }) {
+  return {
+    ...(citations.length ? { citations } : {}),
+    ...(invalid.length ? { invalidCitations: invalid } : {}),
+  };
+}
 
 const DEBATES_TABLE = requireEnv('DEBATES_TABLE');
 const MESSAGES_TABLE = requireEnv('MESSAGES_TABLE');
@@ -75,27 +94,49 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
     const role = plan.role;
     const latestNotesOf = (r: DebaterRole) => [...history].reverse().find((m) => m.role === r)?.notes;
     const previousNotes = latestNotesOf(role);
-    const output = await converse(
+    const knownSources = collectSources(history);
+
+    // 検索の依頼に応え、結果を資料一覧に通し番号で登録する
+    const newSources: Source[] = [];
+    const output = await converseWithSearch({
       modelId,
-      buildDebaterSystemPrompt(role, debate.theme),
-      buildDebaterUserMessage({
+      system: buildDebaterSystemPrompt(role, debate.theme),
+      user: buildDebaterUserMessage({
         role,
         history,
+        sources: knownSources,
         previousNotes,
         turn,
         stage: plan.stage === 'opening' ? 'opening' : 'exchange',
         remaining: remainingTurns(turn, debate.maxTurns),
       }),
-    );
+      inferenceConfig: INFERENCE_CONFIG,
+      maxSearches: MAX_SEARCHES_PER_TURN,
+      onSearch: async (query) => {
+        const found = await webSearch(query, debate.theme);
+        const source: Source = {
+          id: nextSourceId([...knownSources, ...newSources]),
+          turn,
+          role,
+          query,
+          ...found,
+        };
+        newSources.push(source);
+        return searchResultText(source);
+      },
+    });
     const parsed = parseDebaterOutput(output);
     const speech = parsed.speech;
+    const { citations, invalid } = extractCitations(speech, [...knownSources, ...newSources]);
     // モデルが消した項目は、前回の内容のまま戻す
     const notes = restoreMissingItems(parsed.notes, previousNotes);
     const conceded = shouldConcede(notes);
     // 引き分けはターン3以降、投了しなかった場合のみ判定する
     const exhausted =
       !conceded && turn >= 3 && isExhausted(notes, latestNotesOf(role === 'pro' ? 'con' : 'pro'));
-    console.log(JSON.stringify({ debateId, turn, role, conceded, exhausted }));
+    console.log(
+      JSON.stringify({ debateId, turn, role, conceded, exhausted, searches: newSources.length, citations, invalid }),
+    );
 
     // 投了なら、負けを認める発言に差し替える(作戦メモはそのまま保存する)
     const content = conceded
@@ -105,7 +146,16 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
           buildConcessionUserMessage({ role, history, notes, turn }),
         )
       : speech;
-    message = { ...base, content, notes, conceded, exhausted };
+    message = {
+      ...base,
+      content,
+      notes,
+      conceded,
+      exhausted,
+      ...(newSources.length ? { sources: newSources } : {}),
+      // 投了の発言に差し替えた場合は、差し替え後の発言から引用を取り出す
+      ...citationFields(conceded ? extractCitations(content, [...knownSources, ...newSources]) : { citations, invalid }),
+    };
   }
   message.createdAt = new Date().toISOString();
 
