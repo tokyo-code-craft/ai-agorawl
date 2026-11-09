@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Source } from '@agorawl/contract';
-import { collectSources, extractCitations, nextSourceId, searchResultText } from '../src/sources';
+import { collectSources, extractCitations, nextSourceId, searchResultText, truncateSummary } from '../src/sources';
 
 const src = (id: number, turn: number): Source => ({
   id,
@@ -25,6 +25,18 @@ describe('資料一覧', () => {
 
   it('検索結果は番号と出典付きで返す', () => {
     expect(searchResultText(src(5, 1))).toBe('[5] t5(出典: https://example.com/5)');
+  });
+});
+
+describe('truncateSummary', () => {
+  it('上限以内ならそのまま', () => {
+    expect(truncateSummary('短い。', 10)).toBe('短い。');
+  });
+  it('上限を超えたら最後の「。」までに切り詰める', () => {
+    expect(truncateSummary('一文目。二文目。三文目が長い', 10)).toBe('一文目。二文目。(以下省略)');
+  });
+  it('「。」がなければ上限で切る', () => {
+    expect(truncateSummary('あいうえおかきくけこさしす', 5)).toBe('あいうえお(以下省略)');
   });
 });
 

@@ -2,6 +2,7 @@
 // 仕様: docs/03-engine/README.md「Web検索と資料一覧」、docs/03-engine/prompts.md「検索用のモデルへの指示」
 import { BedrockRuntimeClient, ConverseCommand, type Tool } from '@aws-sdk/client-bedrock-runtime';
 import { requireEnv } from './aws';
+import { truncateSummary } from './sources';
 
 const SEARCH_MODEL_ID = requireEnv('SEARCH_MODEL_ID');
 const SEARCH_REGION = requireEnv('SEARCH_REGION');
@@ -12,9 +13,11 @@ const client = new BedrockRuntimeClient({ region: SEARCH_REGION });
 const SYSTEM_PROMPT = [
   'あなたは調査担当です。依頼された内容をWebで検索し、議論の根拠になる事実を日本語で簡潔にまとめてください。',
   '守ること:',
-  '- 事実のみを書く。意見や推測は書かない。',
-  '- 数字や固有名詞は、検索結果にあるとおりに書く。',
-  '- 3件まで、合わせて400字程度にする。',
+  '- 事実のみを書く。意見、推測、結論、評価(「〜が重要である」「〜ことが分かる」など)は書かない。',
+  '- 検索語がどちらかの立場に寄っていても、まとめは中立に書く。',
+  '- 数字や固有名詞は、検索結果にあるとおりに書き、誰の調査・発表かを添える。',
+  '- 公的機関(省庁、自治体、国際機関)、研究機関、報道機関の情報を優先する。個人のブログは、ほかに情報がない場合だけ使う。',
+  '- 3件まで、合わせて400字以内にする。見出しや箇条書きの記号は使わない。',
   '- 見つからなければ「該当する情報は見つかりませんでした」と書く。',
 ].join('\n');
 
@@ -45,5 +48,5 @@ export async function webSearch(query: string, theme: string): Promise<{ text: s
       ),
     ),
   ];
-  return { text: text || '該当する情報は見つかりませんでした', urls };
+  return { text: truncateSummary(text || '該当する情報は見つかりませんでした'), urls };
 }

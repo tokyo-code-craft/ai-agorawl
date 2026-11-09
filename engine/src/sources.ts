@@ -39,3 +39,15 @@ export function extractCitations(speech: string, sources: Source[]): { citations
   const cited = [...new Set([...speech.matchAll(/\[(\d+)\]/g)].map((m) => Number(m[1])))].sort((a, b) => a - b);
   return { citations: cited, invalid: cited.filter((n) => !known.has(n)) };
 }
+
+/** 検索の要約の上限(文字数) */
+export const SUMMARY_MAX_LENGTH = 600;
+
+/** 要約が上限を超えたら、上限以内で最後の「。」までに切り詰めて「(以下省略)」を付ける */
+export function truncateSummary(text: string, max = SUMMARY_MAX_LENGTH): string {
+  const chars = [...text];
+  if (chars.length <= max) return text;
+  const head = chars.slice(0, max).join('');
+  const end = head.lastIndexOf('。');
+  return `${end >= 0 ? head.slice(0, end + 1) : head}(以下省略)`;
+}
