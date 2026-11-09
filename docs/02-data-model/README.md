@@ -101,7 +101,7 @@
 | Debates | `createdAt` | 文字列 | ISO 8601、UTC、ミリ秒まで(例: `2026-11-08T12:34:56.789Z`)。文字列の並びが時刻順になる |
 | Debates | `listKey` | 文字列 | 常に `"ALL"` |
 | Debates | `verdict` | マップ | 詳細は未決。省略可 |
-| Debates | `endReason` | 文字列 | 議論の終了理由。`maxTurns`(最大ターン数に達した)/ `conceded`(投了)。完了時にエンジンが保存する。実行中は持たない |
+| Debates | `endReason` | 文字列 | 議論の終了理由。`maxTurns`(最大ターン数に達した)/ `conceded`(投了)/ `exhausted`(両者の攻め手が尽きて引き分け)。完了時にエンジンが保存する。実行中は持たない |
 | Debates | `concededBy` | 文字列 | 投了した側(`pro` / `con`)。投了で終わったときのみ持つ |
 | Messages | `debateId` | 文字列 | |
 | Messages | `turn` | 数値 | 1始まりの連番 |
@@ -110,6 +110,7 @@
 | Messages | `content` | 文字列 | 発言の本文 |
 | Messages | `notes` | マップ | 発言者の作戦メモ(下記)。賛成・反対の発言のみ持つ |
 | Messages | `conceded` | 真偽値 | この発言で投了したか。賛成・反対の発言のみ持つ |
+| Messages | `exhausted` | 真偽値 | この発言で引き分け(両者の攻め手が尽きた)になったか。賛成・反対の発言のみ持つ |
 | Messages | `createdAt` | 文字列 | `Debates.createdAt` と同じ形式 |
 | Connections | `connectionId` | 文字列 | API Gatewayが発行する |
 | Connections | `debateId` | 文字列 | 購読時に設定する。購読前は持たない(GSIに載らない) |
@@ -150,7 +151,7 @@
 | 項目 | ルール |
 |---|---|
 | `theme` | 前後の空白を除いて1〜200文字 |
-| `maxTurns` | 5〜19の奇数。賛成と反対の発言回数をそろえるため奇数にする。下限5は、両者が2回ずつ発言(立論と攻防)して総括する最小の数(→ `03-engine`) |
+| `maxTurns` | 5〜51の奇数。上限51は、十分に長い議論を試せ、費用と待ち時間が際限なく増えないようにする値。賛成と反対の発言回数をそろえるため奇数にする。下限5は、両者が2回ずつ発言(立論と攻防)して総括する最小の数(→ `03-engine`) |
 | `participants` | 3要素。`pro`、`con`、`moderator` を1つずつ持つ |
 | `participants` の `modelId` | `pro` と `con` は同じモデルでもよい(→ `03-engine`「モデルの割当」) |
 | `modelId` | 1〜200文字。英数字と `. _ : / -` のみ(推論プロファイルのIDやARNを含む)。モデルが実在するかは検証しない(Bedrock呼び出しの失敗で `failed` になる) |

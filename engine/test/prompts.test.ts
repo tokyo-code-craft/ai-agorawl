@@ -123,4 +123,15 @@ describe('司会', () => {
     expect(m).toContain('ターン2で反対側が負けを認め、議論が終わりました。');
     expect(m).not.toContain('claims');
   });
+
+  it('引き分けで終わった場合は、その旨を伝える', () => {
+    const m = buildModeratorUserMessage({
+      history: [
+        { turn: 3, role: 'pro', content: '賛成の攻防' },
+        { turn: 4, role: 'con', content: '反対の攻防', exhausted: true },
+      ],
+      turn: 5,
+    });
+    expect(m).toContain('ターン4で両者とも追及中の反論がなくなり、引き分けで議論が終わりました。');
+  });
 });

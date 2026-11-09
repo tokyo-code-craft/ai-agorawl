@@ -5,7 +5,7 @@ import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import type { Debate, DebaterRole, EndReason, Message } from '@agorawl/contract';
 import { classifyError } from './errors';
-import { averageScores, parseDebaterOutput, shouldConcede } from './notes';
+import { isExhausted, parseDebaterOutput, shouldConcede } from './notes';
 import {
   buildConcessionSystemPrompt,
   buildConcessionUserMessage,
@@ -59,7 +59,7 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
   if (saved) return outcome(debateId, turn, saved, messages);
 
   const history = messages.filter((m) => m.turn < turn);
-  const plan = planTurn(turn, debate.maxTurns, history.some((m) => m.conceded));
+  const plan = planTurn(turn, debate.maxTurns, history.some((m) => m.conceded || m.exhausted));
   const participant = debate.participants.find((p) => p.role === plan.role);
   if (!participant) throw new Error(`役割 ${plan.role} の参加者が設定されていません`);
   const modelId = participant.modelId;
@@ -76,7 +76,8 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
     message = { ...base, content };
   } else {
     const role = plan.role;
-    const previousNotes = [...history].reverse().find((m) => m.role === role)?.notes;
+    const latestNotesOf = (r: DebaterRole) => [...history].reverse().find((m) => m.role === r)?.notes;
+    const previousNotes = latestNotesOf(role);
     const output = await converse(
       modelId,
       buildDebaterSystemPrompt(role, debate.theme),
@@ -91,7 +92,10 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
     );
     const { notes, speech } = parseDebaterOutput(output);
     const conceded = shouldConcede(notes);
-    console.log(JSON.stringify({ debateId, turn, role, averages: averageScores(notes), conceded }));
+    // 引き分けはターン3以降、投了しなかった場合のみ判定する
+    const exhausted =
+      !conceded && turn >= 3 && isExhausted(notes, latestNotesOf(role === 'pro' ? 'con' : 'pro'));
+    console.log(JSON.stringify({ debateId, turn, role, conceded, exhausted }));
 
     // 投了なら、負けを認める発言に差し替える(作戦メモはそのまま保存する)
     const content = conceded
@@ -101,7 +105,7 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
           buildConcessionUserMessage({ role, history, notes, turn }),
         )
       : speech;
-    message = { ...base, content, notes, conceded };
+    message = { ...base, content, notes, conceded, exhausted };
   }
   message.createdAt = new Date().toISOString();
 
@@ -128,11 +132,12 @@ function outcome(debateId: string, turn: number, message: Message, messages: Mes
     return { debateId, turn, finished: false, endReason: null, concededBy: null };
   }
   const conceded = messages.find((m) => m.conceded);
+  const exhausted = messages.find((m) => m.exhausted);
   return {
     debateId,
     turn,
     finished: true,
-    endReason: conceded ? 'conceded' : 'maxTurns',
+    endReason: conceded ? 'conceded' : exhausted ? 'exhausted' : 'maxTurns',
     concededBy: conceded ? (conceded.role as DebaterRole) : null,
   };
 }

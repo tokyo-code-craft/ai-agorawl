@@ -8,7 +8,7 @@ const ROLE_LABELS: Record<Role, string> = {
   moderator: '司会',
 };
 
-export type HistoryItem = Pick<Message, 'turn' | 'role' | 'content' | 'conceded'>;
+export type HistoryItem = Pick<Message, 'turn' | 'role' | 'content' | 'conceded' | 'exhausted'>;
 
 export function buildDebaterSystemPrompt(role: DebaterRole, theme: string): string {
   const side = ROLE_LABELS[role];
@@ -28,8 +28,10 @@ export function buildDebaterSystemPrompt(role: DebaterRole, theme: string): stri
     '  - 点数(0〜10の整数): その反論で相手をどれだけ崩せているか。相手がはぐらかした、または根拠を示せなかったら高く、相手が根拠付きで直接答えたら低くする。相手がまだ答えていない反論は見込みで付ける。',
     '  - 8点以上は獲得(追及を終えて次の反論を探す)、4〜7点は追及中(追及を続ける)、3点以下は断念(次の反論を探す)として扱われる。',
     '- 点数は甘くせず、相手の発言を踏まえて正直に付ける。',
-    '- 主張の平均点(捨てた主張は0点)と反論の平均点がどちらも3点以下になると、あなたの負け(投了)になる。',
+    '- 守っている主張(defending)が1件もなくなると、あなたの負け(投了)になる。',
+    '- 両者とも追及中の反論がなくなると、引き分けで議論が終わる。',
     '- 毎ターン、相手の最新の発言を読んで一覧を更新する(主張・反論の追加、点数の更新、主張を捨てる)。同じ項目には同じIDを使い続ける。',
+    '- 一度作った項目は一覧から消さない。主張は捨てる(abandoned)、反論は点数を下げて断念にする。',
     '',
     '根拠のルール:',
     '- 調査名、統計の数字、人名、企業名などの固有の事実は出さない。根拠は、論理、一般的な知識、仮の例(仮の例であると明示する)で示す。',
@@ -94,7 +96,7 @@ export function buildConcessionSystemPrompt(role: DebaterRole, theme: string): s
   return [
     `あなたはディベートの${side}側の討論者です。`,
     `テーマ:「${theme}」`,
-    'あなたは、この議論で負けを認めることになりました(作戦メモの主張の平均点と反論の平均点が、どちらも3点以下になったため)。',
+    'あなたは、この議論で負けを認めることになりました(守っている主張がなくなったため)。',
     '',
     'あなたと相手の区別:',
     `- あなた(${side})の主張は、作戦メモの主張一覧と、履歴で「あなた(${side})」と書かれた発言にあるもの。`,
@@ -132,9 +134,9 @@ export function buildModeratorSystemPrompt(theme: string): string {
     '',
     '守ること:',
     '- どちらの側にも肩入れしない。勝敗は判定しない。',
-    '- どちらの主張が優勢か、テーマの結論がどちらかを述べない。投了は事実として述べるにとどめる。',
+    '- どちらの主張が優勢か、テーマの結論がどちらかを述べない。投了・引き分けは事実として述べるにとどめる。',
     '- 両者の主な主張、対立した論点、議論で明らかになった点を整理して総括する。',
-    '- 一方が負けを認めて終わった場合は、その経緯にも触れる。',
+    '- 一方が負けを認めて終わった場合や、引き分けで終わった場合は、その経緯にも触れる。',
     '- 日本語で、600字程度で述べる。',
     '- 発言の本文だけを出力する。',
   ].join('\n');
@@ -142,6 +144,7 @@ export function buildModeratorSystemPrompt(theme: string): string {
 
 export function buildModeratorUserMessage(params: { history: HistoryItem[]; turn: number }): string {
   const conceded = params.history.find((m) => m.conceded);
+  const exhausted = params.history.find((m) => m.exhausted);
   return [
     ...historyLines(params.history),
     '',
@@ -149,6 +152,9 @@ export function buildModeratorUserMessage(params: { history: HistoryItem[]; turn
     '議論全体を総括してください。',
     ...(conceded
       ? [`ターン${conceded.turn}で${ROLE_LABELS[conceded.role]}側が負けを認め、議論が終わりました。`]
+      : []),
+    ...(exhausted
+      ? [`ターン${exhausted.turn}で両者とも追及中の反論がなくなり、引き分けで議論が終わりました。`]
       : []),
   ].join('\n');
 }

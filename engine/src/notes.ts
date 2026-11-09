@@ -9,8 +9,6 @@ export const SCORE_MAX = 10;
 export const WON_AT_LEAST = 8;
 /** 反論がこの点数以下なら断念 */
 export const DROPPED_AT_MOST = 3;
-/** 主張と反論の平均がどちらもこの点数以下なら投了 */
-export const CONCEDE_AT_MOST = 3;
 
 export function rebuttalStatus(score: number): Rebuttal['status'] {
   if (score >= WON_AT_LEAST) return 'won';
@@ -18,18 +16,19 @@ export function rebuttalStatus(score: number): Rebuttal['status'] {
   return 'pursuing';
 }
 
-/** 主張の平均点(捨てた主張は0点)と反論の平均点(反論がなければ0点) */
-export function averageScores(notes: DebaterNotes): { claims: number; rebuttals: number } {
-  const avg = (xs: number[]) => (xs.length === 0 ? 0 : xs.reduce((a, b) => a + b, 0) / xs.length);
-  return {
-    claims: avg(notes.claims.map((c) => (c.status === 'abandoned' ? 0 : c.score))),
-    rebuttals: avg(notes.rebuttals.map((r) => r.score)),
-  };
+/** 投了: 守っている主張が1件もない */
+export function shouldConcede(notes: DebaterNotes): boolean {
+  return !notes.claims.some((c) => c.status === 'defending');
 }
 
-export function shouldConcede(notes: DebaterNotes): boolean {
-  const { claims, rebuttals } = averageScores(notes);
-  return claims <= CONCEDE_AT_MOST && rebuttals <= CONCEDE_AT_MOST;
+/** 攻め手が残っているか: 追及中の反論が1件以上ある */
+export function hasActiveRebuttal(notes: DebaterNotes): boolean {
+  return notes.rebuttals.some((r) => r.status === 'pursuing');
+}
+
+/** 引き分け: 今回の発言者と相手の最新の作戦メモのどちらにも、追及中の反論がない */
+export function isExhausted(notes: DebaterNotes, opponentNotes: DebaterNotes | undefined): boolean {
+  return opponentNotes !== undefined && !hasActiveRebuttal(notes) && !hasActiveRebuttal(opponentNotes);
 }
 
 /** 賛成・反対の出力から作戦メモと発言を取り出す。形式が誤っていれば OutputFormatError */

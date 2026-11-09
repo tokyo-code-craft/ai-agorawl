@@ -12,11 +12,11 @@ describe('validateDebateSettings', () => {
     expect(validateDebateSettings({ theme: 'テーマ', maxTurns: 7, participants })).toEqual([]);
   });
 
-  it('maxTurns は5〜19の奇数のみ', () => {
-    for (const ok of [5, 7, 19]) {
+  it('maxTurns は5〜51の奇数のみ', () => {
+    for (const ok of [5, 7, 19, 31, 51]) {
       expect(validateDebateSettings({ theme: 't', maxTurns: ok, participants })).toEqual([]);
     }
-    for (const ng of [3, 4, 6, 20, 21, 7.5]) {
+    for (const ng of [3, 4, 6, 30, 52, 53, 7.5]) {
       expect(validateDebateSettings({ theme: 't', maxTurns: ng, participants })).toHaveLength(1);
     }
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DebaterNotes } from '@agorawl/contract';
-import { averageScores, parseDebaterOutput, rebuttalStatus, shouldConcede } from '../src/notes';
+import { isExhausted, parseDebaterOutput, rebuttalStatus, shouldConcede } from '../src/notes';
 
 const notesJson = JSON.stringify({
   claims: [{ id: 'C1', text: '主張', score: 7.4, status: 'defending' }],
@@ -48,13 +48,13 @@ describe('rebuttalStatus', () => {
   });
 });
 
-describe('投了の判定', () => {
-  const notes = (claims: [number, boolean][], rebuttals: number[]): DebaterNotes => ({
-    claims: claims.map(([score, abandoned], i) => ({
+describe('投了・引き分けの判定', () => {
+  const notes = (claims: boolean[], rebuttals: number[]): DebaterNotes => ({
+    claims: claims.map((defending, i) => ({
       id: `C${i + 1}`,
       text: 'x',
-      score,
-      status: abandoned ? 'abandoned' : 'defending',
+      score: 5,
+      status: defending ? 'defending' : 'abandoned',
     })),
     rebuttals: rebuttals.map((score, i) => ({
       id: `R${i + 1}`,
@@ -65,17 +65,18 @@ describe('投了の判定', () => {
     })),
   });
 
-  it('捨てた主張は0点、反論がなければ0点として平均する', () => {
-    expect(averageScores(notes([[6, false], [9, true]], []))).toEqual({ claims: 3, rebuttals: 0 });
+  it('守っている主張が1件もなければ投了。反論の状態は関係ない', () => {
+    expect(shouldConcede(notes([false, false], [6]))).toBe(true);
+    expect(shouldConcede(notes([false, true], [1, 2]))).toBe(false);
+    expect(shouldConcede(notes([true], []))).toBe(false);
   });
 
-  it('主張と反論の平均がどちらも3以下なら投了', () => {
-    expect(shouldConcede(notes([[3, false]], [3]))).toBe(true);
-    expect(shouldConcede(notes([[3, false]], [4]))).toBe(false);
-    expect(shouldConcede(notes([[4, false]], [2]))).toBe(false);
-  });
-
-  it('ターン1(反論なし)でも、主張が持ちこたえていれば投了しない', () => {
-    expect(shouldConcede(notes([[7, false], [6, false]], []))).toBe(false);
+  it('両者とも追及中の反論がなければ引き分け', () => {
+    const noAttack = notes([true], [2, 9]); // 断念と獲得のみ
+    const attacking = notes([true], [5]);
+    expect(isExhausted(noAttack, noAttack)).toBe(true);
+    expect(isExhausted(noAttack, attacking)).toBe(false);
+    expect(isExhausted(attacking, noAttack)).toBe(false);
+    expect(isExhausted(noAttack, undefined)).toBe(false);
   });
 });

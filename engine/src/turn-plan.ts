@@ -17,13 +17,13 @@ export interface TurnPlan {
 }
 
 /**
- * @param concededBefore これより前のターンで投了があったか
+ * @param endedBefore これより前のターンで投了・引き分けがあったか
  */
-export function planTurn(turn: number, maxTurns: number, concededBefore: boolean): TurnPlan {
+export function planTurn(turn: number, maxTurns: number, endedBefore: boolean): TurnPlan {
   if (!Number.isInteger(turn) || turn < 1 || turn > maxTurns) {
     throw new Error(`turn が範囲外です: turn=${turn}, maxTurns=${maxTurns}`);
   }
-  if (concededBefore || turn === maxTurns) return { role: 'moderator', stage: 'summary' };
+  if (endedBefore || turn === maxTurns) return { role: 'moderator', stage: 'summary' };
 
   // 賛成と反対が交互に発言し、常に賛成が先(奇数ターンが賛成)
   const role: DebaterRole = turn % 2 === 1 ? 'pro' : 'con';

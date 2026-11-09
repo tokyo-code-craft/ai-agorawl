@@ -28,7 +28,7 @@ const catchToFailed = [{ ErrorEquals: ['States.ALL'], ResultPath: '$.error', Nex
 
 export function buildDebateDefinition() {
   return {
-    Comment: 'Agorawl: 1ターンずつ発言を生成し、司会の総括(最大ターンか投了の次のターン)で終了する',
+    Comment: 'Agorawl: 1ターンずつ発言を生成し、司会の総括(最大ターン、または投了・引き分けの次のターン)で終了する',
     StartAt: 'Initialize',
     States: {
       Initialize: {
@@ -81,7 +81,7 @@ export function buildDebateDefinition() {
       MarkDone: {
         Type: 'Task',
         Resource: 'arn:aws:states:::dynamodb:updateItem',
-        Parameters: updateDebate({ status: { S: 'done' }, endReason: { S: 'maxTurns' } }),
+        Parameters: updateDebate({ status: { S: 'done' }, endReason: { 'S.$': '$.result.endReason' } }),
         ResultPath: null,
         Catch: catchToFailed,
         End: true,

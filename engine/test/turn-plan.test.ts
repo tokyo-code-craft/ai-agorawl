@@ -15,7 +15,7 @@ describe('planTurn', () => {
     ]);
   });
 
-  it('投了の後のターンは司会の総括', () => {
+  it('投了・引き分けの後のターンは司会の総括', () => {
     expect(planTurn(5, 15, true)).toEqual({ role: 'moderator', stage: 'summary' });
   });
 

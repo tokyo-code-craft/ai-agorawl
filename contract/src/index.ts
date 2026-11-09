@@ -10,7 +10,7 @@ export type DebateStatus = 'running' | 'done' | 'failed';
 export type DebaterRole = Exclude<Role, 'moderator'>;
 
 /** 議論の終了理由 */
-export type EndReason = 'maxTurns' | 'conceded';
+export type EndReason = 'maxTurns' | 'conceded' | 'exhausted';
 
 /** 参加者(役割ごとのモデルと人格) */
 export interface Participant {
@@ -35,7 +35,7 @@ export interface Debate {
   status: DebateStatus;
   participants: Participant[];
   judges?: Judge[];
-  /** 5〜19の奇数 */
+  /** 5〜51の奇数 */
   maxTurns: number;
   /** ISO 8601(UTC、ミリ秒まで) */
   createdAt: string;
@@ -92,6 +92,8 @@ export interface Message {
   notes?: DebaterNotes;
   /** この発言で投了したか。賛成・反対の発言のみ */
   conceded?: boolean;
+  /** この発言で引き分け(両者の攻め手が尽きた)になったか。賛成・反対の発言のみ */
+  exhausted?: boolean;
 }
 
 /** Connectionsテーブルの項目 */
@@ -122,7 +124,7 @@ export const INDEX_NAMES = {
 export const LIMITS = {
   themeMaxLength: 200,
   minTurns: 5,
-  maxTurns: 19,
+  maxTurns: 51,
   modelIdMaxLength: 200,
   personaIdMaxLength: 64,
   maxJudges: 5,

@@ -1,5 +1,5 @@
 // 動作確認用CLI: Debatesに議論を1件登録し、エンジン(Step Functions)を起動して、発言を順に表示する。
-// 使い方: npm run start-debate -- "テーマ" [maxTurns(省略時15)]
+// 使い方: npm run start-debate -- "テーマ" [maxTurns(省略時31)]
 // 本番スタックには含めない。HTTP APIができるまでの代わり。
 import { randomUUID } from 'node:crypto';
 import { CloudFormationClient, DescribeStacksCommand } from '@aws-sdk/client-cloudformation';
@@ -25,12 +25,12 @@ const PARTICIPANTS: Participant[] = [
 
 const ROLE_LABELS = { pro: '賛成', con: '反対', moderator: '司会' } as const;
 const POLL_INTERVAL_MS = 3000;
-const DEFAULT_MAX_TURNS = 15;
+const DEFAULT_MAX_TURNS = 31;
 
 async function main() {
   const [theme, maxTurnsArg] = process.argv.slice(2);
   if (!theme) {
-    console.error(`使い方: npm run start-debate -- "テーマ" [maxTurns(5〜19の奇数、省略時${DEFAULT_MAX_TURNS})]`);
+    console.error(`使い方: npm run start-debate -- "テーマ" [maxTurns(5〜51の奇数、省略時${DEFAULT_MAX_TURNS})]`);
     process.exit(1);
   }
   const maxTurns = maxTurnsArg ? Number(maxTurnsArg) : DEFAULT_MAX_TURNS;
@@ -80,7 +80,7 @@ async function main() {
     );
     for (const m of (res.Items ?? []) as Message[]) {
       if (m.turn !== shown + 1) break;
-      console.log(`── ターン${m.turn} ${ROLE_LABELS[m.role]}${m.conceded ? '【投了】' : ''}(${m.modelId})`);
+      console.log(`── ターン${m.turn} ${ROLE_LABELS[m.role]}${m.conceded ? '【投了】' : ''}${m.exhausted ? '【引き分け】' : ''}(${m.modelId})`);
       console.log(`${m.content}\n`);
       if (m.notes) console.log(`${formatNotes(m.notes)}\n`);
       shown = m.turn;
@@ -109,7 +109,11 @@ async function main() {
       if (shown >= lastTurn) {
         const d = current.Item as Debate;
         const reason =
-          d.endReason === 'conceded' ? `${ROLE_LABELS[d.concededBy ?? 'pro']}側の投了` : '最大ターン数に到達';
+          d.endReason === 'conceded'
+            ? `${ROLE_LABELS[d.concededBy ?? 'pro']}側の投了`
+            : d.endReason === 'exhausted'
+              ? '両者の攻め手が尽きて引き分け'
+              : '最大ターン数に到達';
         console.log(`議論が完了しました(終了理由: ${reason})。`);
         return;
       }
