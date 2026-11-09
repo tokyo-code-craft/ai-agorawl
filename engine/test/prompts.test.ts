@@ -107,6 +107,7 @@ describe('司会', () => {
     const p = buildModeratorSystemPrompt('X');
     expect(p).toContain('中立な司会者');
     expect(p).toContain('勝敗は判定しない');
+    expect(p).toContain('テーマの結論がどちらかを述べない');
     expect(p).toContain('600字程度');
   });
 
