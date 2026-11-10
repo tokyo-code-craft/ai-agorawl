@@ -9,6 +9,7 @@ import {
   buildJudgeUserMessage,
   buildModeratorSystemPrompt,
   buildModeratorUserMessage,
+  EVALUATION_CRITERIA,
 } from '../src/prompts';
 
 const NOTES: DebaterNotes = {
@@ -113,13 +114,29 @@ describe('投了', () => {
   });
 });
 
+describe('評価の基準', () => {
+  it('賛成・反対と審判のシステムプロンプトに同じ基準が入る', () => {
+    const criteria = EVALUATION_CRITERIA.join('\n');
+    expect(buildDebaterSystemPrompt('pro', 'X')).toContain(criteria);
+    expect(buildDebaterSystemPrompt('con', 'X')).toContain(criteria);
+    expect(buildJudgeSystemPrompt('X')).toContain(criteria);
+  });
+
+  it('言い直しの追及とブログを主軸にすることを低い評価として挙げる', () => {
+    const criteria = EVALUATION_CRITERIA.join('\n');
+    expect(criteria).toContain('既存の根拠で同じ反論を言い直す');
+    expect(criteria).toContain('個人のブログ');
+    expect(criteria).toContain('新しい根拠か新しい角度を加える');
+  });
+});
+
 describe('審判', () => {
   it('4つの基準とJSONの出力形式を含み、履歴は賛成・反対・司会のラベルで作戦メモを含まない', () => {
     const p = buildJudgeSystemPrompt('X');
     for (const k of ['logic', 'evidence', 'rebuttal', 'response']) expect(p).toContain(k);
     expect(p).toContain('出力はJSONのみ');
-    expect(p).toContain('示していないこと自体は減点しない');
-    expect(p).toContain('引用が資料の内容と合っているか');
+    expect(p).toContain('示していないこと自体は、評価を下げない');
+    expect(p).toContain('引用が資料の内容と合っている');
     const m = buildJudgeUserMessage(
       [
         { turn: 1, role: 'pro', content: '賛成の立論' },

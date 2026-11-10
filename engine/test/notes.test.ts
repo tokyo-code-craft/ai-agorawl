@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DebaterNotes } from '@agorawl/contract';
-import { isExhausted, parseDebaterOutput, rebuttalStatus, restoreMissingItems, shouldConcede } from '../src/notes';
+import { isExhausted, parseDebaterOutput, rebuttalStatus, mergeNotes, shouldConcede } from '../src/notes';
 
 const notesJson = JSON.stringify({
   claims: [{ id: 'C1', text: '主張', score: 7.4, status: 'defending' }],
@@ -25,7 +25,6 @@ describe('parseDebaterOutput', () => {
       '本文だけ',
       `<notes>${notesJson}</notes>`,
       '<notes>{壊れたJSON</notes><speech>本文</speech>',
-      '<notes>{"claims":[],"rebuttals":[]}</notes><speech>本文</speech>',
       '<notes>{"claims":[{"id":"C1","text":"x","score":11,"status":"defending"}],"rebuttals":[]}</notes><speech>本文</speech>',
       '<notes>{"claims":[{"id":"C1","text":"x","score":5,"status":"maybe"}],"rebuttals":[]}</notes><speech>本文</speech>',
     ];
@@ -33,9 +32,31 @@ describe('parseDebaterOutput', () => {
       expect(() => parseDebaterOutput(c)).toThrow(expect.objectContaining({ name: 'OutputFormatError' }));
     }
   });
+
+  const previous: DebaterNotes = {
+    claims: [{ id: 'C1', text: '前の主張', score: 7, status: 'defending' }],
+    rebuttals: [{ id: 'R1', target: '前の対象', text: '前の反論', score: 5, status: 'pursuing' }],
+  };
+
+  it('前回にあるIDの項目は、省略した欄を前回の値で補い、反論の状態は点数から付け直す', () => {
+    const out = '<notes>{"claims":[{"id":"C1","status":"abandoned"}],"rebuttals":[{"id":"R1","score":9}]}</notes><speech>本文</speech>';
+    const r = parseDebaterOutput(out, previous);
+    expect(r.notes.claims[0]).toEqual({ id: 'C1', text: '前の主張', score: 7, status: 'abandoned' });
+    expect(r.notes.rebuttals[0]).toEqual({ id: 'R1', target: '前の対象', text: '前の反論', score: 9, status: 'won' });
+  });
+
+  it('新しいIDの項目は、欄を省略すると OutputFormatError', () => {
+    const out = '<notes>{"claims":[{"id":"C2","score":5}],"rebuttals":[]}</notes><speech>本文</speech>';
+    expect(() => parseDebaterOutput(out, previous)).toThrow(expect.objectContaining({ name: 'OutputFormatError' }));
+  });
+
+  it('前回にあるIDでも、書いた欄が不正なら OutputFormatError', () => {
+    const out = '<notes>{"claims":[{"id":"C1","text":""}],"rebuttals":[]}</notes><speech>本文</speech>';
+    expect(() => parseDebaterOutput(out, previous)).toThrow(expect.objectContaining({ name: 'OutputFormatError' }));
+  });
 });
 
-describe('restoreMissingItems', () => {
+describe('mergeNotes', () => {
   const claim = (id: string, status: 'defending' | 'abandoned') => ({ id, text: id, score: 5, status });
   const rebuttal = (id: string, score: number) => ({
     id,
@@ -45,26 +66,37 @@ describe('restoreMissingItems', () => {
     status: rebuttalStatus(score),
   });
 
-  it('前回にあって今回にない項目を、前回の内容のまま末尾に戻す', () => {
+  it('同じIDは前回の位置で置き換え、新しい項目は末尾に足し、出力にない項目は引き継ぐ', () => {
     const previous: DebaterNotes = {
-      claims: [claim('C1', 'defending'), claim('C2', 'abandoned')],
-      rebuttals: [rebuttal('R1', 2), rebuttal('R2', 6)],
+      claims: [claim('C1', 'defending'), claim('C2', 'defending')],
+      rebuttals: [rebuttal('R1', 2), rebuttal('R2', 6), rebuttal('R3', 5)],
     };
-    const now: DebaterNotes = { claims: [claim('C1', 'defending')], rebuttals: [rebuttal('R2', 7)] };
-    const r = restoreMissingItems(now, previous);
+    const output: DebaterNotes = {
+      claims: [claim('C2', 'abandoned')],
+      rebuttals: [rebuttal('R4', 6), rebuttal('R2', 8)],
+    };
+    const r = mergeNotes(output, previous);
     expect(r.claims.map((c) => [c.id, c.status])).toEqual([
       ['C1', 'defending'],
       ['C2', 'abandoned'],
     ]);
-    expect(r.rebuttals.map((x) => [x.id, x.score])).toEqual([
-      ['R2', 7],
-      ['R1', 2],
+    expect(r.rebuttals.map((x) => [x.id, x.score, x.status])).toEqual([
+      ['R1', 2, 'dropped'],
+      ['R2', 8, 'won'],
+      ['R3', 5, 'pursuing'],
+      ['R4', 6, 'pursuing'],
     ]);
   });
 
-  it('前回の作戦メモがなければそのまま', () => {
-    const now: DebaterNotes = { claims: [claim('C1', 'defending')], rebuttals: [] };
-    expect(restoreMissingItems(now, undefined)).toBe(now);
+  it('変えた項目がなければ前回の作戦メモのまま', () => {
+    const previous: DebaterNotes = { claims: [claim('C1', 'defending')], rebuttals: [rebuttal('R1', 5)] };
+    expect(mergeNotes({ claims: [], rebuttals: [] }, previous)).toEqual(previous);
+  });
+
+  it('前回の作戦メモがなければ出力のまま。主張が1件もなければ形式の誤り', () => {
+    const output: DebaterNotes = { claims: [claim('C1', 'defending')], rebuttals: [] };
+    expect(mergeNotes(output, undefined)).toEqual(output);
+    expect(() => mergeNotes({ claims: [], rebuttals: [] }, undefined)).toThrow(expect.objectContaining({ name: 'OutputFormatError' }));
   });
 });
 

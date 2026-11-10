@@ -6,3 +6,6 @@ cdk.out/
 .aws/
 .DS_Store
 dist/
+
+# Claude Code の個人用設定
+.claude/settings.local.json

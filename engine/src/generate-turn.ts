@@ -13,7 +13,7 @@ import {
 import { webSearch } from './search';
 import { collectSources, extractCitations, nextSourceId, searchResultText } from './sources';
 import { classifyError } from './errors';
-import { isExhausted, parseDebaterOutput, restoreMissingItems, shouldConcede } from './notes';
+import { isExhausted, parseDebaterOutput, mergeNotes, shouldConcede } from './notes';
 import {
   buildConcessionSystemPrompt,
   buildConcessionUserMessage,
@@ -125,11 +125,11 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
         return searchResultText(source);
       },
     });
-    const parsed = parseDebaterOutput(output);
+    const parsed = parseDebaterOutput(output, previousNotes);
     const speech = parsed.speech;
     const { citations, invalid } = extractCitations(speech, [...knownSources, ...newSources]);
-    // モデルが消した項目は、前回の内容のまま戻す
-    const notes = restoreMissingItems(parsed.notes, previousNotes);
+    // 出力は新しい項目と変えた項目だけのため、前回の作戦メモと合わせる
+    const notes = mergeNotes(parsed.notes, previousNotes);
     const conceded = shouldConcede(notes);
     // 引き分けはターン3以降、投了しなかった場合のみ判定する
     const exhausted =
