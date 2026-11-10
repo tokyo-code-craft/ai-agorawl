@@ -9,12 +9,13 @@ import {
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import type { Message } from '@agorawl/contract';
+import { logConverse, textOf } from './converse-output';
 import { OutputFormatError } from './errors';
 
 export const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const bedrock = new BedrockRuntimeClient({});
 
-/** システムプロンプトと1つのユーザーメッセージでモデルを呼び、本文(text のブロック)を返す */
+/** システムプロンプトと1つのユーザーメッセージでモデルを呼び、本文を返す(→ textOf) */
 export async function converse(
   modelId: string,
   system: string,
@@ -29,13 +30,8 @@ export async function converse(
       inferenceConfig,
     }),
   );
-  // 推論の過程(reasoningContent)を返すモデルもあるため、text のブロックだけを使う
-  const text = (res.output?.message?.content ?? [])
-    .map((block) => block.text ?? '')
-    .join('')
-    .trim();
-  if (!text) throw new Error(`モデルの応答に本文がありません: ${modelId}`);
-  return text;
+  logConverse(modelId, res);
+  return textOf(res, modelId);
 }
 
 /** 議論の全発言を turn 順に読む */
@@ -107,16 +103,10 @@ export async function converseWithSearch(params: {
         inferenceConfig,
       }),
     );
+    logConverse(modelId, res);
     const content = res.output?.message?.content ?? [];
     const toolUses = content.flatMap((b) => (b.toolUse ? [b.toolUse] : []));
-    if (res.stopReason !== 'tool_use' || toolUses.length === 0) {
-      const text = content
-        .map((b) => b.text ?? '')
-        .join('')
-        .trim();
-      if (!text) throw new Error(`モデルの応答に本文がありません: ${modelId}`);
-      return text;
-    }
+    if (res.stopReason !== 'tool_use' || toolUses.length === 0) return textOf(res, modelId);
 
     messages.push({ role: 'assistant', content });
     const results: ContentBlock[] = [];
