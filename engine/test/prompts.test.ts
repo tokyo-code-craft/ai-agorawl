@@ -10,6 +10,7 @@ import {
   buildModeratorSystemPrompt,
   buildModeratorUserMessage,
   EVALUATION_CRITERIA,
+  visibleToDebater,
 } from '../src/prompts';
 
 const NOTES: DebaterNotes = {
@@ -64,25 +65,31 @@ describe('buildDebaterUserMessage', () => {
         '(まだありません)',
         '',
         'あなたの番です(ターン1、立論)。このターンを含めて、あなたの発言は残り7回です。',
-        '自分の立場の主張を2〜3点立てて主張一覧を作り、述べてください。相手の発言はまだないので、反論一覧は空にしてください。',
+        '自分の立場の主張を2〜3点立てて主張一覧を作り、述べてください。立論では相手の発言を見ずに述べるので、反論一覧は空にしてください。',
       ].join('\n'),
     );
   });
 
-  it('自分の最初の攻防では、主張一覧と反論一覧を作らせる', () => {
-    const m = buildDebaterUserMessage({
-      role: 'con',
-      positions: POSITIONS,
-      history: [{ turn: 1, role: 'pro', content: '先攻の立論' }],
-      sources: [],
-      previousNotes: undefined,
-      turn: 2,
-      stage: 'exchange',
-      remaining: 7,
-    });
-    expect(m).toContain('[ターン1 相手(週休3日制)・立論] 先攻の立論');
-    expect(m).toContain('あなたの番です(ターン2、攻防)');
-    expect(m).toContain('相手の主張への反論を反論一覧に加え');
+  it('自分の最初の攻防(ターン3・4)では、相手の立論への反論一覧を作らせ、反論を受けていなければ守りは不要と伝える', () => {
+    for (const [role, turn] of [['pro', 3], ['con', 4]] as const) {
+      const m = buildDebaterUserMessage({
+        role,
+        positions: POSITIONS,
+        history: [
+          { turn: 1, role: 'pro', content: '先攻の立論' },
+          { turn: 2, role: 'con', content: '後攻の立論' },
+        ],
+        sources: [],
+        previousNotes: NOTES,
+        turn,
+        stage: 'exchange',
+        remaining: 6,
+      });
+      expect(m).toContain('[ターン2 ' + (role === 'pro' ? '相手(週休2日制)' : 'あなた(週休2日制)') + '・立論] 後攻の立論');
+      expect(m).toContain(`あなたの番です(ターン${turn}、攻防)`);
+      expect(m).toContain('相手の立論を読み、相手の主張への反論を反論一覧に加えて追及してください');
+      expect(m).toContain('まだ反論を受けていなければ、守りは要りません');
+    }
   });
 
   it('2回目以降は前回の作戦メモを渡し、守りと攻めを指示する。話者と検索した側は立場の名前で書き、モデル名は含めない', () => {
@@ -91,25 +98,42 @@ describe('buildDebaterUserMessage', () => {
       positions: POSITIONS,
       history: [
         { turn: 1, role: 'pro', content: '先攻の立論' },
-        { turn: 2, role: 'con', content: '後攻の攻め' },
+        { turn: 2, role: 'con', content: '後攻の立論' },
+        { turn: 3, role: 'pro', content: '先攻の攻め' },
+        { turn: 4, role: 'con', content: '後攻の攻め' },
       ],
       sources: [{ id: 1, turn: 2, role: 'con', query: '週休3日 事例', text: '事例の要約', urls: ['https://example.com/a'] }],
       previousNotes: NOTES,
-      turn: 3,
+      turn: 5,
       stage: 'exchange',
-      remaining: 6,
+      remaining: 5,
     });
     expect(m).toContain('[ターン1 あなた(週休3日制)・立論] 先攻の立論');
-    expect(m).toContain('[ターン2 相手(週休2日制)・攻防] 後攻の攻め');
+    expect(m).toContain('[ターン2 相手(週休2日制)・立論] 後攻の立論');
+    expect(m).toContain('[ターン4 相手(週休2日制)・攻防] 後攻の攻め');
     expect(m).toContain('[1] 検索語「週休3日 事例」(ターン2 相手(週休2日制)が検索): 事例の要約 出典: https://example.com/a');
     expect(m).toContain('"id": "R1"');
     expect(m).toContain('"status": "pursuing"');
-    expect(m).toContain('残り6回');
+    expect(m).toContain('残り5回');
+    expect(m).not.toContain('守りは要りません');
     expect(m).toContain('守り:');
     expect(m).toContain('自分の立場が良い理由となる新しい論点を述べたら、新しい主張として主張一覧に加えてください');
     expect(m).toContain('既にある主張を補強する根拠なら、新しい主張にせず、その主張の内容や点数を更新してください');
     expect(m).toContain('相手の主張の弱さを突く論点は、反論一覧に加えてください');
     expect(m).not.toMatch(/anthropic|amazon|openai/);
+  });
+});
+
+describe('visibleToDebater', () => {
+  const history = [{ turn: 1, role: 'pro' as const, content: '先攻の立論' }];
+
+  it('立論のターン(1・2)では、相手の発言も資料も渡さない', () => {
+    expect(visibleToDebater(history, 1)).toEqual([]);
+    expect(visibleToDebater(history, 2)).toEqual([]);
+  });
+
+  it('攻防のターン(3〜)では、すべて渡す', () => {
+    expect(visibleToDebater(history, 3)).toEqual(history);
   });
 });
 
@@ -166,16 +190,18 @@ describe('審判', () => {
     const m = buildJudgeUserMessage(
       [
         { turn: 1, role: 'pro', content: '先攻の立論' },
-        { turn: 2, role: 'con', content: '後攻の攻防' },
-        { turn: 3, role: 'moderator', content: '総括' },
+        { turn: 2, role: 'con', content: '後攻の立論' },
+        { turn: 3, role: 'pro', content: '先攻の攻防' },
+        { turn: 4, role: 'moderator', content: '総括' },
       ],
       [{ id: 1, turn: 1, role: 'pro', query: 'q', text: '要約', urls: [] }],
       POSITIONS,
     );
     expect(m).toContain('[1] 検索語「q」(ターン1 週休3日制側が検索): 要約 出典: (なし)');
     expect(m).toContain('[ターン1 週休3日制側・立論] 先攻の立論');
-    expect(m).toContain('[ターン2 週休2日制側・攻防] 後攻の攻防');
-    expect(m).toContain('[ターン3 司会・総括] 総括');
+    expect(m).toContain('[ターン2 週休2日制側・立論] 後攻の立論');
+    expect(m).toContain('[ターン3 週休3日制側・攻防] 先攻の攻防');
+    expect(m).toContain('[ターン4 司会・総括] 総括');
     expect(m).not.toContain('あなた');
   });
 });

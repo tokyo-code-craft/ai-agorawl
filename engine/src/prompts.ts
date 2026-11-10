@@ -1,7 +1,7 @@
 // プロンプトの組み立て。仕様: docs/03-engine/prompts.md
 import type { Debate, DebaterNotes, DebaterRole, Message, Positions, Source } from '@agorawl/contract';
 import { sideLabel, sourceLines } from './sources';
-import { STAGE_LABELS, type Stage } from './turn-plan';
+import { isFirstExchangeTurn, isOpeningTurn, STAGE_LABELS, type Stage } from './turn-plan';
 
 export type HistoryItem = Pick<Message, 'turn' | 'role' | 'content' | 'conceded' | 'exhausted'>;
 
@@ -87,9 +87,9 @@ export function buildDebaterSystemPrompt(role: DebaterRole, setting: DebateSetti
 
 const INSTRUCTIONS = {
   opening:
-    '自分の立場の主張を2〜3点立てて主張一覧を作り、述べてください。相手の発言はまだないので、反論一覧は空にしてください。',
+    '自分の立場の主張を2〜3点立てて主張一覧を作り、述べてください。立論では相手の発言を見ずに述べるので、反論一覧は空にしてください。',
   firstExchange:
-    '自分の立場の主張を2〜3点立てて主張一覧を作り、述べてください。あわせて、相手の主張への反論を反論一覧に加え、追及してください。',
+    '守り: 相手の最新の発言で反論を受けていれば、それに答えてください(まだ反論を受けていなければ、守りは要りません)。攻め: 相手の立論を読み、相手の主張への反論を反論一覧に加えて追及してください。相手の主張の弱さを突く論点は、主張ではなく反論一覧に加えてください。残りの発言回数を考えて、力を入れる反論を選んでください。',
   exchange:
     '守り: 相手の最新の発言で受けた反論に答えてください。攻め: 反論一覧から点数を稼げそうな反論を選んで追及し、必要なら新しい反論を加えてください。相手への答えや反論の中で、自分の立場が良い理由となる新しい論点を述べたら、新しい主張として主張一覧に加えてください(足した主張も守る対象になります)。既にある主張を補強する根拠なら、新しい主張にせず、その主張の内容や点数を更新してください。相手の主張の弱さを突く論点は、反論一覧に加えてください。残りの発言回数を考えて、力を入れる反論を選んでください。',
 };
@@ -108,9 +108,9 @@ export function buildDebaterUserMessage(params: {
   const instruction =
     stage === 'opening'
       ? INSTRUCTIONS.opening
-      : previousNotes
-        ? INSTRUCTIONS.exchange
-        : INSTRUCTIONS.firstExchange;
+      : isFirstExchangeTurn(turn)
+        ? INSTRUCTIONS.firstExchange
+        : INSTRUCTIONS.exchange;
 
   return [
     ...historyLines(history, positions, role),
@@ -203,6 +203,14 @@ export function buildModeratorUserMessage(params: {
 }
 
 /**
+ * 立論のターンでは、相手の主張を見ずに立論させるため、履歴と資料を渡さない。
+ * 仕様: docs/03-engine/README.md「ターンと段階・話者の対応」
+ */
+export function visibleToDebater<T extends { turn: number }>(items: T[], turn: number): T[] {
+  return isOpeningTurn(turn) ? [] : items;
+}
+
+/**
  * 履歴は話者と段階のラベル付き。モデル名と作戦メモは入れない。
  * 話者は立場の名前で書く(viewer を渡すと本人の視点。→ sideLabel)。
  */
@@ -221,7 +229,7 @@ function opponentOf(role: DebaterRole): DebaterRole {
 function stageOfMessage(m: HistoryItem): Stage | 'concession' {
   if (m.role === 'moderator') return 'summary';
   if (m.conceded) return 'concession';
-  return m.turn === 1 ? 'opening' : 'exchange';
+  return isOpeningTurn(m.turn) ? 'opening' : 'exchange';
 }
 
 export function buildJudgeSystemPrompt(setting: DebateSetting): string {
