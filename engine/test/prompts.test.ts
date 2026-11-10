@@ -27,6 +27,9 @@ describe('buildDebaterSystemPrompt', () => {
     expect(p).toContain('あなたの立場:「週休2日制」');
     expect(p).toContain('相手の立場:「週休3日制」');
     expect(p).toContain('立場(「週休2日制」)は最後まで変えない');
+    expect(p).toContain('主張は、自分の立場(「週休2日制」)が良い理由で、相手の主張がなくても成り立つもの');
+    expect(p).toContain('相手の主張の弱さを突く論点は、主張ではなく反論一覧に書く');
+    expect(p).toContain('自分の立場に反する内容は書かない');
     expect(p).not.toMatch(/賛成|反対/);
     expect(p).toContain('統計の数字');
     expect(p).toContain('<notes>');
@@ -103,6 +106,9 @@ describe('buildDebaterUserMessage', () => {
     expect(m).toContain('"status": "pursuing"');
     expect(m).toContain('残り6回');
     expect(m).toContain('守り:');
+    expect(m).toContain('自分の立場が良い理由となる新しい論点を述べたら、新しい主張として主張一覧に加えてください');
+    expect(m).toContain('既にある主張を補強する根拠なら、新しい主張にせず、その主張の内容や点数を更新してください');
+    expect(m).toContain('相手の主張の弱さを突く論点は、反論一覧に加えてください');
     expect(m).not.toMatch(/anthropic|amazon|openai/);
   });
 });
@@ -138,6 +144,11 @@ describe('評価の基準', () => {
     expect(criteria).toContain('既存の根拠で同じ反論を言い直す');
     expect(criteria).toContain('個人のブログ');
     expect(criteria).toContain('新しい根拠か新しい角度を加える');
+  });
+
+  it('自分の主張との対比で相手の弱さを示す反論を高い評価として挙げる', () => {
+    const criteria = EVALUATION_CRITERIA.join('\n');
+    expect(criteria).toContain('自分の主張の良さを示したうえで、その対比で相手の主張の弱さを示す');
   });
 });
 
