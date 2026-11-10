@@ -36,8 +36,8 @@ async function judge({ debateId }: JudgeInput): Promise<void> {
   if (!debate.judges?.length || debate.verdict) return;
 
   const messages = await loadMessages(MESSAGES_TABLE, debateId);
-  const system = buildJudgeSystemPrompt(debate.theme);
-  const user = buildJudgeUserMessage(messages, collectSources(messages));
+  const system = buildJudgeSystemPrompt(debate);
+  const user = buildJudgeUserMessage(messages, collectSources(messages), debate.positions);
 
   const judgments: Judgment[] = [];
   for (const { modelId } of debate.judges) {

@@ -25,7 +25,7 @@ export function planTurn(turn: number, maxTurns: number, endedBefore: boolean): 
   }
   if (endedBefore || turn === maxTurns) return { role: 'moderator', stage: 'summary' };
 
-  // 賛成と反対が交互に発言し、常に賛成が先(奇数ターンが賛成)
+  // 先攻と後攻が交互に発言し、常に先攻が先(奇数ターンが先攻)
   const role: DebaterRole = turn % 2 === 1 ? 'pro' : 'con';
   return { role, stage: turn === 1 ? 'opening' : 'exchange' };
 }

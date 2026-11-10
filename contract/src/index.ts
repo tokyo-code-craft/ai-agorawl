@@ -6,8 +6,11 @@ export type Role = 'pro' | 'con' | 'moderator';
 /** 議論の状態 */
 export type DebateStatus = 'running' | 'done' | 'failed';
 
-/** 賛成・反対(作戦メモを持ち、投了しうる側) */
+/** 先攻(pro)・後攻(con)。作戦メモを持ち、投了しうる側 */
 export type DebaterRole = Exclude<Role, 'moderator'>;
+
+/** 先攻と後攻が受け持つ立場の名前(例: pro「週休3日制」、con「週休2日制(現状維持)」) */
+export type Positions = Record<DebaterRole, string>;
 
 /** 議論の終了理由 */
 export type EndReason = 'maxTurns' | 'conceded' | 'exhausted';
@@ -31,7 +34,9 @@ export interface Debate {
   debateId: string;
   /** 作成者のCognitoユーザーID(sub) */
   ownerId: string;
+  /** 2つの立場を比べる問いの形(例:「週休は何日がよいか」) */
   theme: string;
+  positions: Positions;
   status: DebateStatus;
   participants: Participant[];
   judges?: Judge[];
@@ -117,7 +122,7 @@ export interface Rebuttal {
   status: 'won' | 'pursuing' | 'dropped';
 }
 
-/** 作戦メモ(賛成・反対の発言のみ) */
+/** 作戦メモ(先攻・後攻の発言のみ) */
 export interface DebaterNotes {
   claims: Claim[];
   rebuttals: Rebuttal[];
@@ -133,11 +138,11 @@ export interface Message {
   content: string;
   /** ISO 8601(UTC、ミリ秒まで) */
   createdAt: string;
-  /** 発言者の作戦メモ。賛成・反対の発言のみ */
+  /** 発言者の作戦メモ。先攻・後攻の発言のみ */
   notes?: DebaterNotes;
-  /** この発言で投了したか。賛成・反対の発言のみ */
+  /** この発言で投了したか。先攻・後攻の発言のみ */
   conceded?: boolean;
-  /** この発言で引き分け(両者の攻め手が尽きた)になったか。賛成・反対の発言のみ */
+  /** この発言で引き分け(両者の攻め手が尽きた)になったか。先攻・後攻の発言のみ */
   exhausted?: boolean;
   /** この発言のために検索して資料一覧に追加した資料 */
   sources?: Source[];
@@ -174,6 +179,7 @@ export const INDEX_NAMES = {
 /** 設定の検証ルール */
 export const LIMITS = {
   themeMaxLength: 200,
+  positionMaxLength: 50,
   minTurns: 5,
   maxTurns: 51,
   modelIdMaxLength: 200,
@@ -184,6 +190,7 @@ export const LIMITS = {
 /** 議論の設定を検証し、違反の一覧を返す(空なら妥当) */
 export function validateDebateSettings(input: {
   theme: string;
+  positions: Positions;
   maxTurns: number;
   participants: Participant[];
   judges?: Judge[];
@@ -192,6 +199,17 @@ export function validateDebateSettings(input: {
   const theme = input.theme.trim();
   if (theme.length < 1 || theme.length > LIMITS.themeMaxLength) {
     errors.push(`theme は前後の空白を除いて1〜${LIMITS.themeMaxLength}文字にしてください`);
+  }
+
+  const pro = (input.positions?.pro ?? '').trim();
+  const con = (input.positions?.con ?? '').trim();
+  for (const [key, value] of [['pro', pro], ['con', con]] as const) {
+    if (value.length < 1 || value.length > LIMITS.positionMaxLength) {
+      errors.push(`positions.${key} は前後の空白を除いて1〜${LIMITS.positionMaxLength}文字にしてください`);
+    }
+  }
+  if (pro.length > 0 && pro === con) {
+    errors.push('positions の pro と con は異なる文にしてください');
   }
 
   const t = input.maxTurns;

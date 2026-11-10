@@ -19,7 +19,7 @@ describe('planTurn', () => {
     expect(planTurn(5, 15, true)).toEqual({ role: 'moderator', stage: 'summary' });
   });
 
-  it('賛成と反対の発言回数は同じ', () => {
+  it('先攻と後攻の発言回数は同じ', () => {
     for (const n of [5, 7, 9, 19]) {
       const roles = Array.from({ length: n }, (_, i) => planTurn(i + 1, n, false).role);
       expect(roles.filter((r) => r === 'pro').length).toBe(roles.filter((r) => r === 'con').length);

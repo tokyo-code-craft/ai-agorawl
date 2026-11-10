@@ -6,7 +6,7 @@
 
 | テーブル | キー | 主な属性 | 備考 |
 |---|---|---|---|
-| Debates | PK: `debateId` | `ownerId`、`theme`、`status`(running / done / failed)、`participants`、`judges`、`maxTurns`、`createdAt`、`listKey`、`endReason`、`concededBy` | 議論1件の設定と状態。エンジンが参照する設定の正本。GSIは `byCreatedAt` |
+| Debates | PK: `debateId` | `ownerId`、`theme`、`positions`、`status`(running / done / failed)、`participants`、`judges`、`maxTurns`、`createdAt`、`listKey`、`endReason`、`concededBy` | 議論1件の設定と状態。エンジンが参照する設定の正本。GSIは `byCreatedAt` |
 | Messages | PK: `debateId`、SK: `turn`(数値) | `role`、`modelId`、`content`、`createdAt`、`notes`、`conceded`、`exhausted`、`sources`、`citations`、`invalidCitations` | Streams有効(NEW_IMAGE)。`turn` が表示順と重複排除のキー。GSIなし |
 | Connections | PK: `connectionId` | `debateId`、`userId`、`ttl` | GSIは `byDebateId`。配信先の検索に使う |
 
@@ -52,17 +52,19 @@
 
 | 項目 | 内容 | 状態 |
 |---|---|---|
-| `theme` | 議論のテーマ | 確定 |
+| `theme` | 議論のテーマ。2つの立場を比べる問いの形にする(例:「週休は何日がよいか」) | 確定 |
+| `positions` | 先攻(`pro`)と後攻(`con`)が受け持つ立場の名前(→ `03-engine`「役割と対戦」) | 確定 |
 | `maxTurns` | 最大ターン数。議論ごとに自由に設定できる | 確定 |
 | `participants` | 役割ごとの参加者の配列。要素は `role`、`modelId`、`personaId` | 確定 |
-| `participants[].role` | 役割(`pro` / `con` / `moderator`) | 確定 |
+| `participants[].role` | 役割(`pro`: 先攻 / `con`: 後攻 / `moderator`: 司会) | 確定 |
 | `participants[].modelId` | BedrockのモデルID。コードに固定しない | 確定 |
 | `participants[].personaId` | 人格の参照(→ `05-persona-illustration`)。人格定義は別に管理する | 確定 |
 | `judges` | 審判の配列。要素は `modelId`。人数を設定で増減できる(→ `03-engine`) | 確定 |
 
 ```json
 {
-  "theme": "…",
+  "theme": "週休は何日がよいか",
+  "positions": { "pro": "週休3日制", "con": "週休2日制(現状維持)" },
   "maxTurns": 7,
   "participants": [
     { "role": "pro",       "modelId": "…", "personaId": "…" },
@@ -122,6 +124,7 @@
 | Debates | `debateId` | 文字列 | UUID v4。HTTP APIが発行する |
 | Debates | `ownerId` | 文字列 | 作成者のCognitoユーザーID(`sub`) |
 | Debates | `theme` | 文字列 | |
+| Debates | `positions` | マップ | `pro`(文字列)と `con`(文字列)。立場の名前 |
 | Debates | `status` | 文字列 | `running` / `done` / `failed`。HTTP APIが `running` で作成する |
 | Debates | `participants` | リスト(マップの配列) | 要素は `role`(文字列)、`modelId`(文字列)、`personaId`(文字列、省略可) |
 | Debates | `judges` | リスト(マップの配列) | 要素は `modelId`(文字列)。省略可 |
@@ -136,9 +139,9 @@
 | Messages | `role` | 文字列 | `pro` / `con` / `moderator` |
 | Messages | `modelId` | 文字列 | 発言したモデルのID |
 | Messages | `content` | 文字列 | 発言の本文 |
-| Messages | `notes` | マップ | 発言者の作戦メモ(下記)。賛成・反対の発言のみ持つ |
-| Messages | `conceded` | 真偽値 | この発言で投了したか。賛成・反対の発言のみ持つ |
-| Messages | `exhausted` | 真偽値 | この発言で引き分け(両者の攻め手が尽きた)になったか。賛成・反対の発言のみ持つ |
+| Messages | `notes` | マップ | 発言者の作戦メモ(下記)。先攻・後攻の発言のみ持つ |
+| Messages | `conceded` | 真偽値 | この発言で投了したか。先攻・後攻の発言のみ持つ |
+| Messages | `exhausted` | 真偽値 | この発言で引き分け(両者の攻め手が尽きた)になったか。先攻・後攻の発言のみ持つ |
 | Messages | `sources` | リスト(マップの配列) | この発言のために検索して資料一覧に追加した資料(下記)。検索しなかった発言は持たない |
 | Messages | `citations` | リスト(数値の配列) | 発言で引用した資料の番号(重複なし、昇順)。引用がなければ持たない |
 | Messages | `invalidCitations` | リスト(数値の配列) | 引用した番号のうち、資料一覧にないもの。なければ持たない |
@@ -195,7 +198,8 @@
 | 項目 | ルール |
 |---|---|
 | `theme` | 前後の空白を除いて1〜200文字 |
-| `maxTurns` | 5〜51の奇数。上限51は、十分に長い議論を試せ、費用と待ち時間が際限なく増えないようにする値。賛成と反対の発言回数をそろえるため奇数にする。下限5は、両者が2回ずつ発言(立論と攻防)して総括する最小の数(→ `03-engine`) |
+| `maxTurns` | 5〜51の奇数。上限51は、十分に長い議論を試せ、費用と待ち時間が際限なく増えないようにする値。先攻と後攻の発言回数をそろえるため奇数にする。下限5は、両者が2回ずつ発言(立論と攻防)して総括する最小の数(→ `03-engine`) |
+| `positions` | `pro` と `con` を持つ。それぞれ前後の空白を除いて1〜50文字。2つは異なる文にする |
 | `participants` | 3要素。`pro`、`con`、`moderator` を1つずつ持つ |
 | `participants` の `modelId` | `pro` と `con` は同じモデルでもよい(→ `03-engine`「モデルの割当」) |
 | `modelId` | 1〜200文字。英数字と `. _ : / -` のみ(推論プロファイルのIDやARNを含む)。モデルが実在するかは検証しない(Bedrock呼び出しの失敗で `failed` になる) |
