@@ -1,0 +1,183 @@
+// 動作確認用CLI: Debatesに議論を1件登録し、エンジン(Step Functions)を起動して、発言を順に表示する。
+// 使い方: npm run start-debate -- "テーマ" [maxTurns(省略時31)]
+// 本番スタックには含めない。HTTP APIができるまでの代わり。
+import { randomUUID } from 'node:crypto';
+import { CloudFormationClient, DescribeStacksCommand } from '@aws-sdk/client-cloudformation';
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { SFNClient, StartExecutionCommand } from '@aws-sdk/client-sfn';
+import {
+  LIST_KEY,
+  validateDebateSettings,
+  type Debate,
+  type DebaterNotes,
+  type EngineStartInput,
+  type Judge,
+  type Verdict,
+  type Message,
+  type Participant,
+} from '@agorawl/contract';
+
+// 動作確認用のモデルの組み合わせ(docs/03-engine/README.md)
+const PARTICIPANTS: Participant[] = [
+  { role: 'pro', modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
+  { role: 'con', modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
+  { role: 'moderator', modelId: 'openai.gpt-oss-120b-1:0' },
+];
+
+// 審判は賛否と別のモデル(docs/03-engine/README.md「優劣判定」)
+const JUDGES: Judge[] = [{ modelId: 'openai.gpt-oss-120b-1:0' }];
+
+const ROLE_LABELS = { pro: '賛成', con: '反対', moderator: '司会' } as const;
+const POLL_INTERVAL_MS = 3000;
+const DEFAULT_MAX_TURNS = 31;
+
+async function main() {
+  const [theme, maxTurnsArg] = process.argv.slice(2);
+  if (!theme) {
+    console.error(`使い方: npm run start-debate -- "テーマ" [maxTurns(5〜51の奇数、省略時${DEFAULT_MAX_TURNS})]`);
+    process.exit(1);
+  }
+  const maxTurns = maxTurnsArg ? Number(maxTurnsArg) : DEFAULT_MAX_TURNS;
+
+  const errors = validateDebateSettings({ theme, maxTurns, participants: PARTICIPANTS, judges: JUDGES });
+  if (errors.length > 0) {
+    errors.forEach((e) => console.error(`エラー: ${e}`));
+    process.exit(1);
+  }
+
+  const outputs = await loadStackOutputs(['AgorawlData', 'AgorawlEngine']);
+  const debatesTable = outputs.DebatesTableName;
+  const messagesTable = outputs.MessagesTableName;
+  const stateMachineArn = outputs.StateMachineArn;
+
+  const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+  const debate: Debate = {
+    debateId: randomUUID(),
+    ownerId: 'local-cli', // HTTP APIができるまでの仮の作成者
+    theme: theme.trim(),
+    status: 'running',
+    participants: PARTICIPANTS,
+    judges: JUDGES,
+    maxTurns,
+    createdAt: new Date().toISOString(),
+    listKey: LIST_KEY,
+  };
+  await ddb.send(new PutCommand({ TableName: debatesTable, Item: debate }));
+
+  const input: EngineStartInput = { debateId: debate.debateId };
+  const exec = await new SFNClient({}).send(
+    new StartExecutionCommand({ stateMachineArn, name: debate.debateId, input: JSON.stringify(input) }),
+  );
+  console.log(`議論ID: ${debate.debateId}`);
+  console.log(`テーマ: ${debate.theme}(${maxTurns}ターン)`);
+  console.log(`実行: ${exec.executionArn}\n`);
+
+  // 発言を順に表示する(turn で重複を除く)
+  let shown = 0;
+  for (;;) {
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName: messagesTable,
+        KeyConditionExpression: 'debateId = :id AND #turn > :shown',
+        ExpressionAttributeNames: { '#turn': 'turn' },
+        ExpressionAttributeValues: { ':id': debate.debateId, ':shown': shown },
+      }),
+    );
+    for (const m of (res.Items ?? []) as Message[]) {
+      if (m.turn !== shown + 1) break;
+      console.log(`── ターン${m.turn} ${ROLE_LABELS[m.role]}${m.conceded ? '【投了】' : ''}${m.exhausted ? '【引き分け】' : ''}(${m.modelId})`);
+      console.log(`${m.content}\n`);
+      for (const s of m.sources ?? []) {
+        console.log(`〔検索〕[${s.id}]「${s.query}」: ${s.text}\n  出典: ${s.urls.join(' ') || 'なし'}`);
+      }
+      if (m.citations?.length) console.log(`〔引用〕${m.citations.map((n) => `[${n}]`).join(' ')}`);
+      if (m.invalidCitations?.length) {
+        console.log(`〔警告〕資料一覧にない番号を引用: ${m.invalidCitations.map((n) => `[${n}]`).join(' ')}`);
+      }
+      if (m.sources?.length || m.citations?.length) console.log('');
+      if (m.notes) console.log(`${formatNotes(m.notes)}\n`);
+      shown = m.turn;
+    }
+
+    const current = await ddb.send(
+      new GetCommand({ TableName: debatesTable, Key: { debateId: debate.debateId } }),
+    );
+    const status = (current.Item as Debate | undefined)?.status;
+    if (status === 'failed') {
+      console.error('議論が失敗しました。Step Functionsの実行履歴を確認してください。');
+      process.exit(1);
+    }
+    // 投了で早く終わることがあるため、最後の発言(司会の総括)まで表示してから終える
+    if (status === 'done') {
+      const last = await ddb.send(
+        new QueryCommand({
+          TableName: messagesTable,
+          KeyConditionExpression: 'debateId = :id',
+          ExpressionAttributeValues: { ':id': debate.debateId },
+          ScanIndexForward: false,
+          Limit: 1,
+        }),
+      );
+      const lastTurn = (last.Items?.[0] as Message | undefined)?.turn ?? 0;
+      if (shown >= lastTurn) {
+        const d = current.Item as Debate;
+        const reason =
+          d.endReason === 'conceded'
+            ? `${ROLE_LABELS[d.concededBy ?? 'pro']}側の投了`
+            : d.endReason === 'exhausted'
+              ? '両者の攻め手が尽きて引き分け'
+              : '最大ターン数に到達';
+        console.log(`議論が完了しました(終了理由: ${reason})。`);
+        if (d.verdict) console.log(`\n${formatVerdict(d.verdict)}`);
+        return;
+      }
+    }
+    await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
+  }
+}
+
+const CRITERION_LABELS = { logic: '論理', evidence: '根拠', rebuttal: '反論', response: '応答' } as const;
+
+function formatVerdict(verdict: Verdict): string {
+  return verdict.judgments
+    .map((j) => {
+      const side = (label: string, s: Verdict['judgments'][number]['pro']) =>
+        `  ${label} 合計${s.total}点(${Object.entries(s.scores)
+          .map(([k, v]) => `${CRITERION_LABELS[k as keyof typeof CRITERION_LABELS]}${v}`)
+          .join(' ')})\n    ${s.reason}`;
+      const winner = j.winner === 'draw' ? '引き分け' : `${ROLE_LABELS[j.winner]}側の勝ち`;
+      return [`〔判定〕${j.modelId}: ${winner}`, side('賛成', j.pro), side('反対', j.con)].join('\n');
+    })
+    .join('\n');
+}
+
+const REBUTTAL_STATUS_LABELS = { won: '獲得', pursuing: '追及中', dropped: '断念' } as const;
+
+/** 作戦メモの要約(動作確認用。エンジンは発言者本人にしか渡さない) */
+function formatNotes(notes: DebaterNotes): string {
+  const claims = notes.claims.map(
+    (c) => `  ${c.id} ${c.score}点 [${c.status === 'abandoned' ? '捨てる' : '守る'}] ${c.text}`,
+  );
+  const rebuttals = notes.rebuttals.map(
+    (r) => `  ${r.id} ${r.score}点 [${REBUTTAL_STATUS_LABELS[r.status]}] ${r.text}(対象: ${r.target})`,
+  );
+  return ['〔作戦メモ〕主張', ...claims, '〔作戦メモ〕反論', ...(rebuttals.length ? rebuttals : ['  (なし)'])].join('\n');
+}
+
+async function loadStackOutputs(stackNames: string[]): Promise<Record<string, string>> {
+  const cfn = new CloudFormationClient({});
+  const outputs: Record<string, string> = {};
+  for (const StackName of stackNames) {
+    const res = await cfn.send(new DescribeStacksCommand({ StackName }));
+    for (const o of res.Stacks?.[0]?.Outputs ?? []) {
+      if (o.OutputKey && o.OutputValue) outputs[o.OutputKey] = o.OutputValue;
+    }
+  }
+  return outputs;
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

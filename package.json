@@ -1,0 +1,21 @@
+{
+  "name": "ai-agorawl",
+  "private": true,
+  "workspaces": [
+    "contract",
+    "engine",
+    "infra",
+    "tools/start-debate"
+  ],
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "npm test -w @agorawl/engine",
+    "cdk": "npm run cdk -w @agorawl/infra --",
+    "start-debate": "npm start -w @agorawl/start-debate --"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

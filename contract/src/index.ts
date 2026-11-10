@@ -1,0 +1,234 @@
+// エンジンとアプリの共通の取り決め。仕様: docs/02-data-model/README.md
+
+/** 議論の役割 */
+export type Role = 'pro' | 'con' | 'moderator';
+
+/** 議論の状態 */
+export type DebateStatus = 'running' | 'done' | 'failed';
+
+/** 賛成・反対(作戦メモを持ち、投了しうる側) */
+export type DebaterRole = Exclude<Role, 'moderator'>;
+
+/** 議論の終了理由 */
+export type EndReason = 'maxTurns' | 'conceded' | 'exhausted';
+
+/** 参加者(役割ごとのモデルと人格) */
+export interface Participant {
+  role: Role;
+  /** BedrockのモデルID(推論プロファイルのIDを含む) */
+  modelId: string;
+  /** 人格の参照。開発初期は使わない */
+  personaId?: string;
+}
+
+/** 審判。省略すると判定しない */
+export interface Judge {
+  modelId: string;
+}
+
+/** Debatesテーブルの項目 */
+export interface Debate {
+  debateId: string;
+  /** 作成者のCognitoユーザーID(sub) */
+  ownerId: string;
+  theme: string;
+  status: DebateStatus;
+  participants: Participant[];
+  judges?: Judge[];
+  /** 5〜51の奇数 */
+  maxTurns: number;
+  /** ISO 8601(UTC、ミリ秒まで) */
+  createdAt: string;
+  /** 一覧用GSIのパーティションキー。常に LIST_KEY */
+  listKey: typeof LIST_KEY;
+  /** 判定結果。最大ターン数で終わり、judges があるときのみ */
+  verdict?: Verdict;
+  /** 終了理由。完了時にエンジンが保存する */
+  endReason?: EndReason;
+  /** 投了した側。投了で終わったときのみ */
+  concededBy?: DebaterRole;
+}
+
+/** 採点の基準 */
+export const CRITERIA = ['logic', 'evidence', 'rebuttal', 'response'] as const;
+export type Criterion = (typeof CRITERIA)[number];
+
+/** 審判による片側の採点 */
+export interface SideJudgment {
+  /** 基準ごとの点数(0〜10の整数) */
+  scores: Record<Criterion, number>;
+  /** 4つの基準の合計(0〜40)。エンジンが計算する */
+  total: number;
+  reason: string;
+}
+
+/** 審判1人の判定結果 */
+export interface Judgment {
+  modelId: string;
+  pro: SideJudgment;
+  con: SideJudgment;
+  /** 合計点から、エンジンが決める */
+  winner: DebaterRole | 'draw';
+  /** ISO 8601(UTC、ミリ秒まで) */
+  createdAt: string;
+}
+
+/** 判定結果(Debates.verdict) */
+export interface Verdict {
+  /** 審判ごとの結果。judges と同じ順 */
+  judgments: Judgment[];
+}
+
+/** 資料一覧の1件(Web検索の結果) */
+export interface Source {
+  /** 議論全体の通し番号(1から) */
+  id: number;
+  /** 検索したターン */
+  turn: number;
+  /** 検索した側 */
+  role: DebaterRole;
+  query: string;
+  /** 検索用のモデルがまとめた事実の要約 */
+  text: string;
+  /** 出典のURL(重複なし) */
+  urls: string[];
+}
+
+/** 主張一覧の項目 */
+export interface Claim {
+  /** C1 など。ターンをまたいで同じ主張を指す */
+  id: string;
+  text: string;
+  /** 0〜10の整数 */
+  score: number;
+  status: 'defending' | 'abandoned';
+}
+
+/** 反論一覧の項目 */
+export interface Rebuttal {
+  /** R1 など。ターンをまたいで同じ反論を指す */
+  id: string;
+  /** 相手のどの主張への反論か */
+  target: string;
+  text: string;
+  /** 0〜10の整数 */
+  score: number;
+  /** 点数からエンジンが決める */
+  status: 'won' | 'pursuing' | 'dropped';
+}
+
+/** 作戦メモ(賛成・反対の発言のみ) */
+export interface DebaterNotes {
+  claims: Claim[];
+  rebuttals: Rebuttal[];
+}
+
+/** Messagesテーブルの項目 */
+export interface Message {
+  debateId: string;
+  /** 1始まりの連番 */
+  turn: number;
+  role: Role;
+  modelId: string;
+  content: string;
+  /** ISO 8601(UTC、ミリ秒まで) */
+  createdAt: string;
+  /** 発言者の作戦メモ。賛成・反対の発言のみ */
+  notes?: DebaterNotes;
+  /** この発言で投了したか。賛成・反対の発言のみ */
+  conceded?: boolean;
+  /** この発言で引き分け(両者の攻め手が尽きた)になったか。賛成・反対の発言のみ */
+  exhausted?: boolean;
+  /** この発言のために検索して資料一覧に追加した資料 */
+  sources?: Source[];
+  /** 発言で引用した資料の番号(重複なし、昇順) */
+  citations?: number[];
+  /** 引用した番号のうち、資料一覧にないもの */
+  invalidCitations?: number[];
+}
+
+/** Connectionsテーブルの項目 */
+export interface Connection {
+  connectionId: string;
+  /** 購読前は持たない */
+  debateId?: string;
+  userId: string;
+  /** 期限(UNIX秒) */
+  ttl: number;
+}
+
+/** エンジン(Step Functions)の起動入力 */
+export interface EngineStartInput {
+  debateId: string;
+}
+
+/** Debates.listKey の固定値 */
+export const LIST_KEY = 'ALL' as const;
+
+/** GSIの名前 */
+export const INDEX_NAMES = {
+  debatesByCreatedAt: 'byCreatedAt',
+  connectionsByDebateId: 'byDebateId',
+} as const;
+
+/** 設定の検証ルール */
+export const LIMITS = {
+  themeMaxLength: 200,
+  minTurns: 5,
+  maxTurns: 51,
+  modelIdMaxLength: 200,
+  personaIdMaxLength: 64,
+  maxJudges: 5,
+} as const;
+
+/** 議論の設定を検証し、違反の一覧を返す(空なら妥当) */
+export function validateDebateSettings(input: {
+  theme: string;
+  maxTurns: number;
+  participants: Participant[];
+  judges?: Judge[];
+}): string[] {
+  const errors: string[] = [];
+  const theme = input.theme.trim();
+  if (theme.length < 1 || theme.length > LIMITS.themeMaxLength) {
+    errors.push(`theme は前後の空白を除いて1〜${LIMITS.themeMaxLength}文字にしてください`);
+  }
+
+  const t = input.maxTurns;
+  if (!Number.isInteger(t) || t < LIMITS.minTurns || t > LIMITS.maxTurns || t % 2 === 0) {
+    errors.push(`maxTurns は${LIMITS.minTurns}〜${LIMITS.maxTurns}の奇数にしてください`);
+  }
+
+  const roles: Role[] = ['pro', 'con', 'moderator'];
+  const ps = input.participants;
+  const hasEachOnce = ps.length === 3 && roles.every((r) => ps.filter((p) => p.role === r).length === 1);
+  if (!hasEachOnce) {
+    errors.push('participants は pro、con、moderator を1つずつ持つ3要素にしてください');
+  }
+
+  for (const p of ps) {
+    if (!isValidModelId(p.modelId)) errors.push(`modelId が不正です: ${p.modelId}`);
+    if (p.personaId !== undefined && !/^[a-z0-9-]{1,64}$/.test(p.personaId)) {
+      errors.push(`personaId が不正です: ${p.personaId}`);
+    }
+  }
+
+  if (input.judges !== undefined) {
+    if (input.judges.length > LIMITS.maxJudges) {
+      errors.push(`judges は0〜${LIMITS.maxJudges}要素にしてください`);
+    }
+    const debaterModels = new Set(ps.filter((p) => p.role !== 'moderator').map((p) => p.modelId));
+    for (const j of input.judges) {
+      if (!isValidModelId(j.modelId)) errors.push(`modelId が不正です: ${j.modelId}`);
+      if (debaterModels.has(j.modelId)) {
+        errors.push(`審判には pro と con と異なるモデルを指定してください: ${j.modelId}`);
+      }
+    }
+  }
+
+  return errors;
+}
+
+function isValidModelId(id: string): boolean {
+  return id.length >= 1 && id.length <= LIMITS.modelIdMaxLength && /^[A-Za-z0-9._:/-]+$/.test(id);
+}

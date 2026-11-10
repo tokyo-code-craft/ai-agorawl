@@ -6,8 +6,8 @@
 
 | テーブル | キー | 主な属性 | 備考 |
 |---|---|---|---|
-| Debates | PK: `debateId` | `ownerId`、`theme`、`status`(running / done / failed)、`participants`、`judges`、`maxTurns`、`createdAt`、`listKey` | 議論1件の設定と状態。エンジンが参照する設定の正本。GSIは `byCreatedAt` |
-| Messages | PK: `debateId`、SK: `turn`(数値) | `role`、`modelId`、`content`、`createdAt` | Streams有効(NEW_IMAGE)。`turn` が表示順と重複排除のキー。GSIなし |
+| Debates | PK: `debateId` | `ownerId`、`theme`、`status`(running / done / failed)、`participants`、`judges`、`maxTurns`、`createdAt`、`listKey`、`endReason`、`concededBy` | 議論1件の設定と状態。エンジンが参照する設定の正本。GSIは `byCreatedAt` |
+| Messages | PK: `debateId`、SK: `turn`(数値) | `role`、`modelId`、`content`、`createdAt`、`notes`、`conceded`、`exhausted`、`sources`、`citations`、`invalidCitations` | Streams有効(NEW_IMAGE)。`turn` が表示順と重複排除のキー。GSIなし |
 | Connections | PK: `connectionId` | `debateId`、`userId`、`ttl` | GSIは `byDebateId`。配信先の検索に使う |
 
 ## GSI
@@ -73,17 +73,45 @@
 }
 ```
 
-- 開発初期は最低限の設定で動かして検証する。`personaId` と `judges` は項目として定義するが、初期の実装では使わない(省略可)。
+- 開発初期は最低限の設定で動かして検証する。`personaId` は項目として定義するが、初期の実装では使わない(省略可)。`judges` は優劣判定で使う(省略すると判定しない)。
 
 ## 判定結果(`verdict`)
 
 | 項目 | 内容 | 状態 |
 |---|---|---|
-| 採用 | 審判の判定結果を `verdict` として構造化データで保存する(基準別スコア、理由、勝者) | 確定 |
-| 保存先 | Debatesの属性とし、完了通知に載せる | 推奨 |
+| 採用 | 審判の判定結果を `verdict` として構造化データで保存する | 確定 |
+| 保存先 | Debatesの属性 | 確定 |
+| 形 | 審判ごとの結果の配列(`judgments`)を持つマップ。審判を増やしても形が変わらない | 確定 |
+| 判定中の `status` | 増やさない。判定中も `running` のまま | 確定 |
+| 作られる場合 | 最大ターン数で終わり、`judges` が1件以上あるときのみ(→ `03-engine`「優劣判定」) | 確定 |
+| 完了通知への掲載 | 完了通知に載せる(→ `04-app`) | 推奨 |
 
-- 開発初期は `judges` を使わないため、`verdict` も生成されない。
-- 詳細(下記の未決)は、判定機能を作るときに決める。
+```json
+{
+  "judgments": [
+    {
+      "modelId": "…",
+      "pro": { "scores": { "logic": 7, "evidence": 6, "rebuttal": 8, "response": 7 }, "total": 28, "reason": "…" },
+      "con": { "scores": { "logic": 6, "evidence": 7, "rebuttal": 6, "response": 5 }, "total": 24, "reason": "…" },
+      "winner": "pro",
+      "createdAt": "…"
+    }
+  ]
+}
+```
+
+| 属性 | 型 | 内容 |
+|---|---|---|
+| `judgments` | リスト(マップの配列) | 審判ごとの結果。`judges` と同じ順 |
+| `judgments[].modelId` | 文字列 | 審判のモデルID |
+| `judgments[].pro` / `con` | マップ | 側ごとの採点 |
+| `….scores` | マップ | 基準ごとの点数(`logic`、`evidence`、`rebuttal`、`response`)。0〜10の整数 |
+| `….total` | 数値 | 4つの基準の合計(0〜40)。エンジンが計算する |
+| `….reason` | 文字列 | 採点の理由 |
+| `judgments[].winner` | 文字列 | `pro` / `con` / `draw`。合計点から、エンジンが決める |
+| `judgments[].createdAt` | 文字列 | 判定した日時 |
+
+- 複数の審判の結果をまとめた最終的な勝者は、集約方法が決まってから項目を足す(未決)。
 
 ## 属性の型
 
@@ -100,17 +128,59 @@
 | Debates | `maxTurns` | 数値 | |
 | Debates | `createdAt` | 文字列 | ISO 8601、UTC、ミリ秒まで(例: `2026-11-08T12:34:56.789Z`)。文字列の並びが時刻順になる |
 | Debates | `listKey` | 文字列 | 常に `"ALL"` |
-| Debates | `verdict` | マップ | 詳細は未決。省略可 |
+| Debates | `verdict` | マップ | 判定結果(上記)。最大ターン数で終わり、`judges` があるときのみ持つ |
+| Debates | `endReason` | 文字列 | 議論の終了理由。`maxTurns`(最大ターン数に達した)/ `conceded`(投了)/ `exhausted`(両者の攻め手が尽きて引き分け)。完了時にエンジンが保存する。実行中は持たない |
+| Debates | `concededBy` | 文字列 | 投了した側(`pro` / `con`)。投了で終わったときのみ持つ |
 | Messages | `debateId` | 文字列 | |
 | Messages | `turn` | 数値 | 1始まりの連番 |
 | Messages | `role` | 文字列 | `pro` / `con` / `moderator` |
 | Messages | `modelId` | 文字列 | 発言したモデルのID |
 | Messages | `content` | 文字列 | 発言の本文 |
+| Messages | `notes` | マップ | 発言者の作戦メモ(下記)。賛成・反対の発言のみ持つ |
+| Messages | `conceded` | 真偽値 | この発言で投了したか。賛成・反対の発言のみ持つ |
+| Messages | `exhausted` | 真偽値 | この発言で引き分け(両者の攻め手が尽きた)になったか。賛成・反対の発言のみ持つ |
+| Messages | `sources` | リスト(マップの配列) | この発言のために検索して資料一覧に追加した資料(下記)。検索しなかった発言は持たない |
+| Messages | `citations` | リスト(数値の配列) | 発言で引用した資料の番号(重複なし、昇順)。引用がなければ持たない |
+| Messages | `invalidCitations` | リスト(数値の配列) | 引用した番号のうち、資料一覧にないもの。なければ持たない |
 | Messages | `createdAt` | 文字列 | `Debates.createdAt` と同じ形式 |
 | Connections | `connectionId` | 文字列 | API Gatewayが発行する |
 | Connections | `debateId` | 文字列 | 購読時に設定する。購読前は持たない(GSIに載らない) |
 | Connections | `userId` | 文字列 | 接続したユーザーのCognitoユーザーID(`sub`) |
 | Connections | `ttl` | 数値 | 期限(UNIX秒)。下記 |
+
+### Messagesの `notes`(作戦メモ)
+
+意味と使い方は `03-engine`「作戦メモ」。保存するのは、エンジンが前回の作戦メモと合わせた全項目の一覧(モデルの出力そのものではない)。
+
+| 属性 | 型 | 内容 |
+|---|---|---|
+| `claims` | リスト(マップの配列) | 主張一覧。1件以上 |
+| `claims[].id` | 文字列 | `C1` など。ターンをまたいで同じ主張を指す |
+| `claims[].text` | 文字列 | 主張の内容 |
+| `claims[].score` | 数値 | 0〜10の整数 |
+| `claims[].status` | 文字列 | `defending`(守る)/ `abandoned`(捨てる) |
+| `rebuttals` | リスト(マップの配列) | 反論一覧。0件以上 |
+| `rebuttals[].id` | 文字列 | `R1` など。ターンをまたいで同じ反論を指す |
+| `rebuttals[].target` | 文字列 | 相手のどの主張への反論か |
+| `rebuttals[].text` | 文字列 | 反論の内容 |
+| `rebuttals[].score` | 数値 | 0〜10の整数 |
+| `rebuttals[].status` | 文字列 | `won`(獲得)/ `pursuing`(追及中)/ `dropped`(断念)。点数からエンジンが決める |
+
+- 作戦メモは発言者本人の作戦用。相手と司会のプロンプトには入れない(→ `03-engine`)。
+- 画面に表示するかは未決。配信(DynamoDB Streams)には発言と一緒に流れるため、表示しない場合はクライアントで使わない。
+
+### Messagesの `sources`(資料)
+
+意味と使い方は `03-engine`「Web検索と資料一覧」。資料一覧は、全発言の `sources` をターン順に並べたもの。
+
+| 属性 | 型 | 内容 |
+|---|---|---|
+| `id` | 数値 | 資料の通し番号(議論全体で1から) |
+| `turn` | 数値 | 検索したターン |
+| `role` | 文字列 | 検索した側(`pro` / `con`) |
+| `query` | 文字列 | 検索語 |
+| `text` | 文字列 | 検索用のモデルがまとめた事実の要約 |
+| `urls` | リスト(文字列の配列) | 出典のURL(重複なし)。見つからなければ空 |
 
 ### Connectionsの `ttl`
 
@@ -125,17 +195,13 @@
 | 項目 | ルール |
 |---|---|
 | `theme` | 前後の空白を除いて1〜200文字 |
-| `maxTurns` | 整数で4〜20。下限は進行の段階数(立論・反論・再反論・総括) |
+| `maxTurns` | 5〜51の奇数。上限51は、十分に長い議論を試せ、費用と待ち時間が際限なく増えないようにする値。賛成と反対の発言回数をそろえるため奇数にする。下限5は、両者が2回ずつ発言(立論と攻防)して総括する最小の数(→ `03-engine`) |
 | `participants` | 3要素。`pro`、`con`、`moderator` を1つずつ持つ |
-| `participants` の `modelId` | `pro` と `con` は異なるモデルにする |
+| `participants` の `modelId` | `pro` と `con` は同じモデルでもよい(→ `03-engine`「モデルの割当」) |
 | `modelId` | 1〜200文字。英数字と `. _ : / -` のみ(推論プロファイルのIDやARNを含む)。モデルが実在するかは検証しない(Bedrock呼び出しの失敗で `failed` になる) |
 | `personaId` | 省略可。1〜64文字。英小文字・数字・`-` のみ |
-| `judges` | 省略可。0〜5要素 |
+| `judges` | 省略可。0〜5要素。審判の `modelId` は、`pro` と `con` のどちらとも異なるモデルにする |
 
 ## 未決
 
-- `verdict` の詳細(判定機能を作るときに決める)
-  - 保存先: Debatesの属性か、Messagesの判定ターンか。
-  - 審判が複数いる場合の形: 審判ごとの結果の配列か、集約後の結果のみか。
-  - スキーマ: 採点基準の定義、点数の範囲、引き分けを認めるか。
-  - 判定中の `status`(`judging` などを追加するか)。
+- 複数の審判の結果の集約方法(多数決か平均か)と、集約後の勝者の項目。

@@ -27,18 +27,22 @@
 |---|---|---|
 | AuthStack | Cognito(セルフサインアップ無効、ユーザーは手動作成) | なし |
 | DataStack | Debates、Messages、Connections | なし |
-| EngineStack | Step Functions、発言生成Lambda、Bedrock呼び出し権限 | Data |
+| EngineStack | Step Functions、発言生成Lambda、判定Lambda、Bedrock呼び出し権限(Web検索用に `us-east-1` のモデルも含む) | Data |
 | ApiStack | HTTP API、Cognito JWT認可 | Auth、Data、Engine |
 | RealtimeStack | WebSocket API、接続・購読Lambda、配信Lambda(Streamsトリガー) | Auth、Data |
 | WebStack | S3 + CloudFront(SPA、静的なイラスト) | Api、Realtime |
 
 - 公開時の変更点は、Cognitoのセルフサインアップ有効化と利用上限の追加のみ。
+- CloudFormationのスタック名は `Agorawl` + 種類(`AgorawlData`、`AgorawlEngine` など)。
+- テーブル名など個々のリソース名はCDKの自動生成に任せ、固定しない。他のスタックやツールからは、スタックの出力(Outputs)で参照する。
+- 開発初期(動作確認の期間)は、テーブルの削除ポリシーをDESTROYにする(`cdk destroy` でデータごと削除される)。本番運用の前に、削除時に残す設定(RETAIN)へ戻す。
+- 開発初期は DataStack と EngineStack のみを作り、画面なしで議論エンジンの動作を確認する。
 
 ## 各サービスの位置づけ
 
 | サービス | 役割 |
 |---|---|
-| Step Functions | 進行制御のみ。ターンの順序、繰り返し、終了判定を管理する。Lambdaの15分上限の影響を受けず、失敗したターンだけ再試行できる |
+| Step Functions | 進行制御のみ。ターンの順序、繰り返し、終了判定を管理する。Lambdaの15分上限の影響を受けず、失敗したターンだけ再試行できる。種別はStandard。発言生成はLambda経由で行う(→ `03-engine`) |
 | Bedrock | Converse APIで呼ぶ。モデルが違っても同じ呼び出し形式で扱える |
 | DynamoDB Streams | Messagesの変更を検知して配信Lambdaを起動する(下表) |
 
@@ -63,7 +67,4 @@
 
 ## 検討事項(未決)
 
-- Step Functionsから発言生成を呼ぶ方法: Lambda経由(独自ロジックを含められる)か、BedrockのSDK直接統合(往復1回、自作コード不要、監視対象が減る)か。発言生成に独自ロジックが必要かで決める。
-- ワークフロー種別(Standard / Express)の選択。
-- 利用可能な画像生成・テキスト生成モデルの、対象リージョンでの提供状況の確認。
-- リソース名の接頭辞を `agorawl` に統一するか(推奨、未確認)。
+- 利用可能な画像生成モデルの、対象リージョンでの提供状況の確認(テキスト生成の動作確認用モデルは確認済み → `03-engine`)。
