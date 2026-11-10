@@ -2,6 +2,7 @@
 // 仕様: docs/03-engine/README.md「Web検索と資料一覧」、docs/03-engine/prompts.md「検索用のモデルへの指示」
 import { BedrockRuntimeClient, ConverseCommand, type Tool } from '@aws-sdk/client-bedrock-runtime';
 import { requireEnv } from './aws';
+import { logConverse } from './converse-output';
 import { truncateSummary } from './sources';
 
 const SEARCH_MODEL_ID = requireEnv('SEARCH_MODEL_ID');
@@ -34,6 +35,8 @@ export async function webSearch(query: string, theme: string): Promise<{ text: s
       inferenceConfig: INFERENCE_CONFIG,
     }),
   );
+  // 要約は長すぎれば切り詰めて使うため、最大トークン数で切れても生成し直さない
+  logConverse(SEARCH_MODEL_ID, res);
   const blocks = (res.output?.message?.content ?? []) as Array<Record<string, any>>;
   const text = blocks
     .map((b) => (typeof b.text === 'string' ? b.text : ''))

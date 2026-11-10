@@ -6,7 +6,7 @@ export class TransientError extends Error {
   }
 }
 
-// 先攻・後攻の出力が決められた形式でない。Step Functionsが再試行し、発言を生成し直す
+// 出力が決められた形式でない、または応答が最大トークン数で切れた。Step Functionsが再試行し、生成し直す
 export class OutputFormatError extends Error {
   constructor(message: string) {
     super(message);
