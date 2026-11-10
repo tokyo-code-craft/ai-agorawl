@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { planTurn, remainingTurns } from '../src/turn-plan';
+import { isFirstExchangeTurn, isOpeningTurn, planTurn, remainingTurns } from '../src/turn-plan';
 
 describe('planTurn', () => {
-  it('N=7: 立論、攻防×5、総括', () => {
+  it('N=7: 立論×2、攻防×4、総括', () => {
     const plans = [1, 2, 3, 4, 5, 6, 7].map((t) => planTurn(t, 7, false));
     expect(plans).toEqual([
       { role: 'pro', stage: 'opening' },
-      { role: 'con', stage: 'exchange' },
+      { role: 'con', stage: 'opening' },
       { role: 'pro', stage: 'exchange' },
       { role: 'con', stage: 'exchange' },
       { role: 'pro', stage: 'exchange' },
@@ -17,6 +17,25 @@ describe('planTurn', () => {
 
   it('投了・引き分けの後のターンは司会の総括', () => {
     expect(planTurn(5, 15, true)).toEqual({ role: 'moderator', stage: 'summary' });
+  });
+
+  it('N=5(最小): 立論×2、攻防×2、総括', () => {
+    expect([1, 2, 3, 4, 5].map((t) => planTurn(t, 5, false).stage)).toEqual([
+      'opening',
+      'opening',
+      'exchange',
+      'exchange',
+      'summary',
+    ]);
+  });
+
+  it('先攻と後攻の攻める回数(攻防の回数)は同じ', () => {
+    for (const n of [5, 7, 9, 19]) {
+      const plans = Array.from({ length: n }, (_, i) => planTurn(i + 1, n, false));
+      const exchanges = (r: string) => plans.filter((p) => p.role === r && p.stage === 'exchange').length;
+      expect(exchanges('pro')).toBe((n - 1) / 2 - 1);
+      expect(exchanges('con')).toBe((n - 1) / 2 - 1);
+    }
   });
 
   it('先攻と後攻の発言回数は同じ', () => {
@@ -31,6 +50,13 @@ describe('planTurn', () => {
     expect(() => planTurn(0, 5, false)).toThrow();
     expect(() => planTurn(6, 5, false)).toThrow();
     expect(() => planTurn(1.5, 5, false)).toThrow();
+  });
+});
+
+describe('isOpeningTurn / isFirstExchangeTurn', () => {
+  it('立論はターン1・2、自分の最初の攻防はターン3・4', () => {
+    expect([1, 2, 3, 4, 5].map(isOpeningTurn)).toEqual([true, true, false, false, false]);
+    expect([1, 2, 3, 4, 5].map(isFirstExchangeTurn)).toEqual([false, false, true, true, false]);
   });
 });
 

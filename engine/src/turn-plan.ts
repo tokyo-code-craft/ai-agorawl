@@ -11,6 +11,19 @@ export const STAGE_LABELS: Record<Stage | 'concession', string> = {
   summary: '総括',
 };
 
+/** 立論のターン数(ターン1が先攻、ターン2が後攻)。立論では相手の発言と資料を見せない */
+export const OPENING_TURNS = 2;
+
+/** 立論のターンか */
+export function isOpeningTurn(turn: number): boolean {
+  return turn <= OPENING_TURNS;
+}
+
+/** 自分の最初の攻防のターンか(ターン3が先攻、ターン4が後攻) */
+export function isFirstExchangeTurn(turn: number): boolean {
+  return turn > OPENING_TURNS && turn <= OPENING_TURNS + 2;
+}
+
 export interface TurnPlan {
   role: Role;
   stage: Stage;
@@ -27,7 +40,7 @@ export function planTurn(turn: number, maxTurns: number, endedBefore: boolean): 
 
   // 先攻と後攻が交互に発言し、常に先攻が先(奇数ターンが先攻)
   const role: DebaterRole = turn % 2 === 1 ? 'pro' : 'con';
-  return { role, stage: turn === 1 ? 'opening' : 'exchange' };
+  return { role, stage: isOpeningTurn(turn) ? 'opening' : 'exchange' };
 }
 
 /** このターンを含めた、その発言者の残りの発言回数(ターン N−1 まで) */

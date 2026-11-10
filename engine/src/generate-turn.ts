@@ -21,8 +21,9 @@ import {
   buildDebaterUserMessage,
   buildModeratorSystemPrompt,
   buildModeratorUserMessage,
+  visibleToDebater,
 } from './prompts';
-import { planTurn, remainingTurns } from './turn-plan';
+import { OPENING_TURNS, planTurn, remainingTurns } from './turn-plan';
 
 export interface GenerateTurnInput {
   debateId: string;
@@ -95,6 +96,9 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
     const latestNotesOf = (r: DebaterRole) => [...history].reverse().find((m) => m.role === r)?.notes;
     const previousNotes = latestNotesOf(role);
     const knownSources = collectSources(history);
+    // 立論では相手の発言と資料を見せない。資料の通し番号は、見せない資料も含めて振る
+    const visibleHistory = visibleToDebater(history, turn);
+    const visibleSources = visibleToDebater(knownSources, turn);
 
     // 検索の依頼に応え、結果を資料一覧に通し番号で登録する
     const newSources: Source[] = [];
@@ -104,8 +108,8 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
       user: buildDebaterUserMessage({
         role,
         positions: debate.positions,
-        history,
-        sources: knownSources,
+        history: visibleHistory,
+        sources: visibleSources,
         previousNotes,
         turn,
         stage: plan.stage === 'opening' ? 'opening' : 'exchange',
@@ -128,13 +132,13 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
     });
     const parsed = parseDebaterOutput(output, previousNotes);
     const speech = parsed.speech;
-    const { citations, invalid } = extractCitations(speech, [...knownSources, ...newSources]);
+    const { citations, invalid } = extractCitations(speech, [...visibleSources, ...newSources]);
     // 出力は新しい項目と変えた項目だけのため、前回の作戦メモと合わせる
     const notes = mergeNotes(parsed.notes, previousNotes);
     const conceded = shouldConcede(notes);
-    // 引き分けはターン3以降、投了しなかった場合のみ判定する
+    // 引き分けは、両者が一度ずつ攻めた後(ターン4以降)、投了しなかった場合のみ判定する
     const exhausted =
-      !conceded && turn >= 3 && isExhausted(notes, latestNotesOf(role === 'pro' ? 'con' : 'pro'));
+      !conceded && turn >= OPENING_TURNS + 2 && isExhausted(notes, latestNotesOf(role === 'pro' ? 'con' : 'pro'));
     console.log(
       JSON.stringify({ debateId, turn, role, conceded, exhausted, searches: newSources.length, citations, invalid }),
     );
@@ -144,7 +148,7 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
       ? await converse(
           modelId,
           buildConcessionSystemPrompt(role, debate),
-          buildConcessionUserMessage({ role, positions: debate.positions, history, notes, turn }),
+          buildConcessionUserMessage({ role, positions: debate.positions, history: visibleHistory, notes, turn }),
         )
       : speech;
     message = {
@@ -155,7 +159,7 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
       exhausted,
       ...(newSources.length ? { sources: newSources } : {}),
       // 投了の発言に差し替えた場合は、差し替え後の発言から引用を取り出す
-      ...citationFields(conceded ? extractCitations(content, [...knownSources, ...newSources]) : { citations, invalid }),
+      ...citationFields(conceded ? extractCitations(content, [...visibleSources, ...newSources]) : { citations, invalid }),
     };
   }
   message.createdAt = new Date().toISOString();
