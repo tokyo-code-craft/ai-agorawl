@@ -1,22 +1,19 @@
 // プロンプトの組み立て。仕様: docs/03-engine/prompts.md
-import type { DebaterNotes, DebaterRole, Message, Role, Source } from '@agorawl/contract';
-import { sourceLines } from './sources';
+import type { Debate, DebaterNotes, DebaterRole, Message, Positions, Source } from '@agorawl/contract';
+import { sideLabel, sourceLines } from './sources';
 import { STAGE_LABELS, type Stage } from './turn-plan';
-
-const ROLE_LABELS: Record<Role, string> = {
-  pro: '賛成',
-  con: '反対',
-  moderator: '司会',
-};
 
 export type HistoryItem = Pick<Message, 'turn' | 'role' | 'content' | 'conceded' | 'exhausted'>;
 
+/** プロンプトに入れる議論の設定(テーマと立場の名前) */
+export type DebateSetting = Pick<Debate, 'theme' | 'positions'>;
+
 /**
- * 評価の基準。審判の採点と同じ文を賛成・反対にも渡し、討論者が目指すものと審判が見るものをそろえる。
+ * 評価の基準。審判の採点と同じ文を先攻・後攻にも渡し、討論者が目指すものと審判が見るものをそろえる。
  * 仕様: docs/03-engine/README.md「採点の基準」
  */
 export const EVALUATION_CRITERIA: string[] = [
-  '評価の基準(議論の後、審判がこの4項目で賛成・反対をそれぞれ0〜10点で採点し、合計点で勝敗を決める):',
+  '評価の基準(議論の後、審判がこの4項目で両者をそれぞれ0〜10点で採点し、合計点で勝敗を決める):',
   '- logic(論理の一貫性)',
   '  - 評価が高い: 主張と理由のつながりが明確で、自分の前の発言と矛盾しない。',
   '  - 評価が高くない: 推論に飛躍がある。自分の前の発言と矛盾する。',
@@ -32,15 +29,17 @@ export const EVALUATION_CRITERIA: string[] = [
   '  - 評価が高くない: はぐらかす。前と同じ説明を繰り返す。',
 ];
 
-export function buildDebaterSystemPrompt(role: DebaterRole, theme: string): string {
-  const side = ROLE_LABELS[role];
+export function buildDebaterSystemPrompt(role: DebaterRole, setting: DebateSetting): string {
+  const position = setting.positions[role];
   return [
-    `あなたはディベートの${side}側の討論者です。`,
-    `テーマ:「${theme}」`,
+    'あなたはディベートの討論者です。',
+    `テーマ:「${setting.theme}」`,
+    `あなたの立場:「${position}」`,
+    `相手の立場:「${setting.positions[opponentOf(role)]}」`,
     '',
     '目的:',
     '- 自分の主張を守り、相手の主張を崩して、点数を稼ぐ。',
-    `- 立場(${side})は最後まで変えない。ただし、守りきれない個々の主張は捨ててよい。`,
+    `- 立場(「${position}」)は最後まで変えない。ただし、守りきれない個々の主張は捨ててよい。`,
     '- 議論の後、審判が下の「評価の基準」で採点し、勝敗を決める。',
     '',
     '作戦メモ:',
@@ -96,6 +95,7 @@ const INSTRUCTIONS = {
 
 export function buildDebaterUserMessage(params: {
   role: DebaterRole;
+  positions: Positions;
   history: HistoryItem[];
   sources: Source[];
   previousNotes: DebaterNotes | undefined;
@@ -103,7 +103,7 @@ export function buildDebaterUserMessage(params: {
   stage: Exclude<Stage, 'summary'>;
   remaining: number;
 }): string {
-  const { role, history, sources, previousNotes, turn, stage, remaining } = params;
+  const { role, positions, history, sources, previousNotes, turn, stage, remaining } = params;
   const instruction =
     stage === 'opening'
       ? INSTRUCTIONS.opening
@@ -112,10 +112,10 @@ export function buildDebaterUserMessage(params: {
         : INSTRUCTIONS.firstExchange;
 
   return [
-    ...historyLines(history, role),
+    ...historyLines(history, positions, role),
     '',
     '資料一覧:',
-    ...sourceLines(sources, role),
+    ...sourceLines(sources, positions, role),
     '',
     'あなたの前回の作戦メモ:',
     previousNotes ? JSON.stringify(previousNotes, null, 2) : '(まだありません)',
@@ -125,12 +125,13 @@ export function buildDebaterUserMessage(params: {
   ].join('\n');
 }
 
-export function buildConcessionSystemPrompt(role: DebaterRole, theme: string): string {
-  const side = ROLE_LABELS[role];
-  const opponent = ROLE_LABELS[opponentOf(role)];
+export function buildConcessionSystemPrompt(role: DebaterRole, setting: DebateSetting): string {
+  const side = setting.positions[role];
+  const opponent = setting.positions[opponentOf(role)];
   return [
-    `あなたはディベートの${side}側の討論者です。`,
-    `テーマ:「${theme}」`,
+    'あなたはディベートの討論者です。',
+    `テーマ:「${setting.theme}」`,
+    `あなたの立場:「${side}」`,
     'あなたは、この議論で負けを認めることになりました(守っている主張がなくなったため)。',
     '',
     'あなたと相手の区別:',
@@ -147,12 +148,13 @@ export function buildConcessionSystemPrompt(role: DebaterRole, theme: string): s
 
 export function buildConcessionUserMessage(params: {
   role: DebaterRole;
+  positions: Positions;
   history: HistoryItem[];
   notes: DebaterNotes;
   turn: number;
 }): string {
   return [
-    ...historyLines(params.history, params.role),
+    ...historyLines(params.history, params.positions, params.role),
     '',
     'あなたの作戦メモ:',
     JSON.stringify(params.notes, null, 2),
@@ -162,10 +164,11 @@ export function buildConcessionUserMessage(params: {
   ].join('\n');
 }
 
-export function buildModeratorSystemPrompt(theme: string): string {
+export function buildModeratorSystemPrompt(setting: DebateSetting): string {
   return [
     'あなたはディベートの中立な司会者です。',
-    `テーマ:「${theme}」`,
+    `テーマ:「${setting.theme}」`,
+    `立場:「${setting.positions.pro}」と「${setting.positions.con}」`,
     '',
     '守ること:',
     '- どちらの側にも肩入れしない。勝敗は判定しない。',
@@ -177,16 +180,20 @@ export function buildModeratorSystemPrompt(theme: string): string {
   ].join('\n');
 }
 
-export function buildModeratorUserMessage(params: { history: HistoryItem[]; turn: number }): string {
+export function buildModeratorUserMessage(params: {
+  history: HistoryItem[];
+  positions: Positions;
+  turn: number;
+}): string {
   const conceded = params.history.find((m) => m.conceded);
   const exhausted = params.history.find((m) => m.exhausted);
   return [
-    ...historyLines(params.history),
+    ...historyLines(params.history, params.positions),
     '',
     `あなたの番です(ターン${params.turn}、${STAGE_LABELS.summary})。`,
     '議論全体を総括してください。',
     ...(conceded
-      ? [`ターン${conceded.turn}で${ROLE_LABELS[conceded.role]}側が負けを認め、議論が終わりました。`]
+      ? [`ターン${conceded.turn}で${sideLabel(conceded.role, params.positions)}が負けを認め、議論が終わりました。`]
       : []),
     ...(exhausted
       ? [`ターン${exhausted.turn}で両者とも追及中の反論がなくなり、引き分けで議論が終わりました。`]
@@ -196,17 +203,13 @@ export function buildModeratorUserMessage(params: { history: HistoryItem[]; turn
 
 /**
  * 履歴は話者と段階のラベル付き。モデル名と作戦メモは入れない。
- * viewer(賛成・反対)を渡すと、話者を本人の視点で「あなた(反対)」「相手(賛成)」と書く。
+ * 話者は立場の名前で書く(viewer を渡すと本人の視点。→ sideLabel)。
  */
-function historyLines(history: HistoryItem[], viewer?: DebaterRole): string[] {
-  const speaker = (role: Role) => {
-    if (!viewer || role === 'moderator') return ROLE_LABELS[role];
-    return `${role === viewer ? 'あなた' : '相手'}(${ROLE_LABELS[role]})`;
-  };
+function historyLines(history: HistoryItem[], positions: Positions, viewer?: DebaterRole): string[] {
   const lines =
     history.length === 0
       ? ['(まだありません)']
-      : history.map((m) => `[ターン${m.turn} ${speaker(m.role)}・${STAGE_LABELS[stageOfMessage(m)]}] ${m.content}`);
+      : history.map((m) => `[ターン${m.turn} ${sideLabel(m.role, positions, viewer)}・${STAGE_LABELS[stageOfMessage(m)]}] ${m.content}`);
   return ['これまでの発言:', ...lines];
 }
 
@@ -220,33 +223,35 @@ function stageOfMessage(m: HistoryItem): Stage | 'concession' {
   return m.turn === 1 ? 'opening' : 'exchange';
 }
 
-export function buildJudgeSystemPrompt(theme: string): string {
+export function buildJudgeSystemPrompt(setting: DebateSetting): string {
+  const { pro, con } = setting.positions;
   return [
     'あなたはディベートの中立な審判です。',
-    `テーマ:「${theme}」`,
+    `テーマ:「${setting.theme}」`,
+    `立場: 先に話す側は「${pro}」、後に話す側は「${con}」`,
     '',
     '守ること:',
-    '- 賛成側と反対側の発言を、下の「評価の基準」の4項目で、それぞれ0〜10の整数で採点する。',
-    '- 発言の内容だけで採点する。テーマについてどちらの立場が正しいかでは採点しない。',
-    '- 発言の順番(賛成が先に話す)や発言の長さで、有利・不利をつけない。',
+    '- 両者の発言を、下の「評価の基準」の4項目で、それぞれ0〜10の整数で採点する。',
+    '- 発言の内容だけで採点する。テーマについてどちらの立場が正しいかでは採点しない。どちらか一方の立場だけに立証の責任を負わせない。',
+    `- 発言の順番(「${pro}」側が先に話す)や発言の長さで、有利・不利をつけない。`,
     '- 司会の総括は議論の整理として参考にするだけで、採点の対象にしない。',
     '- 理由は、側ごとに日本語で200字程度で書く。',
     '- 出力はJSONのみとする(前置き、説明、コードブロックの記号は書かない)。',
     '',
     ...EVALUATION_CRITERIA,
     '',
-    '出力の形式:',
+    `出力の形式(pro は「${pro}」側、con は「${con}」側の採点):`,
     '{"pro":{"scores":{"logic":0,"evidence":0,"rebuttal":0,"response":0},"reason":"…"},"con":{"scores":{"logic":0,"evidence":0,"rebuttal":0,"response":0},"reason":"…"}}',
   ].join('\n');
 }
 
-/** 審判は第三者のため、話者は「賛成」「反対」「司会」と書く */
-export function buildJudgeUserMessage(history: HistoryItem[], sources: Source[]): string {
+/** 審判は第三者のため、話者は「週休3日制側」「司会」のように書く */
+export function buildJudgeUserMessage(history: HistoryItem[], sources: Source[], positions: Positions): string {
   return [
-    ...historyLines(history),
+    ...historyLines(history, positions),
     '',
     '資料一覧:',
-    ...sourceLines(sources),
+    ...sourceLines(sources, positions),
     '',
     '議論は最大ターン数で終わりました。採点してください。',
   ].join('\n');

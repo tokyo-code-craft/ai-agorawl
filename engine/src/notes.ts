@@ -53,7 +53,7 @@ export function isExhausted(notes: DebaterNotes, opponentNotes: DebaterNotes | u
 }
 
 /**
- * 賛成・反対の出力から作戦メモと発言を取り出す。形式が誤っていれば OutputFormatError。
+ * 先攻・後攻の出力から作戦メモと発言を取り出す。形式が誤っていれば OutputFormatError。
  * 前回の作戦メモにあるIDの項目は、省略した欄を前回の値で補う
  */
 export function parseDebaterOutput(

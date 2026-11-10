@@ -1,7 +1,17 @@
 // 資料一覧の組み立てと、発言の引用番号の取り出し。仕様: docs/03-engine/README.md「Web検索と資料一覧」
-import type { DebaterRole, Message, Source } from '@agorawl/contract';
+import type { DebaterRole, Message, Positions, Role, Source } from '@agorawl/contract';
 
-const SIDE_LABELS: Record<DebaterRole, string> = { pro: '賛成', con: '反対' };
+/**
+ * 話者のラベル。立場の名前(positions)を使う。
+ * viewer(先攻・後攻)を渡すと本人の視点で「あなた(週休3日制)」「相手(週休2日制)」、
+ * 渡さなければ第三者の視点で「週休3日制側」と書く。
+ */
+export function sideLabel(role: Role, positions: Positions, viewer?: DebaterRole): string {
+  if (role === 'moderator') return '司会';
+  const position = positions[role];
+  if (!viewer) return `${position}側`;
+  return `${role === viewer ? 'あなた' : '相手'}(${position})`;
+}
 
 /** 資料一覧: 全発言の sources をターン順に並べたもの */
 export function collectSources(messages: Pick<Message, 'turn' | 'sources'>[]): Source[] {
@@ -15,13 +25,12 @@ export function nextSourceId(sources: Source[]): number {
 
 /**
  * プロンプト用の資料一覧の行。
- * viewer(賛成・反対)を渡すと、検索した側を本人の視点で「あなた(賛成)」「相手(反対)」と書く。
+ * 検索した側は sideLabel で書く(viewer を渡すと本人の視点)。
  */
-export function sourceLines(sources: Source[], viewer?: DebaterRole): string[] {
+export function sourceLines(sources: Source[], positions: Positions, viewer?: DebaterRole): string[] {
   if (sources.length === 0) return ['(まだありません)'];
   return sources.map((s) => {
-    const side = SIDE_LABELS[s.role];
-    const who = viewer ? `${s.role === viewer ? 'あなた' : '相手'}(${side})` : side;
+    const who = sideLabel(s.role, positions, viewer);
     const urls = s.urls.length ? s.urls.join(' ') : '(なし)';
     return `[${s.id}] 検索語「${s.query}」(ターン${s.turn} ${who}が検索): ${s.text} 出典: ${urls}`;
   });

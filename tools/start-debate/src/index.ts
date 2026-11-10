@@ -1,5 +1,5 @@
 // 動作確認用CLI: Debatesに議論を1件登録し、エンジン(Step Functions)を起動して、発言を順に表示する。
-// 使い方: npm run start-debate -- "テーマ" [maxTurns(省略時31)]
+// 使い方: npm run start-debate -- "テーマ" "先攻の立場" "後攻の立場" [maxTurns(省略時31)]
 // 本番スタックには含めない。HTTP APIができるまでの代わり。
 import { randomUUID } from 'node:crypto';
 import { CloudFormationClient, DescribeStacksCommand } from '@aws-sdk/client-cloudformation';
@@ -16,6 +16,8 @@ import {
   type Verdict,
   type Message,
   type Participant,
+  type Positions,
+  type Role,
 } from '@agorawl/contract';
 
 // 動作確認用のモデルの組み合わせ(docs/03-engine/README.md)
@@ -25,22 +27,29 @@ const PARTICIPANTS: Participant[] = [
   { role: 'moderator', modelId: 'openai.gpt-oss-120b-1:0' },
 ];
 
-// 審判は賛否と別のモデル(docs/03-engine/README.md「優劣判定」)
+// 審判は先攻・後攻と別のモデル(docs/03-engine/README.md「優劣判定」)
 const JUDGES: Judge[] = [{ modelId: 'openai.gpt-oss-120b-1:0' }];
 
-const ROLE_LABELS = { pro: '賛成', con: '反対', moderator: '司会' } as const;
 const POLL_INTERVAL_MS = 3000;
 const DEFAULT_MAX_TURNS = 31;
 
+/** 話者の表示名(立場の名前。司会は「司会」) */
+let positions: Positions;
+const label = (role: Role) => (role === 'moderator' ? '司会' : `${positions[role]}側`);
+
 async function main() {
-  const [theme, maxTurnsArg] = process.argv.slice(2);
-  if (!theme) {
-    console.error(`使い方: npm run start-debate -- "テーマ" [maxTurns(5〜51の奇数、省略時${DEFAULT_MAX_TURNS})]`);
+  const [theme, proPosition, conPosition, maxTurnsArg] = process.argv.slice(2);
+  if (!theme || !proPosition || !conPosition) {
+    console.error(
+      `使い方: npm run start-debate -- "テーマ" "先攻の立場" "後攻の立場" [maxTurns(5〜51の奇数、省略時${DEFAULT_MAX_TURNS})]`,
+    );
+    console.error('例: npm run start-debate -- "週休は何日がよいか" "週休3日制" "週休2日制(現状維持)" 31');
     process.exit(1);
   }
+  positions = { pro: proPosition.trim(), con: conPosition.trim() };
   const maxTurns = maxTurnsArg ? Number(maxTurnsArg) : DEFAULT_MAX_TURNS;
 
-  const errors = validateDebateSettings({ theme, maxTurns, participants: PARTICIPANTS, judges: JUDGES });
+  const errors = validateDebateSettings({ theme, positions, maxTurns, participants: PARTICIPANTS, judges: JUDGES });
   if (errors.length > 0) {
     errors.forEach((e) => console.error(`エラー: ${e}`));
     process.exit(1);
@@ -56,6 +65,7 @@ async function main() {
     debateId: randomUUID(),
     ownerId: 'local-cli', // HTTP APIができるまでの仮の作成者
     theme: theme.trim(),
+    positions,
     status: 'running',
     participants: PARTICIPANTS,
     judges: JUDGES,
@@ -71,6 +81,7 @@ async function main() {
   );
   console.log(`議論ID: ${debate.debateId}`);
   console.log(`テーマ: ${debate.theme}(${maxTurns}ターン)`);
+  console.log(`立場: 先攻「${positions.pro}」、後攻「${positions.con}」`);
   console.log(`実行: ${exec.executionArn}\n`);
 
   // 発言を順に表示する(turn で重複を除く)
@@ -86,7 +97,7 @@ async function main() {
     );
     for (const m of (res.Items ?? []) as Message[]) {
       if (m.turn !== shown + 1) break;
-      console.log(`── ターン${m.turn} ${ROLE_LABELS[m.role]}${m.conceded ? '【投了】' : ''}${m.exhausted ? '【引き分け】' : ''}(${m.modelId})`);
+      console.log(`── ターン${m.turn} ${label(m.role)}${m.conceded ? '【投了】' : ''}${m.exhausted ? '【引き分け】' : ''}(${m.modelId})`);
       console.log(`${m.content}\n`);
       for (const s of m.sources ?? []) {
         console.log(`〔検索〕[${s.id}]「${s.query}」: ${s.text}\n  出典: ${s.urls.join(' ') || 'なし'}`);
@@ -124,7 +135,7 @@ async function main() {
         const d = current.Item as Debate;
         const reason =
           d.endReason === 'conceded'
-            ? `${ROLE_LABELS[d.concededBy ?? 'pro']}側の投了`
+            ? `${label(d.concededBy ?? 'pro')}の投了`
             : d.endReason === 'exhausted'
               ? '両者の攻め手が尽きて引き分け'
               : '最大ターン数に到達';
@@ -146,8 +157,8 @@ function formatVerdict(verdict: Verdict): string {
         `  ${label} 合計${s.total}点(${Object.entries(s.scores)
           .map(([k, v]) => `${CRITERION_LABELS[k as keyof typeof CRITERION_LABELS]}${v}`)
           .join(' ')})\n    ${s.reason}`;
-      const winner = j.winner === 'draw' ? '引き分け' : `${ROLE_LABELS[j.winner]}側の勝ち`;
-      return [`〔判定〕${j.modelId}: ${winner}`, side('賛成', j.pro), side('反対', j.con)].join('\n');
+      const winner = j.winner === 'draw' ? '引き分け' : `${label(j.winner)}の勝ち`;
+      return [`〔判定〕${j.modelId}: ${winner}`, side(label('pro'), j.pro), side(label('con'), j.con)].join('\n');
     })
     .join('\n');
 }

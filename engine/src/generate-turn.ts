@@ -86,8 +86,8 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
   if (plan.role === 'moderator') {
     const content = await converse(
       modelId,
-      buildModeratorSystemPrompt(debate.theme),
-      buildModeratorUserMessage({ history, turn }),
+      buildModeratorSystemPrompt(debate),
+      buildModeratorUserMessage({ history, positions: debate.positions, turn }),
     );
     message = { ...base, content };
   } else {
@@ -100,9 +100,10 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
     const newSources: Source[] = [];
     const output = await converseWithSearch({
       modelId,
-      system: buildDebaterSystemPrompt(role, debate.theme),
+      system: buildDebaterSystemPrompt(role, debate),
       user: buildDebaterUserMessage({
         role,
+        positions: debate.positions,
         history,
         sources: knownSources,
         previousNotes,
@@ -142,8 +143,8 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
     const content = conceded
       ? await converse(
           modelId,
-          buildConcessionSystemPrompt(role, debate.theme),
-          buildConcessionUserMessage({ role, history, notes, turn }),
+          buildConcessionSystemPrompt(role, debate),
+          buildConcessionUserMessage({ role, positions: debate.positions, history, notes, turn }),
         )
       : speech;
     message = {

@@ -6,7 +6,7 @@ export class TransientError extends Error {
   }
 }
 
-// 賛成・反対の出力が決められた形式でない。Step Functionsが再試行し、発言を生成し直す
+// 先攻・後攻の出力が決められた形式でない。Step Functionsが再試行し、発言を生成し直す
 export class OutputFormatError extends Error {
   constructor(message: string) {
     super(message);

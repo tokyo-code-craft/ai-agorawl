@@ -56,7 +56,7 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 - 表示粒度はターン単位。トークン単位のストリーミングは実装しない。
 - クライアントは「購読 → 履歴取得」の順で処理し、重複は `turn` で排除する。
 - 認証(Cognito)は最初から組み込む。サインアップは無効にし、ユーザーは手動で作成する。
-- 人格(口調・外見)と立場(賛成・反対)は独立させる。
+- 人格(口調・外見)と立場(`positions`)は独立させる。
 
 ## 作業上の注意
 
@@ -71,7 +71,7 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 - テスト: `npm test`
 - CDKのテンプレート生成(デプロイしない): `npm run cdk -- synth`
 - デプロイ: `npm run cdk -- deploy --all`(ユーザーの指示があるときのみ)
-- 動作確認(デプロイ後): `npm run start-debate -- "テーマ" [maxTurns]`
+- 動作確認(デプロイ後): `npm run start-debate -- "テーマ" "先攻の立場" "後攻の立場" [maxTurns]`
 - リントは未導入。
 
 ## レビューの観点(PRの自動レビュー用)

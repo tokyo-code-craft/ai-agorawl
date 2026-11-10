@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DebaterNotes } from '@agorawl/contract';
+import type { DebaterNotes, Positions } from '@agorawl/contract';
 import {
   buildConcessionSystemPrompt,
   buildConcessionUserMessage,
@@ -17,11 +17,17 @@ const NOTES: DebaterNotes = {
   rebuttals: [{ id: 'R1', target: '対面の価値', text: '代替できる', score: 5, status: 'pursuing' }],
 };
 
+const POSITIONS: Positions = { pro: '週休3日制', con: '週休2日制' };
+const SETTING = { theme: '週休は何日がよいか', positions: POSITIONS };
+
 describe('buildDebaterSystemPrompt', () => {
-  it('立場、テーマ、根拠のルール、出力の形式を含む', () => {
-    const p = buildDebaterSystemPrompt('pro', '猫は犬より優れている');
-    expect(p).toContain('ディベートの賛成側の討論者');
-    expect(p).toContain('テーマ:「猫は犬より優れている」');
+  it('テーマ、自分と相手の立場、根拠のルール、出力の形式を含む', () => {
+    const p = buildDebaterSystemPrompt('con', SETTING);
+    expect(p).toContain('テーマ:「週休は何日がよいか」');
+    expect(p).toContain('あなたの立場:「週休2日制」');
+    expect(p).toContain('相手の立場:「週休3日制」');
+    expect(p).toContain('立場(「週休2日制」)は最後まで変えない');
+    expect(p).not.toMatch(/賛成|反対/);
     expect(p).toContain('統計の数字');
     expect(p).toContain('<notes>');
     expect(p).toContain('<speech>');
@@ -35,6 +41,7 @@ describe('buildDebaterUserMessage', () => {
   it('ターン1: 履歴と作戦メモは「まだありません」、立論の指示', () => {
     const m = buildDebaterUserMessage({
       role: 'pro',
+      positions: POSITIONS,
       history: [],
       sources: [],
       previousNotes: undefined,
@@ -62,24 +69,26 @@ describe('buildDebaterUserMessage', () => {
   it('自分の最初の攻防では、主張一覧と反論一覧を作らせる', () => {
     const m = buildDebaterUserMessage({
       role: 'con',
-      history: [{ turn: 1, role: 'pro', content: '賛成の立論' }],
+      positions: POSITIONS,
+      history: [{ turn: 1, role: 'pro', content: '先攻の立論' }],
       sources: [],
       previousNotes: undefined,
       turn: 2,
       stage: 'exchange',
       remaining: 7,
     });
-    expect(m).toContain('[ターン1 相手(賛成)・立論] 賛成の立論');
+    expect(m).toContain('[ターン1 相手(週休3日制)・立論] 先攻の立論');
     expect(m).toContain('あなたの番です(ターン2、攻防)');
     expect(m).toContain('相手の主張への反論を反論一覧に加え');
   });
 
-  it('2回目以降は前回の作戦メモを渡し、守りと攻めを指示する。モデル名は含めない', () => {
+  it('2回目以降は前回の作戦メモを渡し、守りと攻めを指示する。話者と検索した側は立場の名前で書き、モデル名は含めない', () => {
     const m = buildDebaterUserMessage({
       role: 'pro',
+      positions: POSITIONS,
       history: [
-        { turn: 1, role: 'pro', content: '賛成の立論' },
-        { turn: 2, role: 'con', content: '反対の攻め' },
+        { turn: 1, role: 'pro', content: '先攻の立論' },
+        { turn: 2, role: 'con', content: '後攻の攻め' },
       ],
       sources: [{ id: 1, turn: 2, role: 'con', query: '週休3日 事例', text: '事例の要約', urls: ['https://example.com/a'] }],
       previousNotes: NOTES,
@@ -87,9 +96,9 @@ describe('buildDebaterUserMessage', () => {
       stage: 'exchange',
       remaining: 6,
     });
-    expect(m).toContain('[ターン1 あなた(賛成)・立論] 賛成の立論');
-    expect(m).toContain('[ターン2 相手(反対)・攻防] 反対の攻め');
-    expect(m).toContain('[1] 検索語「週休3日 事例」(ターン2 相手(反対)が検索): 事例の要約 出典: https://example.com/a');
+    expect(m).toContain('[ターン1 あなた(週休3日制)・立論] 先攻の立論');
+    expect(m).toContain('[ターン2 相手(週休2日制)・攻防] 後攻の攻め');
+    expect(m).toContain('[1] 検索語「週休3日 事例」(ターン2 相手(週休2日制)が検索): 事例の要約 出典: https://example.com/a');
     expect(m).toContain('"id": "R1"');
     expect(m).toContain('"status": "pursuing"');
     expect(m).toContain('残り6回');
@@ -99,27 +108,29 @@ describe('buildDebaterUserMessage', () => {
 });
 
 describe('投了', () => {
-  it('あなたと相手の区別を明示し、履歴も本人の視点で書く', () => {
-    const p = buildConcessionSystemPrompt('con', 'X');
-    expect(p).toContain('あなた(反対)の主張は');
-    expect(p).toContain('相手(賛成)の主張は');
+  it('あなたと相手の区別を立場の名前で明示し、履歴も本人の視点で書く', () => {
+    const p = buildConcessionSystemPrompt('con', SETTING);
+    expect(p).toContain('あなたの立場:「週休2日制」');
+    expect(p).toContain('あなた(週休2日制)の主張は');
+    expect(p).toContain('相手(週休3日制)の主張は');
     const m = buildConcessionUserMessage({
       role: 'con',
-      history: [{ turn: 1, role: 'pro', content: '賛成の立論' }],
+      positions: POSITIONS,
+      history: [{ turn: 1, role: 'pro', content: '先攻の立論' }],
       notes: NOTES,
       turn: 2,
     });
-    expect(m).toContain('[ターン1 相手(賛成)・立論] 賛成の立論');
+    expect(m).toContain('[ターン1 相手(週休3日制)・立論] 先攻の立論');
     expect(m).toContain('あなたの番です(ターン2、投了)');
   });
 });
 
 describe('評価の基準', () => {
-  it('賛成・反対と審判のシステムプロンプトに同じ基準が入る', () => {
+  it('先攻・後攻と審判のシステムプロンプトに同じ基準が入る', () => {
     const criteria = EVALUATION_CRITERIA.join('\n');
-    expect(buildDebaterSystemPrompt('pro', 'X')).toContain(criteria);
-    expect(buildDebaterSystemPrompt('con', 'X')).toContain(criteria);
-    expect(buildJudgeSystemPrompt('X')).toContain(criteria);
+    expect(buildDebaterSystemPrompt('pro', SETTING)).toContain(criteria);
+    expect(buildDebaterSystemPrompt('con', SETTING)).toContain(criteria);
+    expect(buildJudgeSystemPrompt(SETTING)).toContain(criteria);
   });
 
   it('言い直しの追及とブログを主軸にすることを低い評価として挙げる', () => {
@@ -131,55 +142,64 @@ describe('評価の基準', () => {
 });
 
 describe('審判', () => {
-  it('4つの基準とJSONの出力形式を含み、履歴は賛成・反対・司会のラベルで作戦メモを含まない', () => {
-    const p = buildJudgeSystemPrompt('X');
+  it('4つの基準と、立場と出力のキーの対応を含む。履歴は立場の名前と司会のラベルで、作戦メモを含まない', () => {
+    const p = buildJudgeSystemPrompt(SETTING);
     for (const k of ['logic', 'evidence', 'rebuttal', 'response']) expect(p).toContain(k);
+    expect(p).toContain('立場: 先に話す側は「週休3日制」、後に話す側は「週休2日制」');
+    expect(p).toContain('出力の形式(pro は「週休3日制」側、con は「週休2日制」側の採点)');
+    expect(p).toContain('どちらか一方の立場だけに立証の責任を負わせない');
     expect(p).toContain('出力はJSONのみ');
     expect(p).toContain('示していないこと自体は、評価を下げない');
     expect(p).toContain('引用が資料の内容と合っている');
+    expect(p).not.toMatch(/賛成|反対/);
     const m = buildJudgeUserMessage(
       [
-        { turn: 1, role: 'pro', content: '賛成の立論' },
-        { turn: 2, role: 'con', content: '反対の攻防' },
+        { turn: 1, role: 'pro', content: '先攻の立論' },
+        { turn: 2, role: 'con', content: '後攻の攻防' },
         { turn: 3, role: 'moderator', content: '総括' },
       ],
       [{ id: 1, turn: 1, role: 'pro', query: 'q', text: '要約', urls: [] }],
+      POSITIONS,
     );
-    expect(m).toContain('[1] 検索語「q」(ターン1 賛成が検索): 要約 出典: (なし)');
-    expect(m).toContain('[ターン1 賛成・立論] 賛成の立論');
+    expect(m).toContain('[1] 検索語「q」(ターン1 週休3日制側が検索): 要約 出典: (なし)');
+    expect(m).toContain('[ターン1 週休3日制側・立論] 先攻の立論');
+    expect(m).toContain('[ターン2 週休2日制側・攻防] 後攻の攻防');
     expect(m).toContain('[ターン3 司会・総括] 総括');
     expect(m).not.toContain('あなた');
   });
 });
 
 describe('司会', () => {
-  it('勝敗は判定しない', () => {
-    const p = buildModeratorSystemPrompt('X');
+  it('勝敗は判定しない。テーマと2つの立場を伝える', () => {
+    const p = buildModeratorSystemPrompt(SETTING);
     expect(p).toContain('中立な司会者');
+    expect(p).toContain('立場:「週休3日制」と「週休2日制」');
     expect(p).toContain('勝敗は判定しない');
     expect(p).toContain('テーマの結論がどちらかを述べない');
     expect(p).toContain('600字程度');
   });
 
-  it('投了で終わった場合は、その旨を伝える。履歴に作戦メモは入れない', () => {
+  it('投了で終わった場合は、投了した側を立場の名前で伝える。履歴に作戦メモは入れない', () => {
     const m = buildModeratorUserMessage({
       history: [
-        { turn: 1, role: 'pro', content: '賛成の立論' },
+        { turn: 1, role: 'pro', content: '先攻の立論' },
         { turn: 2, role: 'con', content: '負けを認めます', conceded: true },
       ],
+      positions: POSITIONS,
       turn: 3,
     });
-    expect(m).toContain('[ターン2 反対・投了] 負けを認めます');
-    expect(m).toContain('ターン2で反対側が負けを認め、議論が終わりました。');
+    expect(m).toContain('[ターン2 週休2日制側・投了] 負けを認めます');
+    expect(m).toContain('ターン2で週休2日制側が負けを認め、議論が終わりました。');
     expect(m).not.toContain('claims');
   });
 
   it('引き分けで終わった場合は、その旨を伝える', () => {
     const m = buildModeratorUserMessage({
       history: [
-        { turn: 3, role: 'pro', content: '賛成の攻防' },
-        { turn: 4, role: 'con', content: '反対の攻防', exhausted: true },
+        { turn: 3, role: 'pro', content: '先攻の攻防' },
+        { turn: 4, role: 'con', content: '後攻の攻防', exhausted: true },
       ],
+      positions: POSITIONS,
       turn: 5,
     });
     expect(m).toContain('ターン4で両者とも追及中の反論がなくなり、引き分けで議論が終わりました。');
