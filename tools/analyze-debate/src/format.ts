@@ -66,7 +66,17 @@ function formatClaims(debates: DebateMetrics[]): string {
         .join('、'),
     ),
     row('捨てた主張', (m) => String(m.abandonedClaims)),
+    row('主張を捨てた発言 / うち撤回を述べた', (m) => {
+      const w = m.withdrawals;
+      const detail = w.map((x) => `ターン${x.turn} ${x.claimIds.join(', ')}${x.declared ? '' : '(述べず)'}`).join('、');
+      return `${w.length} / ${w.filter((x) => x.declared).length}${detail ? `(${detail})` : ''}`;
+    }),
     row('守っている主張の推移', (m) => m.defendingByTurn.map((x) => x.defending).join(' ')),
+    row('見込みと審判の差(平均)', (m) => (m.calibration ? m.calibration.meanAbsDiff.toFixed(1) : '-')),
+    row('見込みが審判より 高い / 低い / 同じ', (m) =>
+      m.calibration ? `${m.calibration.over} / ${m.calibration.under} / ${m.calibration.same}` : '-',
+    ),
+    row('審判が3点以下と見て、守っていた主張', (m) => (m.calibration ? String(m.calibration.judgedWeakButDefended) : '-')),
   ];
   return [
     '## 作戦メモの主張',
@@ -76,6 +86,8 @@ function formatClaims(debates: DebateMetrics[]): string {
     '- 「相手」を含む主張は、主張に反論の言い直しが混ざっていないかの目安(docs/03-engine/analysis.md)。',
     '- 点数の変化は、前回の自分の作戦メモと同じIDの主張どうしで比べる。',
     '- 守っている主張の推移は、自分の発言ごとの数(ターン順)。',
+    '- 撤回を述べたかは、発言に「撤回」「取り下げ」「取下げ」を含むかで判定する目安(投了の発言は数えない)。',
+    '- 見込みと審判の比較は、最終の作戦メモの主張の点数と、1人目の審判の主張ごとの点数を、同じIDで比べる(審判が主張ごとの点数を付けていない議論は「-」)。',
   ].join('\n');
 }
 

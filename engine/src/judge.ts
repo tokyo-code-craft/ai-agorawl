@@ -5,7 +5,7 @@ import { GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import type { Debate, Judgment, Verdict } from '@agorawl/contract';
 import { converse, ddb, loadMessages, requireEnv } from './aws';
 import { classifyError } from './errors';
-import { parseJudgeOutput } from './judging';
+import { finalClaims, parseJudgeOutput } from './judging';
 import { buildJudgeSystemPrompt, buildJudgeUserMessage } from './prompts';
 import { collectSources } from './sources';
 
@@ -37,12 +37,14 @@ async function judge({ debateId }: JudgeInput): Promise<void> {
 
   const messages = await loadMessages(MESSAGES_TABLE, debateId);
   const system = buildJudgeSystemPrompt(debate);
-  const user = buildJudgeUserMessage(messages, collectSources(messages), debate.positions);
+  const claims = { pro: finalClaims(messages, 'pro'), con: finalClaims(messages, 'con') };
+  const user = buildJudgeUserMessage(messages, collectSources(messages), debate.positions, claims);
+  const claimIds = { pro: claims.pro.map((c) => c.id), con: claims.con.map((c) => c.id) };
 
   const judgments: Judgment[] = [];
   for (const { modelId } of debate.judges) {
     const output = await converse(modelId, system, user, INFERENCE_CONFIG);
-    judgments.push(parseJudgeOutput(output, modelId, new Date().toISOString()));
+    judgments.push(parseJudgeOutput(output, modelId, new Date().toISOString(), claimIds));
   }
   const verdict: Verdict = { judgments };
   console.log(JSON.stringify({ debateId, winners: judgments.map((j) => j.winner) }));
@@ -62,3 +64,4 @@ async function judge({ debateId }: JudgeInput): Promise<void> {
     if (!(err instanceof ConditionalCheckFailedException)) throw err;
   }
 }
+
