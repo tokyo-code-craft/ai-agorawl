@@ -1,5 +1,5 @@
 // 動作確認用CLI: Debatesに議論を1件登録し、エンジン(Step Functions)を起動して、発言を順に表示する。
-// 使い方: npm run start-debate -- "テーマ" "先攻の立場" "後攻の立場" [maxTurns(省略時31)]
+// 使い方: npm run start-debate -- "テーマ" "先攻の立場" "後攻の立場" [maxTurns(省略時11)]
 // 本番スタックには含めない。HTTP APIができるまでの代わり。
 import { randomUUID } from 'node:crypto';
 import { CloudFormationClient, DescribeStacksCommand } from '@aws-sdk/client-cloudformation';
@@ -31,7 +31,8 @@ const PARTICIPANTS: Participant[] = [
 const JUDGES: Judge[] = [{ modelId: 'openai.gpt-oss-120b-1:0' }];
 
 const POLL_INTERVAL_MS = 3000;
-const DEFAULT_MAX_TURNS = 31;
+// 見て楽しめる長さにする(docs/03-engine/README.md「動作確認用のモデルの組み合わせ」)。仕組みの検証では31などを指定する
+const DEFAULT_MAX_TURNS = 11;
 
 /** 話者の表示名(立場の名前。司会は「司会」) */
 let positions: Positions;
@@ -43,7 +44,7 @@ async function main() {
     console.error(
       `使い方: npm run start-debate -- "テーマ" "先攻の立場" "後攻の立場" [maxTurns(5〜51の奇数、省略時${DEFAULT_MAX_TURNS})]`,
     );
-    console.error('例: npm run start-debate -- "週休は何日がよいか" "週休3日制" "週休2日制(現状維持)" 31');
+    console.error('例: npm run start-debate -- "週休は何日がよいか" "週休3日制" "週休2日制(現状維持)" 11');
     process.exit(1);
   }
   positions = { pro: proPosition.trim(), con: conPosition.trim() };
