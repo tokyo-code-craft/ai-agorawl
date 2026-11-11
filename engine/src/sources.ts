@@ -7,7 +7,6 @@ import type { DebaterRole, Message, Positions, Role, Source } from '@agorawl/con
  * 渡さなければ第三者の視点で「週休3日制側」と書く。
  */
 export function sideLabel(role: Role, positions: Positions, viewer?: DebaterRole): string {
-  if (role === 'moderator') return '司会';
   const position = positions[role];
   if (!viewer) return `${position}側`;
   return `${role === viewer ? 'あなた' : '相手'}(${position})`;

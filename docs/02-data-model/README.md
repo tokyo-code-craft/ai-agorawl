@@ -56,7 +56,7 @@
 | `positions` | 先攻(`pro`)と後攻(`con`)が受け持つ立場の名前(→ `03-engine`「役割と対戦」) | 確定 |
 | `maxTurns` | 最大ターン数。議論ごとに自由に設定できる | 確定 |
 | `participants` | 役割ごとの参加者の配列。要素は `role`、`modelId`、`personaId` | 確定 |
-| `participants[].role` | 役割(`pro`: 先攻 / `con`: 後攻 / `moderator`: 司会) | 確定 |
+| `participants[].role` | 役割(`pro`: 先攻 / `con`: 後攻) | 確定 |
 | `participants[].modelId` | BedrockのモデルID。コードに固定しない | 確定 |
 | `participants[].personaId` | 人格の参照(→ `05-persona-illustration`)。人格定義は別に管理する | 確定 |
 | `judges` | 審判の配列。要素は `modelId`。人数を設定で増減できる(→ `03-engine`) | 確定 |
@@ -65,11 +65,10 @@
 {
   "theme": "週休は何日がよいか",
   "positions": { "pro": "週休3日制", "con": "週休2日制(現状維持)" },
-  "maxTurns": 7,
+  "maxTurns": 10,
   "participants": [
-    { "role": "pro",       "modelId": "…", "personaId": "…" },
-    { "role": "con",       "modelId": "…", "personaId": "…" },
-    { "role": "moderator", "modelId": "…", "personaId": "…" }
+    { "role": "pro", "modelId": "…", "personaId": "…" },
+    { "role": "con", "modelId": "…", "personaId": "…" }
   ],
   "judges": [ { "modelId": "…" } ]
 }
@@ -137,7 +136,7 @@
 | Debates | `concededBy` | 文字列 | 投了した側(`pro` / `con`)。投了で終わったときのみ持つ |
 | Messages | `debateId` | 文字列 | |
 | Messages | `turn` | 数値 | 1始まりの連番 |
-| Messages | `role` | 文字列 | `pro` / `con` / `moderator` |
+| Messages | `role` | 文字列 | `pro` / `con`。司会を廃止する前に保存した議論には、司会の総括の発言(`moderator`)が残っている |
 | Messages | `modelId` | 文字列 | 発言したモデルのID |
 | Messages | `content` | 文字列 | 発言の本文 |
 | Messages | `notes` | マップ | 発言者の作戦メモ(下記)。先攻・後攻の発言のみ持つ |
@@ -170,7 +169,7 @@
 | `rebuttals[].score` | 数値 | 0〜10の整数 |
 | `rebuttals[].status` | 文字列 | `won`(獲得)/ `pursuing`(追及中)/ `dropped`(断念)。点数からエンジンが決める |
 
-- 作戦メモは発言者本人の作戦用。相手と司会のプロンプトには入れない(→ `03-engine`)。
+- 作戦メモは発言者本人の作戦用。相手と審判のプロンプトには入れない(→ `03-engine`)。
 - 議論の終了後に開示する(→ `03-engine`「作戦メモ」)。配信(DynamoDB Streams)には発言と一緒に流れるため、議論中はクライアントで表示しない。
 
 ### Messagesの `sources`(資料)
@@ -199,9 +198,9 @@
 | 項目 | ルール |
 |---|---|
 | `theme` | 前後の空白を除いて1〜200文字 |
-| `maxTurns` | 5〜51の奇数。上限51は、十分に長い議論を試せ、費用と待ち時間が際限なく増えないようにする値。先攻と後攻の発言回数をそろえるため奇数にする。下限5は、両者が2回ずつ発言(立論と攻防)して総括する最小の数(→ `03-engine`) |
+| `maxTurns` | 4〜50の偶数。上限50は、十分に長い議論を試せ、費用と待ち時間が際限なく増えないようにする値。先攻と後攻の発言回数をそろえるため偶数にする。下限4は、両者が2回ずつ発言(立論と攻防)する最小の数(→ `03-engine`) |
 | `positions` | `pro` と `con` を持つ。それぞれ前後の空白を除いて1〜50文字。2つは異なる文にする |
-| `participants` | 3要素。`pro`、`con`、`moderator` を1つずつ持つ |
+| `participants` | 2要素。`pro` と `con` を1つずつ持つ |
 | `participants` の `modelId` | `pro` と `con` は同じモデルでもよい(→ `03-engine`「モデルの割当」) |
 | `modelId` | 1〜200文字。英数字と `. _ : / -` のみ(推論プロファイルのIDやARNを含む)。モデルが実在するかは検証しない(Bedrock呼び出しの失敗で `failed` になる) |
 | `personaId` | 省略可。1〜64文字。英小文字・数字・`-` のみ |

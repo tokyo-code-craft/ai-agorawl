@@ -26,7 +26,8 @@ const messages: Message[] = [
   message(3, 'pro', [claim('C1', 8), claim('C2', 5), claim('C3', 7, '相手の『…』という主張は誤りで、…')]),
   message(4, 'con', [claim('C1', 8), claim('C2', 9, '週休2日制は…')]),
   message(5, 'pro', [claim('C1', 8), claim('C2', 2, '主張C2', 'abandoned'), claim('C3', 7), claim('C4', 6, '相手は…')]),
-  message(6, 'moderator'),
+  // 司会を廃止する前に保存した議論には、司会の総括の発言が残っている。分析では数えない
+  message(6, 'moderator' as unknown as Message['role']),
 ];
 
 describe('sideMetrics', () => {

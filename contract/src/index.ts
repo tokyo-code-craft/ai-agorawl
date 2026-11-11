@@ -1,13 +1,13 @@
 // エンジンとアプリの共通の取り決め。仕様: docs/02-data-model/README.md
 
-/** 議論の役割 */
-export type Role = 'pro' | 'con' | 'moderator';
+/** 議論の役割(先攻・後攻) */
+export type Role = 'pro' | 'con';
 
 /** 議論の状態 */
 export type DebateStatus = 'running' | 'done' | 'failed';
 
 /** 先攻(pro)・後攻(con)。作戦メモを持ち、投了しうる側 */
-export type DebaterRole = Exclude<Role, 'moderator'>;
+export type DebaterRole = Role;
 
 /** 先攻と後攻が受け持つ立場の名前(例: pro「週休3日制」、con「週休2日制(現状維持)」) */
 export type Positions = Record<DebaterRole, string>;
@@ -40,7 +40,7 @@ export interface Debate {
   status: DebateStatus;
   participants: Participant[];
   judges?: Judge[];
-  /** 5〜51の奇数 */
+  /** 4〜50の偶数 */
   maxTurns: number;
   /** ISO 8601(UTC、ミリ秒まで) */
   createdAt: string;
@@ -190,8 +190,8 @@ export const INDEX_NAMES = {
 export const LIMITS = {
   themeMaxLength: 200,
   positionMaxLength: 50,
-  minTurns: 5,
-  maxTurns: 51,
+  minTurns: 4,
+  maxTurns: 50,
   modelIdMaxLength: 200,
   personaIdMaxLength: 64,
   maxJudges: 5,
@@ -223,15 +223,15 @@ export function validateDebateSettings(input: {
   }
 
   const t = input.maxTurns;
-  if (!Number.isInteger(t) || t < LIMITS.minTurns || t > LIMITS.maxTurns || t % 2 === 0) {
-    errors.push(`maxTurns は${LIMITS.minTurns}〜${LIMITS.maxTurns}の奇数にしてください`);
+  if (!Number.isInteger(t) || t < LIMITS.minTurns || t > LIMITS.maxTurns || t % 2 !== 0) {
+    errors.push(`maxTurns は${LIMITS.minTurns}〜${LIMITS.maxTurns}の偶数にしてください`);
   }
 
-  const roles: Role[] = ['pro', 'con', 'moderator'];
+  const roles: Role[] = ['pro', 'con'];
   const ps = input.participants;
-  const hasEachOnce = ps.length === 3 && roles.every((r) => ps.filter((p) => p.role === r).length === 1);
+  const hasEachOnce = ps.length === 2 && roles.every((r) => ps.filter((p) => p.role === r).length === 1);
   if (!hasEachOnce) {
-    errors.push('participants は pro、con、moderator を1つずつ持つ3要素にしてください');
+    errors.push('participants は pro と con を1つずつ持つ2要素にしてください');
   }
 
   for (const p of ps) {
@@ -245,7 +245,7 @@ export function validateDebateSettings(input: {
     if (input.judges.length > LIMITS.maxJudges) {
       errors.push(`judges は0〜${LIMITS.maxJudges}要素にしてください`);
     }
-    const debaterModels = new Set(ps.filter((p) => p.role !== 'moderator').map((p) => p.modelId));
+    const debaterModels = new Set(ps.map((p) => p.modelId));
     for (const j of input.judges) {
       if (!isValidModelId(j.modelId)) errors.push(`modelId が不正です: ${j.modelId}`);
       if (debaterModels.has(j.modelId)) {

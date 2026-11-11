@@ -112,7 +112,7 @@ export function buildDebaterUserMessage(params: {
   sources: Source[];
   previousNotes: DebaterNotes | undefined;
   turn: number;
-  stage: Exclude<Stage, 'summary'>;
+  stage: Stage;
   remaining: number;
 }): string {
   const { role, positions, history, sources, previousNotes, turn, stage, remaining } = params;
@@ -176,43 +176,6 @@ export function buildConcessionUserMessage(params: {
   ].join('\n');
 }
 
-export function buildModeratorSystemPrompt(setting: DebateSetting): string {
-  return [
-    'あなたはディベートの中立な司会者です。',
-    `テーマ:「${setting.theme}」`,
-    `立場:「${setting.positions.pro}」と「${setting.positions.con}」`,
-    '',
-    '守ること:',
-    '- どちらの側にも肩入れしない。勝敗は判定しない。',
-    '- どちらの主張が優勢か、テーマの結論がどちらかを述べない。投了・引き分けは事実として述べるにとどめる。',
-    '- 両者の主な主張、対立した論点、議論で明らかになった点を整理して総括する。',
-    '- 一方が負けを認めて終わった場合や、引き分けで終わった場合は、その経緯にも触れる。',
-    '- 日本語で、600字程度で述べる。',
-    '- 発言の本文だけを出力する。',
-  ].join('\n');
-}
-
-export function buildModeratorUserMessage(params: {
-  history: HistoryItem[];
-  positions: Positions;
-  turn: number;
-}): string {
-  const conceded = params.history.find((m) => m.conceded);
-  const exhausted = params.history.find((m) => m.exhausted);
-  return [
-    ...historyLines(params.history, params.positions),
-    '',
-    `あなたの番です(ターン${params.turn}、${STAGE_LABELS.summary})。`,
-    '議論全体を総括してください。',
-    ...(conceded
-      ? [`ターン${conceded.turn}で${sideLabel(conceded.role, params.positions)}が負けを認め、議論が終わりました。`]
-      : []),
-    ...(exhausted
-      ? [`ターン${exhausted.turn}で両者とも追及中の反論がなくなり、引き分けで議論が終わりました。`]
-      : []),
-  ].join('\n');
-}
-
 /**
  * 立論のターンでは、相手の主張を見ずに立論させるため、履歴と資料を渡さない。
  * 仕様: docs/03-engine/README.md「ターンと段階・話者の対応」
@@ -238,7 +201,6 @@ function opponentOf(role: DebaterRole): DebaterRole {
 }
 
 function stageOfMessage(m: HistoryItem): Stage | 'concession' {
-  if (m.role === 'moderator') return 'summary';
   if (m.conceded) return 'concession';
   return isOpeningTurn(m.turn) ? 'opening' : 'exchange';
 }
@@ -255,7 +217,6 @@ export function buildJudgeSystemPrompt(setting: DebateSetting): string {
     '- そのうえで、両者の発言を、下の「評価の基準」の4項目で、それぞれ0〜10の整数で採点する。logic と response は、主張ごとの点数も踏まえて採点する。',
     '- 発言の内容だけで採点する。テーマについてどちらの立場が正しいかでは採点しない。どちらか一方の立場だけに立証の責任を負わせない。',
     `- 発言の順番(「${pro}」側が先に話す)や発言の長さで、有利・不利をつけない。`,
-    '- 司会の総括は議論の整理として参考にするだけで、採点の対象にしない。',
     '- 理由は、側ごとに日本語で200字程度で書く。',
     '- 出力はJSONのみとする(前置き、説明、コードブロックの記号は書かない)。',
     '',
@@ -270,7 +231,7 @@ export function buildJudgeSystemPrompt(setting: DebateSetting): string {
 export type JudgeClaim = Pick<Claim, 'id' | 'text'>;
 
 /**
- * 審判は第三者のため、話者は「週休3日制側」「司会」のように書く。
+ * 審判は第三者のため、話者は「週休3日制側」のように書く。
  * 主張一覧は、各側の最終の主張をIDと内容だけで並べる(仕様: docs/03-engine/prompts.md「審判」)
  */
 export function buildJudgeUserMessage(
