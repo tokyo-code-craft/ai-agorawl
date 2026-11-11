@@ -5,13 +5,15 @@
     "contract",
     "engine",
     "infra",
-    "tools/start-debate"
+    "tools/start-debate",
+    "tools/analyze-debate"
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "npm test -w @agorawl/engine",
+    "test": "npm test -w @agorawl/engine -w @agorawl/analyze-debate",
     "cdk": "npm run cdk -w @agorawl/infra --",
-    "start-debate": "npm start -w @agorawl/start-debate --"
+    "start-debate": "npm start -w @agorawl/start-debate --",
+    "analyze-debate": "npm start -w @agorawl/analyze-debate --"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

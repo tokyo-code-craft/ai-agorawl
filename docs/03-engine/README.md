@@ -5,6 +5,7 @@
 | ファイル | 内容 |
 |---|---|
 | [prompts.md](prompts.md) | 各役割のプロンプトと出力の形式 |
+| [analysis.md](analysis.md) | 挙動の分析(分析CLIと指標) |
 | [decisions.md](decisions.md) | 決定の記録 |
 
 ## 役割と対戦

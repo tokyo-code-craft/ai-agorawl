@@ -18,6 +18,8 @@
     "engine/test",
     "infra/bin",
     "infra/lib",
-    "tools/start-debate/src"
+    "tools/start-debate/src",
+    "tools/analyze-debate/src",
+    "tools/analyze-debate/test"
   ]
 }
