@@ -68,6 +68,37 @@ describe('sideMetrics', () => {
     expect(sideMetrics('pro', conceded)!.withdrawals).toEqual([]);
   });
 
+  it('攻防の発言(立論と投了を除く)の字数、相手の発言の引用、並べる形を数える', () => {
+    const contents: Record<number, string> = {
+      1: '立論は数えない。第一に、相手は『x』と述べる。',
+      3: '相手は『a』と述べるが、相手が「b」とする点も誤りだ。', // 26字、引用2回、並べない
+      5: 'まず、論点を絞る。', // 9字、引用0回、並べる
+    };
+    const shaped = messages.map((m) => (contents[m.turn] ? { ...m, content: contents[m.turn]! } : m));
+    expect(sideMetrics('pro', shaped)!.speech).toEqual({
+      count: 2,
+      avgLength: (contents[3]!.length + contents[5]!.length) / 2,
+      avgOpponentQuotes: 1,
+      enumeratedShare: 0.5,
+      // テストの作戦メモには反論がない
+      avgMovedRebuttals: 0,
+    });
+    // 投了の発言は数えない
+    const conceded = shaped.map((m) => (m.turn === 5 ? { ...m, conceded: true } : m));
+    expect(sideMetrics('pro', conceded)!.speech?.count).toBe(1);
+  });
+
+  it('1回の発言で動かした反論(追加、または変わった反論)の数の平均を出す', () => {
+    const r = (id: string, score: number) => ({ id, target: '対象', text: `反論${id}`, score, status: 'pursuing' as const });
+    const withRebuttals = messages.map((m) => {
+      if (m.role !== 'pro' || !m.notes) return m;
+      const rebuttals = m.turn === 1 ? [] : m.turn === 3 ? [r('R1', 5), r('R2', 6)] : [r('R1', 5), r('R2', 4), r('R3', 6)];
+      return { ...m, notes: { ...m.notes, rebuttals } };
+    });
+    // ターン3: R1・R2 を追加(2件)。ターン5: R2 の点数を変え、R3 を追加(2件)。R1 は変わっていない
+    expect(sideMetrics('pro', withRebuttals)!.speech?.avgMovedRebuttals).toBe(2);
+  });
+
   it('作戦メモを持つ発言がなければ undefined', () => {
     expect(sideMetrics('con', [message(1, 'pro', [claim('C1', 7)])])).toBeUndefined();
   });

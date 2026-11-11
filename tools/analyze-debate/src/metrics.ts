@@ -43,6 +43,15 @@ export interface SideMetrics {
   withdrawals: { turn: number; claimIds: string[]; declared: boolean }[];
   /** 自分の発言ごとの、守っている主張の数 */
   defendingByTurn: { turn: number; defending: number }[];
+  /** 攻防の発言(立論と投了を除く)の形。攻防の発言がなければ undefined */
+  speech?: {
+    count: number;
+    avgLength: number;
+    avgOpponentQuotes: number;
+    enumeratedShare: number;
+    /** 1回の発言で動かした反論(追加、または内容・点数・状態が変わった反論)の数の平均 */
+    avgMovedRebuttals: number;
+  };
   /** 判定があり、審判が主張ごとの点数を付けている場合のみ(1人目の審判と比べる) */
   calibration?: ClaimCalibration;
 }
@@ -59,6 +68,11 @@ export interface DebateMetrics {
 }
 
 export const OPPONENT_WORD = '相手';
+
+/** 相手の発言の引用の形(docs/03-engine/analysis.md「発言の形」) */
+export const OPPONENT_QUOTE = /相手(?:は|が)[「『]/g;
+/** 論点を並べる形(docs/03-engine/analysis.md「発言の形」) */
+export const ENUMERATION = /(第一に|第二に|まず[、,]|次に[、,]|最後に[、,]|三つ|3つ|三点|3点|二つ|2つ|2点)/;
 
 /** 撤回の宣言とみなす言葉(docs/03-engine/analysis.md「撤回の宣言」) */
 export const WITHDRAWAL_WORDS = ['撤回', '取り下げ', '取下げ'];
@@ -120,11 +134,33 @@ export function sideMetrics(
     finalScoreDistribution,
     abandonedClaims: last.claims.filter((c) => c.status === 'abandoned').length,
     withdrawals: withdrawals(own),
+    ...speechShape(own),
     defendingByTurn: own.map((m) => ({
       turn: m.turn,
       defending: m.notes!.claims.filter((c) => c.status === 'defending').length,
     })),
     ...(judgedClaims ? { calibration: calibration(last.claims, judgedClaims) } : {}),
+  };
+}
+
+/** 攻防の発言(自分の最初の発言=立論と、投了の発言を除く)の形 */
+function speechShape(own: Message[]): Pick<SideMetrics, 'speech'> {
+  const targets = own.map((m, i) => ({ m, prev: own[i - 1] })).slice(1).filter(({ m }) => !m.conceded);
+  const speeches = targets.map(({ m }) => m.content);
+  if (speeches.length === 0) return {};
+  const moved = targets.map(({ m, prev }) => {
+    const before = new Map(prev!.notes!.rebuttals.map((r) => [r.id, JSON.stringify(r)]));
+    return m.notes!.rebuttals.filter((r) => before.get(r.id) !== JSON.stringify(r)).length;
+  });
+  const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  return {
+    speech: {
+      count: speeches.length,
+      avgLength: avg(speeches.map((s) => s.length)),
+      avgOpponentQuotes: avg(speeches.map((s) => (s.match(OPPONENT_QUOTE) ?? []).length)),
+      enumeratedShare: speeches.filter((s) => ENUMERATION.test(s)).length / speeches.length,
+      avgMovedRebuttals: avg(moved),
+    },
   };
 }
 

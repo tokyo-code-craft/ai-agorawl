@@ -167,9 +167,29 @@ describe('評価の基準', () => {
     expect(buildJudgeSystemPrompt(SETTING)).toContain(criteria);
   });
 
+  it('先頭に用語の意味を置き、基準の名前は用語で書く(審判は作戦メモの説明を受け取らないため)', () => {
+    const criteria = EVALUATION_CRITERIA.join('\n');
+    expect(criteria.startsWith('用語(評価の基準で使う言葉の意味):')).toBe(true);
+    for (const term of ['主張', '反論', '追及', '受けた反論', '崩された主張', '持ちこたえた主張', '資料', '引用']) {
+      expect(criteria).toContain(`- ${term}: `);
+    }
+    expect(criteria.indexOf('用語(')).toBeLessThan(criteria.indexOf('評価の基準('));
+    expect(criteria).toContain('- response(受けた反論への応答)');
+    expect(criteria).not.toContain('追及への応答');
+  });
+
   it('言い直しの追及とブログを主軸にすることを低い評価として挙げる', () => {
     const criteria = EVALUATION_CRITERIA.join('\n');
     expect(criteria).toContain('既存の根拠で同じ反論を言い直す');
+    // 論点を選んで深く論じることを促す(Issue #27)
+    expect(criteria).toContain('相手の主張の中から、崩す効果が最も大きいものを選んで、反論を深く追及する');
+    expect(criteria).toContain('相手の主張の多くに毎回少しずつ反論し、1つずつの掘り下げが浅い');
+    expect(criteria).toContain('受けた反論のうち、自分の主張にとって影響の大きいものに正面から答える');
+    expect(criteria).toContain('1回の発言で扱う主張や反論が少ないこと自体は、評価を下げない');
+    // 意味のあいまいな「論点」で基準を書かない(用語の「主張」の定義の中だけで使う)
+    expect(criteria.replace(/- 主張: [^\n]*/, '')).not.toContain('論点');
+    // 並べる形の言葉は基準に入れない(「3点以下」は主張の点数の区切りなので対象外)
+    expect(criteria).not.toMatch(/三つ|3つ|第一に/);
     expect(criteria).toContain('個人のブログ');
     expect(criteria).toContain('新しい根拠か新しい角度を加える');
   });
