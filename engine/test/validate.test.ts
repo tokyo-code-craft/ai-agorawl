@@ -4,21 +4,20 @@ import { validateDebateSettings, type Participant, type Positions } from '@agora
 const participants: Participant[] = [
   { role: 'pro', modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
   { role: 'con', modelId: 'jp.amazon.nova-2-lite-v1:0' },
-  { role: 'moderator', modelId: 'openai.gpt-oss-120b-1:0' },
 ];
 const positions: Positions = { pro: '週休3日制', con: '週休2日制' };
-const base = { theme: 't', positions, maxTurns: 5, participants };
+const base = { theme: 't', positions, maxTurns: 4, participants };
 
 describe('validateDebateSettings', () => {
   it('妥当な設定はエラーなし', () => {
-    expect(validateDebateSettings({ ...base, theme: 'テーマ', maxTurns: 7 })).toEqual([]);
+    expect(validateDebateSettings({ ...base, theme: 'テーマ', maxTurns: 10 })).toEqual([]);
   });
 
-  it('maxTurns は5〜51の奇数のみ', () => {
-    for (const ok of [5, 7, 19, 31, 51]) {
+  it('maxTurns は4〜50の偶数のみ', () => {
+    for (const ok of [4, 6, 10, 30, 50]) {
       expect(validateDebateSettings({ ...base, maxTurns: ok })).toEqual([]);
     }
-    for (const ng of [3, 4, 6, 30, 52, 53, 7.5]) {
+    for (const ng of [2, 3, 5, 11, 31, 51, 52, 6.5]) {
       expect(validateDebateSettings({ ...base, maxTurns: ng })).toHaveLength(1);
     }
   });
@@ -49,13 +48,20 @@ describe('validateDebateSettings', () => {
   });
 
   it('審判は先攻・後攻と異なるモデル', () => {
-    const judges = [{ modelId: participants[2]!.modelId }];
+    const judges = [{ modelId: 'openai.gpt-oss-120b-1:0' }];
     expect(validateDebateSettings({ ...base, judges })).toEqual([]);
     const same = [{ modelId: participants[0]!.modelId }];
     expect(validateDebateSettings({ ...base, judges: same })).toHaveLength(1);
   });
 
-  it('役割が欠けているとエラー', () => {
-    expect(validateDebateSettings({ ...base, participants: participants.slice(0, 2) })).toHaveLength(1);
+  it('役割が欠けている、または重なっているとエラー', () => {
+    expect(validateDebateSettings({ ...base, participants: participants.slice(0, 1) })).toHaveLength(1);
+    const twoPros = [participants[0]!, { ...participants[1]!, role: 'pro' as const }];
+    expect(validateDebateSettings({ ...base, participants: twoPros })).toHaveLength(1);
+  });
+
+  it('司会(廃止した役割)を含めるとエラー', () => {
+    const withModerator = [...participants, { role: 'moderator', modelId: 'openai.gpt-oss-120b-1:0' }] as unknown as Participant[];
+    expect(validateDebateSettings({ ...base, participants: withModerator })).toHaveLength(1);
   });
 });

@@ -11,6 +11,6 @@
 - `src/search.ts`: Web検索(Nova 2 Lite の Web Grounding)
 - `src/sources.ts`: 資料一覧と引用番号
 - `src/turn-plan.ts`: ターンと段階・話者の対応
-- `src/prompts.ts`: プロンプト(討論者、投了、司会、審判)
+- `src/prompts.ts`: プロンプト(討論者、投了、審判)
 - `test/`: 単体テスト(`npm test`)
 - 仕様: `docs/03-engine/README.md`、`docs/03-engine/prompts.md`

@@ -7,8 +7,6 @@ import {
   buildDebaterUserMessage,
   buildJudgeSystemPrompt,
   buildJudgeUserMessage,
-  buildModeratorSystemPrompt,
-  buildModeratorUserMessage,
   EVALUATION_CRITERIA,
   visibleToDebater,
 } from '../src/prompts';
@@ -201,7 +199,7 @@ describe('評価の基準', () => {
 });
 
 describe('審判', () => {
-  it('4つの基準と、立場と出力のキーの対応を含む。履歴は立場の名前と司会のラベルで、作戦メモを含まない', () => {
+  it('4つの基準と、立場と出力のキーの対応を含む。履歴は立場の名前のラベルで、作戦メモを含まない', () => {
     const p = buildJudgeSystemPrompt(SETTING);
     for (const k of ['logic', 'evidence', 'rebuttal', 'response']) expect(p).toContain(k);
     expect(p).toContain('立場: 先に話す側は「週休3日制」、後に話す側は「週休2日制」');
@@ -213,13 +211,13 @@ describe('審判', () => {
     expect(p).toContain('出力はJSONのみ');
     expect(p).toContain('示していないこと自体は、評価を下げない');
     expect(p).toContain('引用が資料の内容と合っている');
-    expect(p).not.toMatch(/賛成|反対/);
+    expect(p).not.toMatch(/賛成|反対|司会/);
     const m = buildJudgeUserMessage(
       [
         { turn: 1, role: 'pro', content: '先攻の立論' },
         { turn: 2, role: 'con', content: '後攻の立論' },
         { turn: 3, role: 'pro', content: '先攻の攻防' },
-        { turn: 4, role: 'moderator', content: '総括' },
+        { turn: 4, role: 'con', content: '後攻の投了', conceded: true },
       ],
       [{ id: 1, turn: 1, role: 'pro', query: 'q', text: '要約', urls: [] }],
       POSITIONS,
@@ -231,44 +229,7 @@ describe('審判', () => {
     expect(m).toContain('[ターン1 週休3日制側・立論] 先攻の立論');
     expect(m).toContain('[ターン2 週休2日制側・立論] 後攻の立論');
     expect(m).toContain('[ターン3 週休3日制側・攻防] 先攻の攻防');
-    expect(m).toContain('[ターン4 司会・総括] 総括');
+    expect(m).toContain('[ターン4 週休2日制側・投了] 後攻の投了');
     expect(m).not.toContain('あなた');
-  });
-});
-
-describe('司会', () => {
-  it('勝敗は判定しない。テーマと2つの立場を伝える', () => {
-    const p = buildModeratorSystemPrompt(SETTING);
-    expect(p).toContain('中立な司会者');
-    expect(p).toContain('立場:「週休3日制」と「週休2日制」');
-    expect(p).toContain('勝敗は判定しない');
-    expect(p).toContain('テーマの結論がどちらかを述べない');
-    expect(p).toContain('600字程度');
-  });
-
-  it('投了で終わった場合は、投了した側を立場の名前で伝える。履歴に作戦メモは入れない', () => {
-    const m = buildModeratorUserMessage({
-      history: [
-        { turn: 1, role: 'pro', content: '先攻の立論' },
-        { turn: 2, role: 'con', content: '負けを認めます', conceded: true },
-      ],
-      positions: POSITIONS,
-      turn: 3,
-    });
-    expect(m).toContain('[ターン2 週休2日制側・投了] 負けを認めます');
-    expect(m).toContain('ターン2で週休2日制側が負けを認め、議論が終わりました。');
-    expect(m).not.toContain('claims');
-  });
-
-  it('引き分けで終わった場合は、その旨を伝える', () => {
-    const m = buildModeratorUserMessage({
-      history: [
-        { turn: 3, role: 'pro', content: '先攻の攻防' },
-        { turn: 4, role: 'con', content: '後攻の攻防', exhausted: true },
-      ],
-      positions: POSITIONS,
-      turn: 5,
-    });
-    expect(m).toContain('ターン4で両者とも追及中の反論がなくなり、引き分けで議論が終わりました。');
   });
 });

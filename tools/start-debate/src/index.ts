@@ -1,5 +1,5 @@
 // 動作確認用CLI: Debatesに議論を1件登録し、エンジン(Step Functions)を起動して、発言を順に表示する。
-// 使い方: npm run start-debate -- "テーマ" "先攻の立場" "後攻の立場" [maxTurns(省略時11)]
+// 使い方: npm run start-debate -- "テーマ" "先攻の立場" "後攻の立場" [maxTurns(省略時10)]
 // 本番スタックには含めない。HTTP APIができるまでの代わり。
 import { randomUUID } from 'node:crypto';
 import { CloudFormationClient, DescribeStacksCommand } from '@aws-sdk/client-cloudformation';
@@ -24,27 +24,26 @@ import {
 const PARTICIPANTS: Participant[] = [
   { role: 'pro', modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
   { role: 'con', modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
-  { role: 'moderator', modelId: 'openai.gpt-oss-120b-1:0' },
 ];
 
 // 審判は先攻・後攻と別のモデル(docs/03-engine/README.md「優劣判定」)
 const JUDGES: Judge[] = [{ modelId: 'openai.gpt-oss-120b-1:0' }];
 
 const POLL_INTERVAL_MS = 3000;
-// 見て楽しめる長さにする(docs/03-engine/README.md「動作確認用のモデルの組み合わせ」)。仕組みの検証では31などを指定する
-const DEFAULT_MAX_TURNS = 11;
+// 見て楽しめる長さにする(docs/03-engine/README.md「動作確認用のモデルの組み合わせ」)。仕組みの検証では30などを指定する
+const DEFAULT_MAX_TURNS = 10;
 
-/** 話者の表示名(立場の名前。司会は「司会」) */
+/** 話者の表示名(立場の名前) */
 let positions: Positions;
-const label = (role: Role) => (role === 'moderator' ? '司会' : `${positions[role]}側`);
+const label = (role: Role) => `${positions[role]}側`;
 
 async function main() {
   const [theme, proPosition, conPosition, maxTurnsArg] = process.argv.slice(2);
   if (!theme || !proPosition || !conPosition) {
     console.error(
-      `使い方: npm run start-debate -- "テーマ" "先攻の立場" "後攻の立場" [maxTurns(5〜51の奇数、省略時${DEFAULT_MAX_TURNS})]`,
+      `使い方: npm run start-debate -- "テーマ" "先攻の立場" "後攻の立場" [maxTurns(4〜50の偶数、省略時${DEFAULT_MAX_TURNS})]`,
     );
-    console.error('例: npm run start-debate -- "週休は何日がよいか" "週休3日制" "週休2日制(現状維持)" 11');
+    console.error('例: npm run start-debate -- "週休は何日がよいか" "週休3日制" "週休2日制(現状維持)" 10');
     process.exit(1);
   }
   positions = { pro: proPosition.trim(), con: conPosition.trim() };
@@ -120,7 +119,7 @@ async function main() {
       console.error('議論が失敗しました。Step Functionsの実行履歴を確認してください。');
       process.exit(1);
     }
-    // 投了で早く終わることがあるため、最後の発言(司会の総括)まで表示してから終える
+    // 投了で早く終わることがあるため、最後の発言まで表示してから終える
     if (status === 'done') {
       const last = await ddb.send(
         new QueryCommand({

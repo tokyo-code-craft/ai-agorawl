@@ -104,7 +104,7 @@ describe('finalClaims', () => {
   });
 
   it('その側の最後の発言の作戦メモから、IDと内容だけを返す(点数と状態は渡さない)', () => {
-    const messages = [message(3, 'pro', ['C1', 'C2']), message(1, 'pro', ['C1']), message(4, 'con', ['C1']), message(5, 'moderator')];
+    const messages = [message(3, 'pro', ['C1', 'C2']), message(1, 'pro', ['C1']), message(4, 'con', ['C1'])];
     expect(finalClaims(messages, 'pro')).toEqual([
       { id: 'C1', text: '内容C1' },
       { id: 'C2', text: '内容C2' },
