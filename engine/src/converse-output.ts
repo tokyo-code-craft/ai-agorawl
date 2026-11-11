@@ -15,13 +15,35 @@ export function logConverse(modelId: string, res: ConverseResult): void {
  * 最大トークン数で切れていたら、途中で切れた文を保存しないよう OutputFormatError にする(再試行で生成し直す)。
  */
 export function textOf(res: ConverseResult, modelId: string): string {
-  if (res.stopReason === 'max_tokens') {
-    throw new OutputFormatError(`応答が最大トークン数で切れました: ${modelId}`);
-  }
   const text = (res.output?.message?.content ?? [])
     .map((block) => block.text ?? '')
     .join('')
     .trim();
+  if (res.stopReason === 'max_tokens') {
+    // どの部分が出力を膨らませたかを確かめるため、切れた時点までの字数を残す
+    const sections = sectionLengths(text);
+    if (sections) console.log(JSON.stringify({ truncated: { modelId, ...sections } }));
+    throw new OutputFormatError(`応答が最大トークン数で切れました: ${modelId}`);
+  }
   if (!text) throw new Error(`モデルの応答に本文がありません: ${modelId}`);
   return text;
+}
+
+const SECTION_TAGS = ['notes', 'speech'] as const;
+
+/**
+ * 先攻・後攻の出力の、作戦メモと発言の中身の字数(閉じタグがなければ次のタグか末尾まで)。
+ * どのタグもなければ undefined。仕様: docs/03-engine/README.md「発言生成Lambdaの入出力」
+ */
+export function sectionLengths(text: string): Record<(typeof SECTION_TAGS)[number] | 'total', number> | undefined {
+  const lengths = { notes: 0, speech: 0, total: text.length };
+  let found = false;
+  for (const tag of SECTION_TAGS) {
+    const m = new RegExp('<' + tag + '>([\\s\\S]*?)(?:</' + tag + '>|(?=<(?:notes|speech)>)|$)').exec(text);
+    if (m) {
+      found = true;
+      lengths[tag] = m[1]!.trim().length;
+    }
+  }
+  return found ? lengths : undefined;
 }
