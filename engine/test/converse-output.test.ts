@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { textOf, type ConverseResult } from '../src/converse-output';
+import { sectionLengths, textOf, type ConverseResult } from '../src/converse-output';
 import { OutputFormatError } from '../src/errors';
 
 const response = (stopReason: ConverseResult['stopReason'], texts: string[]): ConverseResult => ({
@@ -32,5 +32,20 @@ describe('textOf', () => {
     const empty = response('end_turn', []);
     expect(() => textOf(empty, 'm')).toThrow('モデルの応答に本文がありません: m');
     expect(() => textOf(empty, 'm')).not.toThrow(OutputFormatError);
+  });
+});
+
+describe('sectionLengths', () => {
+  it('作戦メモと発言の中身の字数を数える(改行を含む中身、前後の空白は除く)', () => {
+    const text = '<notes>\n{\n"b":1}\n</notes>\n<speech>\n本文です\n</speech>';
+    expect(sectionLengths(text)).toEqual({ notes: 8, speech: 4, total: text.length });
+  });
+
+  it('切れた出力は、閉じタグがなければ次のタグか末尾まで数える', () => {
+    expect(sectionLengths('<notes>{"x"}<speech>本文の途中')).toEqual({ notes: 5, speech: 5, total: 25 });
+  });
+
+  it('どのタグもなければ undefined', () => {
+    expect(sectionLengths('総括の本文')).toBeUndefined();
   });
 });

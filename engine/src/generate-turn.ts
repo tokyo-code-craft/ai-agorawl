@@ -13,6 +13,7 @@ import {
 import { webSearch } from './search';
 import { collectSources, extractCitations, nextSourceId, searchResultText } from './sources';
 import { classifyError } from './errors';
+import { sectionLengths } from './converse-output';
 import { isExhausted, parseDebaterOutput, mergeNotes, shouldConcede } from './notes';
 import {
   buildConcessionSystemPrompt,
@@ -38,7 +39,7 @@ export interface GenerateTurnOutput extends GenerateTurnInput {
 }
 
 // Bedrockの呼び出し設定(全役割で共通)
-const INFERENCE_CONFIG = { maxTokens: 3000, temperature: 0.7 };
+const INFERENCE_CONFIG = { maxTokens: 8000, temperature: 0.7 };
 
 // 1ターンの検索回数の上限(docs/03-engine/README.md「Web検索と資料一覧」)
 const MAX_SEARCHES_PER_TURN = 3;
@@ -140,7 +141,18 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
     const exhausted =
       !conceded && turn >= OPENING_TURNS + 2 && isExhausted(notes, latestNotesOf(role === 'pro' ? 'con' : 'pro'));
     console.log(
-      JSON.stringify({ debateId, turn, role, conceded, exhausted, searches: newSources.length, citations, invalid }),
+      JSON.stringify({
+        debateId,
+        turn,
+        role,
+        conceded,
+        exhausted,
+        searches: newSources.length,
+        citations,
+        invalid,
+        // 作戦メモと発言の字数(どの部分が出力を膨らませているかを確かめるため)
+        chars: sectionLengths(output),
+      }),
     );
 
     // 投了なら、負けを認める発言に差し替える(作戦メモはそのまま保存する)
