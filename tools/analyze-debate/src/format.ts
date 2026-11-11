@@ -51,6 +51,10 @@ function formatClaims(debates: DebateMetrics[]): string {
   ];
   const rows = [
     row('自分の発言の数', (m) => String(m.turns)),
+    row('攻防の発言の字数(平均)', (m) => (m.speech ? String(Math.round(m.speech.avgLength)) : '-')),
+    row('相手の発言の引用(平均回数)', (m) => (m.speech ? m.speech.avgOpponentQuotes.toFixed(1) : '-')),
+    row('論点を並べる形の発言', (m) => (m.speech ? `${Math.round(m.speech.enumeratedShare * 100)}%` : '-')),
+    row('1回の発言で動かした反論(平均)', (m) => (m.speech ? m.speech.avgMovedRebuttals.toFixed(1) : '-')),
     row('立論の主張', (m) => String(m.openingClaims)),
     row('途中で足した主張', (m) => String(m.addedClaimIds.length)),
     row('うち「相手」を含む', (m) => {
@@ -86,6 +90,8 @@ function formatClaims(debates: DebateMetrics[]): string {
     '- 「相手」を含む主張は、主張に反論の言い直しが混ざっていないかの目安(docs/03-engine/analysis.md)。',
     '- 点数の変化は、前回の自分の作戦メモと同じIDの主張どうしで比べる。',
     '- 守っている主張の推移は、自分の発言ごとの数(ターン順)。',
+    '- 発言の形は、攻防の発言(立論と投了を除く)についての目安。相手の発言の引用は「相手は『」などの形、並べる形は「第一に」「まず、」「三つ」などの言葉で判定する。',
+    '- 並べる形は、1つの主張を何段にも掘り下げる発言でも出る。論点を選んでいるかは、動かした反論(前回の作戦メモから追加・変更した反論)の数で見る。',
     '- 撤回を述べたかは、発言に「撤回」「取り下げ」「取下げ」を含むかで判定する目安(投了の発言は数えない)。',
     '- 見込みと審判の比較は、最終の作戦メモの主張の点数と、1人目の審判の主張ごとの点数を、同じIDで比べる(審判が主張ごとの点数を付けていない議論は「-」)。',
   ].join('\n');
