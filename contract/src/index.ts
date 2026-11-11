@@ -58,6 +58,14 @@ export interface Debate {
 export const CRITERIA = ['logic', 'evidence', 'rebuttal', 'response'] as const;
 export type Criterion = (typeof CRITERIA)[number];
 
+/** 審判による、主張1件の点数 */
+export interface ClaimJudgment {
+  /** 作戦メモの主張のID */
+  id: string;
+  /** 0〜10の整数。8以上は持ちこたえた、3以下は崩された主張とみなす */
+  score: number;
+}
+
 /** 審判による片側の採点 */
 export interface SideJudgment {
   /** 基準ごとの点数(0〜10の整数) */
@@ -65,6 +73,8 @@ export interface SideJudgment {
   /** 4つの基準の合計(0〜40)。エンジンが計算する */
   total: number;
   reason: string;
+  /** 主張ごとの点数。その側の最終の主張一覧のすべての主張について持つ。この項目を加える前に判定した議論は持たない */
+  claims?: ClaimJudgment[];
 }
 
 /** 審判1人の判定結果 */

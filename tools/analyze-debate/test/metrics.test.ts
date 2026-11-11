@@ -57,6 +57,17 @@ describe('sideMetrics', () => {
     ]);
   });
 
+  it('主張を新しく捨てた発言と、撤回の言葉を含むかを出す。投了の発言は数えない', () => {
+    // ターン5で、ターン3では守っていた C2 を捨てた。発言は「本文」なので撤回を述べていない
+    expect(sideMetrics('pro', messages)!.withdrawals).toEqual([{ turn: 5, claimIds: ['C2'], declared: false }]);
+
+    const declared = messages.map((m) => (m.turn === 5 ? { ...m, content: '先ほどの主張は撤回します。' } : m));
+    expect(sideMetrics('pro', declared)!.withdrawals).toEqual([{ turn: 5, claimIds: ['C2'], declared: true }]);
+
+    const conceded = messages.map((m) => (m.turn === 5 ? { ...m, conceded: true } : m));
+    expect(sideMetrics('pro', conceded)!.withdrawals).toEqual([]);
+  });
+
   it('作戦メモを持つ発言がなければ undefined', () => {
     expect(sideMetrics('con', [message(1, 'pro', [claim('C1', 7)])])).toBeUndefined();
   });
@@ -98,5 +109,35 @@ describe('debateMetrics と formatReport', () => {
     expect(report).toContain('先攻の勝ち: 先攻28(logic 7、evidence 6、rebuttal 7、response 8)');
     expect(report).toContain('| うち「相手」を含む | 1(C4) | 0 | 1(C4) | 0 |');
     expect(report).toContain('| 守っている主張の推移 | 2 3 3 | 1 2 | 2 3 3 | 1 2 |');
+    // 審判が主張ごとの点数を付けていない議論は「-」
+    expect(report).toContain('| 見込みと審判の差(平均) | - | - | - | - |');
+  });
+
+  it('審判の主張ごとの点数があれば、最終の見込みと同じIDで比べる', () => {
+    // 先攻の最終: C1 8(守る)、C2 2(捨てる)、C3 7(守る)、C4 6(守る)
+    const judged = structuredClone(debate);
+    judged.verdict!.judgments[0]!.pro.claims = [
+      { id: 'C1', score: 9 },
+      { id: 'C2', score: 2 },
+      { id: 'C3', score: 3 },
+      { id: 'C4', score: 6 },
+    ];
+    const m = debateMetrics(judged, messages);
+    // 差: C1 −1、C2 0、C3 +4、C4 0
+    expect(m.sides.pro?.calibration).toEqual({
+      compared: 4,
+      meanAbsDiff: 1.25,
+      over: 1,
+      under: 1,
+      same: 2,
+      // C3 は審判が3点と見たのに守っていた。C2 は捨てていたので数えない
+      judgedWeakButDefended: 1,
+    });
+    expect(m.sides.con?.calibration).toBeUndefined();
+
+    const report = formatReport([m]);
+    expect(report).toContain('| 見込みと審判の差(平均) | 1.3 | - |');
+    expect(report).toContain('| 見込みが審判より 高い / 低い / 同じ | 1 / 1 / 2 | - |');
+    expect(report).toContain('| 審判が3点以下と見て、守っていた主張 | 1 | - |');
   });
 });

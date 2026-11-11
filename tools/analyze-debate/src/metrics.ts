@@ -1,11 +1,28 @@
 // 議論の指標の計算(AWSに触れない)。仕様: docs/03-engine/analysis.md「指標」
-import type { Debate, DebaterRole, Judgment, Message } from '@agorawl/contract';
+import type { Claim, ClaimJudgment, Debate, DebaterRole, Judgment, Message } from '@agorawl/contract';
 
 export interface ClaimScoreChanges {
   up: number;
   down: number;
   same: number;
 }
+
+/** 討論者の最終の見込み(作戦メモの主張の点数)と、審判の主張ごとの点数の比較 */
+export interface ClaimCalibration {
+  /** 同じIDで比べられた主張の数 */
+  compared: number;
+  /** 差(見込み − 審判)の絶対値の平均 */
+  meanAbsDiff: number;
+  /** 見込みが審判より高かった・低かった・同じだった件数 */
+  over: number;
+  under: number;
+  same: number;
+  /** 審判が3点以下と見た主張のうち、討論者が守っていた(defending)件数 */
+  judgedWeakButDefended: number;
+}
+
+/** 審判がこの点数以下なら、崩された主張とみなす(docs/03-engine/README.md「主張ごとの採点」) */
+export const JUDGED_WEAK_AT_MOST = 3;
 
 export interface SideMetrics {
   role: DebaterRole;
@@ -22,8 +39,12 @@ export interface SideMetrics {
   /** 最終の主張の点数ごとの件数(点数 → 件数) */
   finalScoreDistribution: Record<number, number>;
   abandonedClaims: number;
+  /** 主張を新しく捨てた発言(投了の発言を除く)のターンと、撤回の言葉を含むか */
+  withdrawals: { turn: number; claimIds: string[]; declared: boolean }[];
   /** 自分の発言ごとの、守っている主張の数 */
   defendingByTurn: { turn: number; defending: number }[];
+  /** 判定があり、審判が主張ごとの点数を付けている場合のみ(1人目の審判と比べる) */
+  calibration?: ClaimCalibration;
 }
 
 export interface DebateMetrics {
@@ -39,6 +60,9 @@ export interface DebateMetrics {
 
 export const OPPONENT_WORD = '相手';
 
+/** 撤回の宣言とみなす言葉(docs/03-engine/analysis.md「撤回の宣言」) */
+export const WITHDRAWAL_WORDS = ['撤回', '取り下げ', '取下げ'];
+
 export function debateMetrics(debate: Debate, messages: Message[]): DebateMetrics {
   const sorted = [...messages].sort((a, b) => a.turn - b.turn);
   return {
@@ -49,12 +73,19 @@ export function debateMetrics(debate: Debate, messages: Message[]): DebateMetric
     endReason: debate.endReason,
     concededBy: debate.concededBy,
     judgments: debate.verdict?.judgments ?? [],
-    sides: { pro: sideMetrics('pro', sorted), con: sideMetrics('con', sorted) },
+    sides: {
+      pro: sideMetrics('pro', sorted, debate.verdict?.judgments[0]?.pro.claims),
+      con: sideMetrics('con', sorted, debate.verdict?.judgments[0]?.con.claims),
+    },
   };
 }
 
 /** 作戦メモを持つ発言がなければ undefined */
-export function sideMetrics(role: DebaterRole, sortedMessages: Message[]): SideMetrics | undefined {
+export function sideMetrics(
+  role: DebaterRole,
+  sortedMessages: Message[],
+  judgedClaims?: ClaimJudgment[],
+): SideMetrics | undefined {
   const own = sortedMessages.filter((m) => m.role === role && m.notes);
   if (own.length === 0) return undefined;
   const first = own[0]!.notes!;
@@ -88,9 +119,44 @@ export function sideMetrics(role: DebaterRole, sortedMessages: Message[]): SideM
     scoreChanges,
     finalScoreDistribution,
     abandonedClaims: last.claims.filter((c) => c.status === 'abandoned').length,
+    withdrawals: withdrawals(own),
     defendingByTurn: own.map((m) => ({
       turn: m.turn,
       defending: m.notes!.claims.filter((c) => c.status === 'defending').length,
     })),
+    ...(judgedClaims ? { calibration: calibration(last.claims, judgedClaims) } : {}),
+  };
+}
+
+/** 前回の自分の作戦メモでは守っていた主張を、今回捨てた発言。投了の発言は数えない */
+function withdrawals(own: Message[]): SideMetrics['withdrawals'] {
+  const result: SideMetrics['withdrawals'] = [];
+  for (let i = 1; i < own.length; i++) {
+    const m = own[i]!;
+    if (m.conceded) continue;
+    const before = new Map(own[i - 1]!.notes!.claims.map((c) => [c.id, c.status]));
+    const claimIds = m.notes!.claims
+      .filter((c) => c.status === 'abandoned' && before.get(c.id) === 'defending')
+      .map((c) => c.id);
+    if (claimIds.length === 0) continue;
+    result.push({ turn: m.turn, claimIds, declared: WITHDRAWAL_WORDS.some((w) => m.content.includes(w)) });
+  }
+  return result;
+}
+
+export function calibration(claims: Claim[], judged: ClaimJudgment[]): ClaimCalibration {
+  const judgeScores = new Map(judged.map((j) => [j.id, j.score]));
+  const pairs = claims.flatMap((c) => {
+    const judge = judgeScores.get(c.id);
+    return judge === undefined ? [] : [{ claim: c, judge }];
+  });
+  const diffs = pairs.map((p) => p.claim.score - p.judge);
+  return {
+    compared: pairs.length,
+    meanAbsDiff: diffs.length ? diffs.reduce((sum, d) => sum + Math.abs(d), 0) / diffs.length : 0,
+    over: diffs.filter((d) => d > 0).length,
+    under: diffs.filter((d) => d < 0).length,
+    same: diffs.filter((d) => d === 0).length,
+    judgedWeakButDefended: pairs.filter((p) => p.judge <= JUDGED_WEAK_AT_MOST && p.claim.status === 'defending').length,
   };
 }

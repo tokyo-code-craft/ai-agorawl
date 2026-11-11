@@ -35,7 +35,10 @@ describe('buildDebaterSystemPrompt', () => {
     expect(p).toContain('統計の数字');
     expect(p).toContain('<notes>');
     expect(p).toContain('<speech>');
-    expect(p).toContain('作戦については、発言で触れない');
+    expect(p).toContain('作戦については、発言で触れない。ただし、主張の撤回は発言で述べてよい');
+    // 撤回するかは評価の基準(logic)で促し、発言のルールでは指示しない
+    expect(p).not.toContain('撤回すると発言で述べる');
+    expect(p).toContain('撤回を発言で明言し、残る主張で論じる');
     expect(p).toContain('資料一覧の番号を付けて引用するときだけ');
     expect(p).toContain('search ツール');
   });
@@ -117,8 +120,9 @@ describe('buildDebaterUserMessage', () => {
     expect(m).toContain('残り5回');
     expect(m).not.toContain('守りは要りません');
     expect(m).toContain('守り:');
-    expect(m).toContain('自分の立場が良い理由となる新しい論点を述べたら、新しい主張として主張一覧に加えてください');
-    expect(m).toContain('既にある主張を補強する根拠なら、新しい主張にせず、その主張の内容や点数を更新してください');
+    // 主張を足すように促す指示はしない(足すこと自体は作戦メモの更新としてできる)
+    expect(m).not.toContain('新しい主張として主張一覧に加えてください');
+    expect(m).toContain('相手の主張の弱さを突く論点は、反論一覧に加えてください');
     expect(m).toContain('相手の主張の弱さを突く論点は、反論一覧に加えてください');
     expect(m).not.toMatch(/anthropic|amazon|openai/);
   });
@@ -181,7 +185,10 @@ describe('審判', () => {
     const p = buildJudgeSystemPrompt(SETTING);
     for (const k of ['logic', 'evidence', 'rebuttal', 'response']) expect(p).toContain(k);
     expect(p).toContain('立場: 先に話す側は「週休3日制」、後に話す側は「週休2日制」');
-    expect(p).toContain('出力の形式(pro は「週休3日制」側、con は「週休2日制」側の採点)');
+    expect(p).toContain('出力の形式(pro は「週休3日制」側、con は「週休2日制」側の採点。claims には主張一覧のすべての主張を書く)');
+    expect(p).toContain('先に、下の「主張一覧」にある両者の主張を、1件ずつ0〜10の整数で採点する。');
+    expect(p).toContain('logic と response は、主張ごとの点数も踏まえて採点する。');
+    expect(p.indexOf('"claims"')).toBeLessThan(p.indexOf('"scores"'));
     expect(p).toContain('どちらか一方の立場だけに立証の責任を負わせない');
     expect(p).toContain('出力はJSONのみ');
     expect(p).toContain('示していないこと自体は、評価を下げない');
@@ -196,7 +203,10 @@ describe('審判', () => {
       ],
       [{ id: 1, turn: 1, role: 'pro', query: 'q', text: '要約', urls: [] }],
       POSITIONS,
+      { pro: [{ id: 'C1', text: '先攻の主張' }], con: [] },
     );
+    // 主張一覧はIDと内容だけ。主張がない側は「(なし)」
+    expect(m).toContain(['主張一覧:', '週休3日制側:', 'C1: 先攻の主張', '週休2日制側:', '(なし)'].join('\n'));
     expect(m).toContain('[1] 検索語「q」(ターン1 週休3日制側が検索): 要約 出典: (なし)');
     expect(m).toContain('[ターン1 週休3日制側・立論] 先攻の立論');
     expect(m).toContain('[ターン2 週休2日制側・立論] 後攻の立論');
