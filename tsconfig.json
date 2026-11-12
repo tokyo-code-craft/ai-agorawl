@@ -16,10 +16,13 @@
     "contract/src",
     "engine/src",
     "engine/test",
+    "app/api/src",
+    "app/api/test",
     "infra/bin",
     "infra/lib",
     "tools/start-debate/src",
     "tools/analyze-debate/src",
-    "tools/analyze-debate/test"
+    "tools/analyze-debate/test",
+    "tools/call-api/src"
   ]
 }

@@ -36,7 +36,7 @@
 - CloudFormationのスタック名は `Agorawl` + 種類(`AgorawlData`、`AgorawlEngine` など)。
 - テーブル名など個々のリソース名はCDKの自動生成に任せ、固定しない。他のスタックやツールからは、スタックの出力(Outputs)で参照する。
 - 開発初期(動作確認の期間)は、テーブルの削除ポリシーをDESTROYにする(`cdk destroy` でデータごと削除される)。本番運用の前に、削除時に残す設定(RETAIN)へ戻す。
-- 開発初期は DataStack と EngineStack のみを作り、画面なしで議論エンジンの動作を確認する。
+- スタックは Data・Engine → Auth・Api → Realtime → Web の順に作る。画面のない段階(Engine、Api)は、動作確認用CLI(`tools/`)で確かめる。
 
 ## 各サービスの位置づけ
 

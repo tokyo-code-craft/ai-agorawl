@@ -4,10 +4,10 @@
 
 | 要素 | 役割 |
 |---|---|
-| HTTP API | 操作を受け付ける。議論の作成(テーマと2つの立場の投入)、一覧、履歴取得。Cognito JWTで認可 |
+| HTTP API | 操作を受け付ける。議論の作成(テーマと2つの立場の投入)、一覧、履歴取得。Cognito JWTで認可(→「HTTP API」) |
 | WebSocket API | 新しい発言をサーバーから即時に届ける。接続・購読・切断を管理 |
 | 配信Lambda | Streamsのトリガーで起動し、購読中の接続へ送信 |
-| SPA | 議論の経過をリアルタイムに表示する(S3 + CloudFront) |
+| SPA | 議論の経過をリアルタイムに表示する(S3 + CloudFront)。React + Vite + TypeScript で作り、`contract/` の型をそのまま使う |
 
 - HTTP APIはサーバーからブラウザへ自発的に送れないため、配信にはWebSocketを使う。生成そのものにはどちらのAPIも関与しない。
 - 議論の一覧は、作成者に関係なく全件を新しい順に返す(DebatesのGSI `byCreatedAt` → `02-data-model`)。
@@ -29,14 +29,96 @@
 - 購読より前に生成された発言は履歴取得で補い、重複は `turn` で排除する。
 - 発言には、討論者の作戦メモ(`notes`)が含まれる(→ `02-data-model`)。作戦メモは、議論の終了後に開示する。議論中は表示しない(→ `03-engine`「作戦メモ」)。
 
+## HTTP API
+
+| メソッドとパス | 内容 |
+|---|---|
+| `POST /debates` | 議論を作成し、エンジンを起動する。議論IDを返す |
+| `GET /debates` | 議論の一覧(全件、新しい順) |
+| `GET /debates/{debateId}` | 議論1件と、その全発言 |
+
+- すべての呼び出しに、Cognitoのアクセストークンを `Authorization: Bearer <トークン>` で付ける。API GatewayのJWTオーソライザーで検証し、トークンがない・誤っている場合は401を返す。
+- 本文はJSON(UTF-8)。
+- 時刻はISO 8601(UTC、ミリ秒まで)の文字列。
+
+### `POST /debates`
+
+リクエスト:
+
+```json
+{ "theme": "虎と熊は戦ったらどちらが強いか", "positions": { "pro": "虎派", "con": "熊派" }, "maxTurns": 10 }
+```
+
+| 項目 | 内容 |
+|---|---|
+| `theme`、`positions` | 必須。検証のルールは `02-data-model`「設定の検証ルール」 |
+| `maxTurns` | 省略可。省略時は10 |
+| 選べないもの | `participants`(先攻・後攻のモデル)と `judges`(審判)は、APIの既定値を使う。既定値は、`03-engine`「動作確認用のモデルの組み合わせ」と同じ組み合わせとし、ApiStackがLambdaの環境変数で渡す(コードに固定しない) |
+
+処理:
+
+1. 本文を読み、既定値と合わせて `validateDebateSettings`(`contract/`)で検証する。違反があれば400を返し、何も保存しない。
+2. 議論IDを発行し(UUID v4)、Debatesに保存する。`ownerId` はトークンのユーザーID(`sub`)、`status` は `running`、`createdAt` は現在時刻、`listKey` は `"ALL"`。`theme` と立場の名前は、前後の空白を除いて保存する。
+3. エンジン(Step Functions)を、起動入力 `{ "debateId": "…" }` で起動する(→ `02-data-model`「起動入力」)。起動に失敗したら、Debatesの `status` を `failed` にして500を返す。
+4. 201で `{ "debateId": "…" }` を返す。
+
+### `GET /debates`
+
+| 項目 | 内容 |
+|---|---|
+| クエリ | `limit`(1〜50、省略時20)、`cursor`(前回の応答の `nextCursor`。省略時は最初から) |
+| 応答 | `{ "items": [議論の要約…], "nextCursor": "…" }`。続きがなければ `nextCursor` を持たない |
+| 議論の要約 | `debateId`、`theme`、`positions`、`status`、`maxTurns`、`createdAt`、`endReason`(あれば)、`concededBy`(あれば)、`winner`(判定の多数決の勝者。あれば) |
+| 並び | `createdAt` の新しい順(GSI `byCreatedAt`) |
+
+- `cursor` は、DynamoDBの続きの位置を文字列にしたもの。中身に意味を持たせず、そのまま次の呼び出しに渡す。正しく読めない `cursor` は400を返す。
+
+### `GET /debates/{debateId}`
+
+| 項目 | 内容 |
+|---|---|
+| 応答 | `{ "debate": 議論, "messages": [発言…] }` |
+| 議論 | Debatesの項目(`listKey` を除く)。判定結果 `verdict` を含む |
+| 発言 | Messagesの項目を `turn` の順に並べたもの |
+| 作戦メモ | 議論の `status` が `running` の間は、発言から `notes` を除いて返す。作戦メモは議論の終了後に開示するため(→ `03-engine`「作戦メモ」) |
+| ない場合 | 404 |
+
+### エラーの形
+
+| 状態 | 本文 |
+|---|---|
+| 400 | `{ "message": "…", "errors": ["…"] }`(`errors` は検証の違反の一覧。あれば) |
+| 401 | API Gatewayが返す |
+| 404 | `{ "message": "…" }` |
+| 500 | `{ "message": "…" }`。内部の詳細は返さず、ログに残す |
+
+### CORS
+
+| 項目 | 内容 |
+|---|---|
+| 許可するオリジン | 開発用の `http://localhost:5173`(Viteの既定)と、SPAを配信するCloudFrontのドメイン(WebStackを作るときに足す) |
+| 許可するヘッダー | `Authorization`、`Content-Type` |
+| 許可するメソッド | `GET`、`POST` |
+
 ## 認証
 
 - Cognito(セルフサインアップ無効、ユーザーは手動作成)をHTTP APIとWebSocket APIの両方に適用する。
 - WebSocketはトークンをクエリ文字列で渡し、`$connect` のLambdaオーソライザーで検証する。
 
+| 項目 | 内容 |
+|---|---|
+| サインイン | メールアドレスとパスワード |
+| ログイン画面 | Cognitoのマネージドログイン画面。SPAは自前のログイン画面を持たず、パスワードを扱わない |
+| 方式 | OAuth 2.0 の認可コードと PKCE。アプリクライアントはクライアントシークレットを持たない |
+| スコープ | `openid`、`email`、`profile` |
+| コールバックとサインアウトのURL | 開発用の `http://localhost:5173/` と、CloudFrontのドメイン(WebStackを作るときに足す) |
+| ドメイン | Cognitoのドメイン(接頭辞は `agorawl-<AWSアカウントID>`。リージョン内で重複しないようにする) |
+| ユーザーの作成 | 管理者がAWS CLIで作る(`aws cognito-idp admin-create-user` など) |
+| 動作確認用のトークン | 画面なしで確かめるため、アプリクライアントで管理者用のパスワード認証(`ADMIN_USER_PASSWORD_AUTH`)も許可する。AWSの認証情報を持つ人だけが使える。動作確認用CLI(`tools/call-api`)が使う |
+
 ## 検討事項(未決)
 
-- HTTP APIのパス、WebSocketのルート名、メッセージ形式。
+- WebSocketのルート名、メッセージ形式。
 - 画面の設計(人格のイラスト表示、判定結果の表示、終了後の作戦メモの表示)。
 - ログイン不要の閲覧専用ページ(保存済みの議論の公開)。
 - 公開時の利用上限、テーマ入力の制限。

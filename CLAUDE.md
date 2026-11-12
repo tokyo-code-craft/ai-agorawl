@@ -2,7 +2,7 @@
 
 AIにテーマを議論させ(ディベート形式)、その過程をWebでリアルタイムに確認できるシステム。
 AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築する。
-リポジトリ名は `ai-agorawl`。実装はTypeScript(npm workspaces)。現在は議論エンジンの最小構成(DataStack、EngineStack)を実装中。
+リポジトリ名は `ai-agorawl`。実装はTypeScript(npm workspaces)。議論エンジン(DataStack、EngineStack)は動いており、現在は画面と一連の流れ(認証、HTTP API、リアルタイム配信、SPA。Issue #38)を実装中。
 
 ## 仕様の参照(最重要)
 
@@ -74,6 +74,7 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 - デプロイ: `npm run cdk -- deploy --all`(ユーザーの指示があるときのみ)
 - 動作確認(デプロイ後): `npm run start-debate -- "テーマ" "先攻の立場" "後攻の立場" [maxTurns]`
 - 議論の分析(デプロイ後): `npm run analyze-debate -- <議論ID> [<議論ID> …]`
+- HTTP APIの動作確認(デプロイ後): `AGORAWL_USER=… AGORAWL_PASSWORD=… npm run call-api -- <list|get|create|raw> …`
 - リントは未導入。
 
 ## レビューの観点(PRの自動レビュー用)
