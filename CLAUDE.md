@@ -69,6 +69,12 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 
 - Issue・PR・ブランチ・コミットは、`CONTRIBUTING.md` のルールに従う。
 - `CONTRIBUTING.md` は汎用のルールとし、このリポジトリ固有の単語や番号を書かない。固有の決まりは、この節に書く。
+- 親の Issue(開発の大きな目標。段階や作業は子の Issue にする):
+
+  | Issue | 目標 |
+  |---|---|
+  | #38 | 画面を作り、議論の一連の流れ(ログイン → 作成 → リアルタイム表示 → 判定と作戦メモ)を完成させる |
+
 - 領域のラベル:
 
   | ラベル | 領域 |
