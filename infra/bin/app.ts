@@ -24,7 +24,7 @@ const notify = new NotifyStack(app, 'AgorawlNotify', { env, email: adminEmail })
 const data = new DataStack(app, 'AgorawlData', { env });
 const engine = new EngineStack(app, 'AgorawlEngine', { env, data });
 const hosting = new HostingStack(app, 'AgorawlHosting', { env });
-const auth = new AuthStack(app, 'AgorawlAuth', { env, webOrigin: hosting.webOrigin });
+const auth = new AuthStack(app, 'AgorawlAuth', { env, webOrigin: hosting.webOrigin, notify });
 const api = new ApiStack(app, 'AgorawlApi', { env, hosting, auth, data, engine, notify });
 const realtime = new RealtimeStack(app, 'AgorawlRealtime', { env, auth, data });
 new WebStack(app, 'AgorawlWeb', { env, hosting, auth, api, realtime });

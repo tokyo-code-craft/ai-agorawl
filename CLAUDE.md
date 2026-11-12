@@ -41,6 +41,7 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 - `app/api/` : HTTP API用Lambda
 - `app/realtime/` : WebSocket接続・購読、配信Lambda
 - `app/web/` : SPA
+- `app/auth/` : Cognitoのトリガー用Lambda(ログインのロック)
 - `infra/` : CDK(全スタック)
 - `tools/` : 開発用CLI(イラスト生成など)。本番スタックには含めない
 - `.github/workflows/` : GitHub Actions(PRの自動レビュー)
@@ -97,6 +98,7 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 - 画面を手元で動かす: `npm run dev:web`(`http://localhost:5173`。`app/web/public/config.json` を手元で作る。コミットしない)
 - CDKのテンプレート生成(デプロイしない): `npm run build:web && npm run cdk -- synth`
 - デプロイ: `npm run build:web && npm run cdk -- deploy --all`(ユーザーの指示があるときのみ。管理者のメールアドレス(費用の通知と議論の開始の通知の送り先)は `infra/local.json` の `adminEmail` から読む。手元で作る。コミットしない。ないときは、費用の通知のスタック `AgorawlBudget` は作られず、議論の開始の通知も届かない)
+- ログインのロックの解除(デプロイ後): `npm run unlock-user -- <メールアドレス>`
 - 動作確認(デプロイ後): `npm run start-debate -- "テーマ" "先攻の立場" "後攻の立場" [maxTurns]`
 - 議論の分析(デプロイ後): `npm run analyze-debate -- <議論ID> [<議論ID> …]`
 - HTTP APIの動作確認(デプロイ後): `AGORAWL_USER=… AGORAWL_PASSWORD=… npm run call-api -- <list|get|create|watch|raw> …`
