@@ -18,6 +18,8 @@
     "engine/test",
     "app/api/src",
     "app/api/test",
+    "app/realtime/src",
+    "app/realtime/test",
     "infra/bin",
     "infra/lib",
     "tools/start-debate/src",

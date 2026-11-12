@@ -5,6 +5,7 @@
     "contract",
     "engine",
     "app/api",
+    "app/realtime",
     "infra",
     "tools/start-debate",
     "tools/analyze-debate",
@@ -12,7 +13,7 @@
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "npm test -w @agorawl/engine -w @agorawl/api -w @agorawl/analyze-debate",
+    "test": "npm test -w @agorawl/engine -w @agorawl/api -w @agorawl/realtime -w @agorawl/analyze-debate",
     "cdk": "npm run cdk -w @agorawl/infra --",
     "start-debate": "npm start -w @agorawl/start-debate --",
     "analyze-debate": "npm start -w @agorawl/analyze-debate --",
