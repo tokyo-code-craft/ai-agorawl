@@ -39,6 +39,7 @@
 | ApiStack | HTTP API、Cognito JWT認可。CORSでCloudFrontのドメインを許可する | Hosting、Auth、Data、Engine |
 | RealtimeStack | WebSocket API、接続・購読Lambda、配信Lambda(Streamsトリガー) | Auth、Data |
 | WebStack | 中身。ビルドしたSPA(静的なイラストを含む)と、設定ファイル `config.json`(APIのURLなど)をHostingStackのS3に置き、CloudFrontのキャッシュを消す | Hosting、Auth、Api、Realtime |
+| BudgetStack | 費用の通知(AWS Budgets。下の「費用の通知」) | なし |
 
 - 配信の入れ物(HostingStack)と中身(WebStack)を分けるのは、依存を一方向にするため。CognitoとHTTP APIはCloudFrontのドメインを、SPAはAPIのURLを必要とする。入れ物を先に作れば、そのドメインを後のスタックに渡せる。
 - 公開時の変更点は、Cognitoのセルフサインアップ有効化と利用上限の追加のみ。
@@ -69,6 +70,18 @@
 | 重複 | Lambdaの再試行で重複し得る。発言は `turn` で、議論は最新の状態で上書きして排除する |
 | 失敗時 | バッチ単位で再試行され後続が止まるため、再試行は2回までとし、失敗したバッチは半分に分けて再試行する。それでも失敗した分はSQS(失敗時の送信先)に送り、後続を止めない |
 | 送信先が切断済み | 配信Lambdaは、GoneExceptionの接続をConnectionsから消す(→ `02-data-model`「Connectionsの `ttl`」) |
+
+## 費用の通知
+
+AWS Budgets で、月の費用が決めた額を超えたらメールで知らせる。知らせるだけで、議論は止めない。
+
+| 項目 | 内容 | 状態 |
+|---|---|---|
+| 作り方 | CDK の BudgetStack(`AgorawlBudget`)に、予算(`AWS::Budgets::Budget`)を1つ作る | 確定 |
+| 予算 | 月ごと、費用(`COST`)、250ドル | 確定 |
+| 通知 | 月の実績の費用が 50・100・150・200・250 ドルを超えたとき(額で指定。1つの予算に付けられる通知は5つまで) | 確定 |
+| 通知の送り先 | メール。アドレスは手元の設定ファイル `infra/local.json` の `budgetEmail` に書く(手元で作る。コミットしない)。デプロイ時に CDK の context(`-c budgetEmail=…`)を渡したときは、そちらを使う。どちらもないときは BudgetStack を作らない | 確定 |
+| 数える範囲 | アカウント全体の費用(サービス・リージョン・タグで絞らない)。費用の種類は AWS の初期値(税、サポート、クレジット、返金などを含む) | 確定 |
 
 ## 実装時の制約
 
