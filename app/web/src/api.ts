@@ -1,0 +1,52 @@
+// HTTP APIの呼び出し。仕様: docs/04-app/README.md「HTTP API」
+import type {
+  CreateDebateRequest,
+  CreateDebateResponse,
+  ErrorResponse,
+  GetDebateResponse,
+  ListDebatesResponse,
+} from '@agorawl/api/types';
+import type { Auth } from './auth';
+
+/** APIのエラー。検証の違反(errors)をそのまま画面に出す */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly errors: string[] = [],
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export interface Api {
+  listDebates(cursor?: string): Promise<ListDebatesResponse>;
+  getDebate(debateId: string): Promise<GetDebateResponse>;
+  createDebate(req: CreateDebateRequest): Promise<CreateDebateResponse>;
+}
+
+export function createApi(apiUrl: string, auth: Auth): Api {
+  const call = async <T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> => {
+    const token = await auth.accessToken();
+    const res = await fetch(`${apiUrl.replace(/\/$/, '')}${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${token}`,
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    const json = (await res.json().catch(() => ({}))) as unknown;
+    if (!res.ok) {
+      const e = json as Partial<ErrorResponse>;
+      throw new ApiError(res.status, e.message ?? `エラーが起きました(${res.status})`, e.errors ?? []);
+    }
+    return json as T;
+  };
+  return {
+    listDebates: (cursor) => call('GET', `/debates${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
+    getDebate: (debateId) => call('GET', `/debates/${encodeURIComponent(debateId)}`),
+    createDebate: (req) => call('POST', '/debates', req),
+  };
+}

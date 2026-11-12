@@ -1,0 +1,399 @@
+/* 簡素で読みやすい見た目。先攻と後攻で2色に分ける。仕様: docs/04-app/README.md「見た目」 */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --text: #1f2328;
+  --muted: #6b7280;
+  --border: #e3e6ea;
+  --accent: #2f5bd3;
+  --pro: #c2410c;
+  --pro-bg: #fff4ec;
+  --con: #1d4ed8;
+  --con-bg: #eef3ff;
+  --danger: #b42318;
+  --radius: 10px;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  line-height: 1.7;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+}
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+h1 {
+  font-size: 1.4rem;
+  margin: 0 0 0.5rem;
+}
+
+h2 {
+  font-size: 1.15rem;
+  margin: 0 0 0.5rem;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 1rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.brand {
+  font-weight: 700;
+  color: var(--text);
+}
+
+.brand span {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.85rem;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.email {
+  color: var(--muted);
+  font-size: 0.85rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 1.25rem 1rem 3rem;
+}
+
+.page.narrow {
+  max-width: 640px;
+}
+
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+
+.button {
+  display: inline-block;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.button.small {
+  padding: 0.25rem 0.7rem;
+  font-size: 0.85rem;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.error {
+  color: var(--danger);
+}
+
+/* 一覧 */
+.debate-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.debate-card {
+  display: block;
+  padding: 0.9rem 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+}
+
+.debate-card:hover {
+  border-color: var(--accent);
+}
+
+.debate-card-theme {
+  font-weight: 700;
+  margin-bottom: 0.3rem;
+}
+
+.debate-card-positions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.side {
+  padding: 0.05rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.9rem;
+}
+
+.side.pro {
+  color: var(--pro);
+  background: var(--pro-bg);
+}
+
+.side.con {
+  color: var(--con);
+  background: var(--con-bg);
+}
+
+.vs {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.debate-card-meta {
+  display: flex;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  margin-top: 0.4rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.status.running {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.status.failed {
+  color: var(--danger);
+}
+
+.winner {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.winner.big {
+  font-size: 1.3rem;
+}
+
+/* 作成 */
+.form {
+  display: grid;
+  gap: 1rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+}
+
+.form label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.form input,
+.form select {
+  font: inherit;
+  color: var(--text);
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  width: 100%;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+/* 議論の画面 */
+.debate-head {
+  margin-bottom: 1.25rem;
+}
+
+.back {
+  font-size: 0.9rem;
+}
+
+.live.on {
+  color: #15803d;
+}
+
+.live.off {
+  color: var(--danger);
+}
+
+.speeches {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 1rem;
+}
+
+.speech {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  max-width: 85%;
+}
+
+/* 先攻は左、後攻は右 */
+.speech.con {
+  margin-left: auto;
+  flex-direction: row-reverse;
+}
+
+.avatar {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--border);
+}
+
+.speech.pro .avatar {
+  background: var(--pro-bg);
+  border: 2px solid var(--pro);
+}
+
+.speech.con .avatar {
+  background: var(--con-bg);
+  border: 2px solid var(--con);
+}
+
+.bubble {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 0.7rem 0.9rem;
+  min-width: 0;
+}
+
+.speech.pro .bubble {
+  border-left: 4px solid var(--pro);
+}
+
+.speech.con .bubble {
+  border-right: 4px solid var(--con);
+}
+
+.speech-head {
+  display: flex;
+  gap: 0.6rem;
+  align-items: baseline;
+  font-size: 0.85rem;
+  margin-bottom: 0.3rem;
+}
+
+.speech.pro .speaker {
+  color: var(--pro);
+  font-weight: 700;
+}
+
+.speech.con .speaker {
+  color: var(--con);
+  font-weight: 700;
+}
+
+.turn {
+  color: var(--muted);
+}
+
+.mark {
+  color: #fff;
+  background: var(--danger);
+  border-radius: 4px;
+  padding: 0 0.4rem;
+}
+
+.speech-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.citations {
+  margin-top: 0.4rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.waiting {
+  text-align: center;
+  color: var(--muted);
+  margin: 1.5rem 0;
+}
+
+.result {
+  margin-top: 1.5rem;
+  padding: 1rem 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+/* スマートフォンの幅 */
+@media (max-width: 600px) {
+  .speech {
+    max-width: 100%;
+  }
+
+  .avatar {
+    width: 28px;
+    height: 28px;
+  }
+
+  .form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .email {
+    display: none;
+  }
+}

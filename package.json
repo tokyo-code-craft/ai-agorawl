@@ -6,18 +6,21 @@
     "engine",
     "app/api",
     "app/realtime",
+    "app/web",
     "infra",
     "tools/start-debate",
     "tools/analyze-debate",
     "tools/call-api"
   ],
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json",
-    "test": "npm test -w @agorawl/engine -w @agorawl/api -w @agorawl/realtime -w @agorawl/analyze-debate",
+    "typecheck": "tsc -p tsconfig.json && tsc -p app/web/tsconfig.json",
+    "test": "npm test -w @agorawl/engine -w @agorawl/api -w @agorawl/realtime -w @agorawl/web -w @agorawl/analyze-debate",
     "cdk": "npm run cdk -w @agorawl/infra --",
     "start-debate": "npm start -w @agorawl/start-debate --",
     "analyze-debate": "npm start -w @agorawl/analyze-debate --",
-    "call-api": "npm start -w @agorawl/call-api --"
+    "call-api": "npm start -w @agorawl/call-api --",
+    "build:web": "npm run build -w @agorawl/web",
+    "dev:web": "npm run dev -w @agorawl/web"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

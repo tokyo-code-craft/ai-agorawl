@@ -96,7 +96,7 @@
 
 | 項目 | 内容 |
 |---|---|
-| 許可するオリジン | 開発用の `http://localhost:5173`(Viteの既定)と、SPAを配信するCloudFrontのドメイン(WebStackを作るときに足す) |
+| 許可するオリジン | 開発用の `http://localhost:5173`(Viteの既定)と、SPAを配信するCloudFrontのドメイン(HostingStack) |
 | 許可するヘッダー | `Authorization`、`Content-Type` |
 | 許可するメソッド | `GET`、`POST` |
 
@@ -148,14 +148,77 @@
 | ログイン画面 | Cognitoのマネージドログイン画面。SPAは自前のログイン画面を持たず、パスワードを扱わない |
 | 方式 | OAuth 2.0 の認可コードと PKCE。アプリクライアントはクライアントシークレットを持たない |
 | スコープ | `openid`、`email`、`profile` |
-| コールバックとサインアウトのURL | 開発用の `http://localhost:5173/` と、CloudFrontのドメイン(WebStackを作るときに足す) |
+| コールバックとサインアウトのURL | 開発用の `http://localhost:5173/` と、CloudFrontのドメイン(HostingStack。`https://<ドメイン>/`) |
 | ドメイン | Cognitoのドメイン(接頭辞は `agorawl-<AWSアカウントID>`。リージョン内で重複しないようにする) |
 | ユーザーの作成 | 管理者がAWS CLIで作る(`aws cognito-idp admin-create-user` など) |
 | WebSocketのオーソライザー | `$connect` のLambdaオーソライザーが、アクセストークンをCognitoの公開鍵(JWKS)で検証する。署名、期限、`token_use` が `access`、`client_id` がアプリクライアントのIDであることを確かめる。通らなければ接続を拒む |
 | 動作確認用のトークン | 画面なしで確かめるため、アプリクライアントで管理者用のパスワード認証(`ADMIN_USER_PASSWORD_AUTH`)も許可する。AWSの認証情報を持つ人だけが使える。動作確認用CLI(`tools/call-api`)が使う |
+| SPAのログインの処理 | ライブラリ `oidc-client-ts` を使う(認可コードとPKCE、トークンの保管と更新)。セキュリティに関わる部分を自前で書かない |
+
+## 画面(SPA)
+
+`app/web/`。React + Vite + TypeScript。画面の切り替えは `react-router`。
+
+### 画面の一覧
+
+| 画面 | パス | 内容 |
+|---|---|---|
+| 議論の一覧 | `/` | 新しい順(`GET /debates`)。1件ごとに、テーマ、2つの立場、状態(議論中・終了・失敗)、勝者(判定があれば)、作成日時。下まで読むと続きを読む(`nextCursor`)。議論の作成への入口を置く |
+| 議論の作成 | `/new` | テーマ、先攻の立場、後攻の立場、ターン数(4〜50の偶数から選ぶ。既定は10)を入れて作る(`POST /debates`)。検証の違反は、APIの `errors` をそのまま見せる。作ったら、その議論の画面へ移る |
+| 議論の画面 | `/debates/{debateId}` | 発言をターン順に並べる(→「議論の画面」) |
+| ログイン後の戻り先 | `/`(コールバック) | Cognitoから戻ったら、トークンを受け取り、ログインの前に開いていた画面へ戻る |
+
+- ログインしていなければ、どの画面からもCognitoのログイン画面へ移る。自前のログイン画面は持たない(→「認証」)。
+- 画面の右上に、ログイン中のユーザーのメールアドレスとサインアウトを置く。
+- アクセストークンは `oidc-client-ts` が保管し、期限が近づいたら更新する。HTTP APIの `Authorization` とWebSocketのクエリ `token` に、同じアクセストークンを使う。
+
+### 議論の画面
+
+| 項目 | 内容 |
+|---|---|
+| 見出し | テーマ、先攻と後攻の立場の名前、状態(議論中・終了・失敗)、ターン数 |
+| 発言の並べ方 | チャットのような形。先攻の発言は左、後攻の発言は右に並べ、色を分ける。発言ごとに、ターン、立場の名前、本文、引用した資料の番号。投了・引き分けの発言には印を付ける |
+| 届いた発言 | WebSocketで届いた発言(`message`)を下に足す。`turn` で重複を除き、`turn` の順に並べる |
+| 進行中 | 「議論中」と、次の発言を待っていることを表示する |
+| 終了 | `status` が `running` 以外の `debate` を受け取ったら、`GET /debates/{debateId}` を取り直す(作戦メモを含む全発言と判定を得る)。終了理由と、判定の多数決の勝者を出す |
+| 人格のイラスト | 発言の横に、あとで置けるアイコンの場所を空けておく(→ `05-persona-illustration`) |
+
+- 開いたときは「接続 → 購読 → 履歴取得」の順に行う(→「時系列」)。切断されたら、再接続の方式(→「WebSocket API」)でつなぎ直す。5分ごとに `ping` を送る。
+- 判定の詳細(審判ごとの判定と理由、項目ごとの点数)と、終了後の作戦メモの表示は、この画面に足す(段階4。#38)。
+
+### 見た目
+
+- 簡素で読みやすい見た目にする。色は、先攻と後攻で2色に分ける。
+- スマートフォンの幅でも崩れないようにする。
+- CSSはライブラリを使わずに書く(部品が少なく、依存を増やさないため)。
+
+### 設定(`config.json`)
+
+SPAは、起動時に `/config.json` を読んで、つなぎ先を知る。WebStackがデプロイのときに作って、SPAと一緒に置く。ビルドを環境ごとにやり直さずに済むようにするため。
+
+```json
+{
+  "apiUrl": "https://….execute-api.ap-northeast-1.amazonaws.com",
+  "webSocketUrl": "wss://….execute-api.ap-northeast-1.amazonaws.com/prod",
+  "cognito": { "authority": "https://cognito-idp.ap-northeast-1.amazonaws.com/<ユーザープールID>", "domain": "https://agorawl-….auth.ap-northeast-1.amazoncognito.com", "clientId": "…" }
+}
+```
+
+- 開発用(`npm run dev`、`http://localhost:5173`)では、`app/web/public/config.json` を手元で作って使う(コミットしない)。
+- ログイン後の戻り先とサインアウト後の戻り先は、開いているページのオリジン(`https://<CloudFrontのドメイン>/` か `http://localhost:5173/`)とする。
+
+### 配信(CloudFront)
+
+| 項目 | 内容 |
+|---|---|
+| S3 | 非公開。CloudFrontだけが読める(オリジンアクセスコントロール) |
+| 既定のページ | `index.html` |
+| SPAのパス | S3にないパス(`/debates/…` など)は、`index.html` を返す(画面の切り替えはSPAが行う) |
+| キャッシュ | `index.html` と `config.json` はキャッシュさせない(デプロイの後すぐに新しい版を使うため)。ビルドで名前にハッシュの付くファイルは、長くキャッシュさせる |
+| HTTPS | CloudFrontの既定のドメイン(`….cloudfront.net`)と証明書を使う。独自のドメインは使わない |
 
 ## 検討事項(未決)
 
-- 画面の設計(人格のイラスト表示、判定結果の表示、終了後の作戦メモの表示)。
+- 人格のイラストの表示。
 - ログイン不要の閲覧専用ページ(保存済みの議論の公開)。
 - 公開時の利用上限、テーマ入力の制限。

@@ -11,16 +11,21 @@ import { DEV_WEB_ORIGIN, type AuthStack } from './auth-stack';
 import type { DataStack } from './data-stack';
 import { DEBATE_DEFAULTS } from './debate-defaults';
 import type { EngineStack } from './engine-stack';
+import type { HostingStack } from './hosting-stack';
 
 const REPO_ROOT = path.join(__dirname, '../..');
 
 export interface ApiStackProps extends StackProps {
+  hosting: HostingStack;
   auth: AuthStack;
   data: DataStack;
   engine: EngineStack;
 }
 
 export class ApiStack extends Stack {
+  /** HTTP APIのURL(SPAの config.json に書く) */
+  readonly apiUrl: string;
+
   constructor(scope: Construct, id: string, props: ApiStackProps) {
     super(scope, id, props);
     const { debates, messages } = props.data;
@@ -53,7 +58,7 @@ export class ApiStack extends Stack {
 
     const api = new HttpApi(this, 'Api', {
       corsPreflight: {
-        allowOrigins: [DEV_WEB_ORIGIN],
+        allowOrigins: [DEV_WEB_ORIGIN, props.hosting.webOrigin],
         allowHeaders: ['Authorization', 'Content-Type'],
         allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST],
         maxAge: Duration.hours(1),
@@ -69,6 +74,7 @@ export class ApiStack extends Stack {
       api.addRoutes({ path: routePath, methods: [method], integration, authorizer });
     }
 
-    new CfnOutput(this, 'ApiUrl', { value: api.apiEndpoint });
+    this.apiUrl = api.apiEndpoint;
+    new CfnOutput(this, 'ApiUrl', { value: this.apiUrl });
   }
 }
