@@ -46,6 +46,7 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 - `.github/workflows/` : GitHub Actions(PRの自動レビュー)
 - `video/` : 解説動画の自動生成
 - `docs/` : 仕様の正本
+- `CONTRIBUTING.md` : Issue・PR・ブランチ・コミットの汎用のルール(他のリポジトリでも使える形で書く)
 
 ## 守るべき設計方針
 
@@ -63,6 +64,21 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 - AWSへのデプロイ(`cdk deploy` など)は、ユーザーの指示があるまで実行しない。
 - 認証情報、`.env`、`cdk.out` はコミットしない。
 - 不明点は推測で進めず、ユーザーに確認する。
+
+## Issue と PR
+
+- Issue・PR・ブランチ・コミットは、`CONTRIBUTING.md` のルールに従う。
+- `CONTRIBUTING.md` は汎用のルールとし、このリポジトリ固有の単語や番号を書かない。固有の決まりは、この節に書く。
+- 領域のラベル:
+
+  | ラベル | 領域 |
+  |---|---|
+  | `engine` | 議論エンジン(`engine/`、`docs/03-engine`) |
+  | `app` | HTTP API、配信、画面(`app/`、`docs/04-app`) |
+  | `infra` | CDK、AWSの構成(`infra/`、`docs/01-architecture`) |
+  | `docs` | 仕様や文書の整理そのもの(どの領域にも当てはまらないとき) |
+  | `tools` | 開発用CLI、開発の補助(`tools/`、`.github/` のPRの自動レビューなど) |
+
 - Issueを閉じたら(PRのマージで閉じた場合も、PRなしで閉じた場合も)、そのIssueまでの開発の経緯を、Issue #6(開発の経緯。解説動画のネタ帳)にコメントで書き足す。書き方と目次の更新は、#6 の本文に従う。前回までに書き漏らした分があれば、あわせて書く。
 
 ## コマンド(リポジトリのルートで実行)
@@ -87,3 +103,4 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
   - 「推奨」「未決」の項目を、確定扱いで実装していないか。
   - `engine/` と `app/` が互いのコードを直接参照していないか。`contract/` の変更に `docs/02-data-model/` の更新が伴っているか。
   - 認証情報、`.env`、`cdk.out` が含まれていないか。
+  - Issue・PR・コミットが `CONTRIBUTING.md` のルールに沿っているか。
