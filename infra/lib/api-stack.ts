@@ -12,6 +12,7 @@ import type { DataStack } from './data-stack';
 import { DEBATE_DEFAULTS } from './debate-defaults';
 import type { EngineStack } from './engine-stack';
 import type { HostingStack } from './hosting-stack';
+import type { NotifyStack } from './notify-stack';
 
 const REPO_ROOT = path.join(__dirname, '../..');
 
@@ -20,6 +21,7 @@ export interface ApiStackProps extends StackProps {
   auth: AuthStack;
   data: DataStack;
   engine: EngineStack;
+  notify: NotifyStack;
 }
 
 export class ApiStack extends Stack {
@@ -45,11 +47,17 @@ export class ApiStack extends Stack {
         STATE_MACHINE_ARN: stateMachine.stateMachineArn,
         // モデルはコードに固定せず、設定として渡す
         DEBATE_DEFAULTS: JSON.stringify(DEBATE_DEFAULTS),
+        // 議論の開始の通知(管理者へのメール)。本文に議論の画面のURLを書く
+        NOTIFY_TOPIC_ARN: props.notify.topic.topicArn,
+        WEB_ORIGIN: props.hosting.webOrigin,
       },
     });
+    props.notify.topic.grantPublish(fn);
     debates.grantReadWriteData(fn);
     messages.grantReadData(fn);
     stateMachine.grantStartExecution(fn);
+    // 実行中の議論を数える(同時に実行できる議論は全体で1件)
+    stateMachine.grant(fn, 'states:ListExecutions');
 
     // Cognitoのアクセストークンを検証する(アクセストークンの client_id をアプリクライアントのIDと照らし合わせる)
     const authorizer = new HttpJwtAuthorizer('Cognito', props.auth.userPool.userPoolProviderUrl, {

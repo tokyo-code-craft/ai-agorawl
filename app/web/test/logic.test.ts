@@ -28,9 +28,9 @@ describe('reconnectDelay', () => {
 });
 
 describe('TURN_OPTIONS', () => {
-  it('4〜50の偶数', () => {
+  it('4〜10の偶数(HTTP APIで作れるのは10ターンまで)', () => {
     expect(TURN_OPTIONS[0]).toBe(4);
-    expect(TURN_OPTIONS.at(-1)).toBe(50);
+    expect(TURN_OPTIONS.at(-1)).toBe(10);
     expect(TURN_OPTIONS.every((n) => n % 2 === 0)).toBe(true);
   });
 });

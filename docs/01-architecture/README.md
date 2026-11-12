@@ -40,6 +40,7 @@
 | RealtimeStack | WebSocket API、接続・購読Lambda、配信Lambda(Streamsトリガー) | Auth、Data |
 | WebStack | 中身。ビルドしたSPA(静的なイラストを含む)と、設定ファイル `config.json`(APIのURLなど)をHostingStackのS3に置き、CloudFrontのキャッシュを消す | Hosting、Auth、Api、Realtime |
 | BudgetStack | 費用の通知(AWS Budgets。下の「費用の通知」) | なし |
+| NotifyStack | 管理者への通知用のSNSトピック(メールで送る)。議論の開始の通知(→ `04-app`)に使う | なし |
 
 - 配信の入れ物(HostingStack)と中身(WebStack)を分けるのは、依存を一方向にするため。CognitoとHTTP APIはCloudFrontのドメインを、SPAはAPIのURLを必要とする。入れ物を先に作れば、そのドメインを後のスタックに渡せる。
 - 公開時の変更点は、Cognitoのセルフサインアップ有効化と利用上限の追加のみ。
@@ -80,7 +81,7 @@ AWS Budgets で、月の費用が決めた額を超えたらメールで知ら�
 | 作り方 | CDK の BudgetStack(`AgorawlBudget`)に、予算(`AWS::Budgets::Budget`)を1つ作る | 確定 |
 | 予算 | 月ごと、費用(`COST`)、250ドル | 確定 |
 | 通知 | 月の実績の費用が 50・100・150・200・250 ドルを超えたとき(額で指定。1つの予算に付けられる通知は5つまで) | 確定 |
-| 通知の送り先 | メール。アドレスは手元の設定ファイル `infra/local.json` の `budgetEmail` に書く(手元で作る。コミットしない)。デプロイ時に CDK の context(`-c budgetEmail=…`)を渡したときは、そちらを使う。どちらもないときは BudgetStack を作らない | 確定 |
+| 通知の送り先 | 管理者のメールアドレス。手元の設定ファイル `infra/local.json` の `adminEmail` に書く(手元で作る。コミットしない)。デプロイ時に CDK の context(`-c adminEmail=…`)を渡したときは、そちらを使う。どちらもないときは BudgetStack を作らず、NotifyStack のトピックにメールの送り先を付けない | 確定 |
 | 数える範囲 | アカウント全体の費用(サービス・リージョン・タグで絞らない)。費用の種類は AWS の初期値(税、サポート、クレジット、返金などを含む) | 確定 |
 
 ## 実装時の制約

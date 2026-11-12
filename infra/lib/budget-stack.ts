@@ -10,7 +10,7 @@ const LIMIT_USD = 250;
 const THRESHOLDS_USD = [50, 100, 150, 200, 250];
 
 export interface BudgetStackProps extends StackProps {
-  /** 通知を送るメールアドレス。リポジトリには書かず、CDK の context(budgetEmail)で渡す */
+  /** 通知を送る管理者のメールアドレス。リポジトリには書かず、infra/local.json の adminEmail に書く */
   email: string;
 }
 

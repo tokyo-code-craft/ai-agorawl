@@ -1,5 +1,6 @@
 // 画面の処理のうち、ブラウザや通信に触れない部分(発言のまとめ方、再接続の間隔、表示の言葉)。
 // 仕様: docs/04-app/README.md「画面(SPA)」「WebSocket API」
+import { API_MAX_TURNS } from '@agorawl/api/types';
 import type { Debate, DebaterRole, Message, Positions, Source } from '@agorawl/contract';
 
 /** 発言を turn で重複を除き、turn の順に並べる。同じ turn は後から来たほうで置き換える */
@@ -14,8 +15,8 @@ export function reconnectDelay(attempt: number): number {
   return Math.min(1000 * 2 ** attempt, 30_000);
 }
 
-/** 議論の作成で選べるターン数(4〜50の偶数) */
-export const TURN_OPTIONS = Array.from({ length: 24 }, (_, i) => 4 + i * 2);
+/** 議論の作成で選べるターン数(4〜10の偶数。HTTP APIで作れるのは10ターンまで) */
+export const TURN_OPTIONS = Array.from({ length: (API_MAX_TURNS - 4) / 2 + 1 }, (_, i) => 4 + i * 2);
 export const DEFAULT_TURNS = 10;
 
 const STATUS_LABELS: Record<Debate['status'], string> = { running: '議論中', done: '終了', failed: '失敗' };

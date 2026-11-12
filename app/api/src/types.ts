@@ -51,5 +51,8 @@ export interface ErrorResponse {
 /** POST /debates で maxTurns を省略したときのターン数 */
 export const DEFAULT_MAX_TURNS = 10;
 
+/** HTTP APIで作れる議論のターン数の上限。11ターン以上は開発用CLIでだけ作れる */
+export const API_MAX_TURNS = 10;
+
 /** GET /debates の limit の既定値と上限 */
 export const LIST_LIMIT = { default: 20, max: 50 } as const;

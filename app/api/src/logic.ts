@@ -1,7 +1,10 @@
 // HTTP APIの処理のうち、AWSに触れない部分(入力の検証、一覧の要約、カーソル、作戦メモの除去)。
 // 仕様: docs/04-app/README.md「HTTP API」
 import { LIST_KEY, validateDebateSettings, type Debate, type Judge, type Message, type Participant } from '@agorawl/contract';
-import { DEFAULT_MAX_TURNS, LIST_LIMIT, type DebateSummary } from './types';
+import { API_MAX_TURNS, DEFAULT_MAX_TURNS, LIST_LIMIT, type DebateSummary } from './types';
+
+/** SNSの件名の上限(文字数) */
+const SUBJECT_MAX = 100;
 
 /** 議論の作成で選べないもの。ApiStackが環境変数 DEBATE_DEFAULTS で渡す */
 export interface DebateDefaults {
@@ -61,6 +64,9 @@ export function buildDebate(
     judges: defaults.judges,
   };
   const errors = validateDebateSettings(settings);
+  if (errors.length === 0 && settings.maxTurns > API_MAX_TURNS) {
+    errors.push(`maxTurns は${API_MAX_TURNS}以下にしてください`);
+  }
   if (errors.length > 0) throw new BadRequestError('議論の設定が正しくありません', errors);
 
   return {
@@ -75,6 +81,27 @@ export function buildDebate(
     createdAt: ctx.now,
     listKey: LIST_KEY,
   };
+}
+
+/** 議論の開始の通知(管理者へのメール)の件名と本文。仕様: docs/04-app/README.md「議論の開始の通知」 */
+export function buildStartNotice(d: Debate, webOrigin: string): { subject: string; message: string } {
+  const prefix = '[Agorawl] 議論が始まりました: ';
+  const room = SUBJECT_MAX - prefix.length;
+  // 件名は改行を含められないため、空白にする
+  const theme = d.theme.replace(/\s+/g, ' ');
+  const subject = prefix + (theme.length > room ? `${theme.slice(0, room - 1)}…` : theme);
+  const message = [
+    `テーマ: ${d.theme}`,
+    `先攻: ${d.positions.pro}`,
+    `後攻: ${d.positions.con}`,
+    `ターン数: ${d.maxTurns}`,
+    `作成者: ${d.ownerId}`,
+    `作成の時刻: ${d.createdAt}`,
+    `議論の画面: ${webOrigin}/debates/${d.debateId}`,
+    '',
+    '身に覚えのない議論なら、不正にログインされているおそれがあります。',
+  ].join('\n');
+  return { subject, message };
 }
 
 /** 一覧の1件。判定の詳細は含めず、多数決の勝者だけを持たせる */

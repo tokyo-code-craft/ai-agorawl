@@ -3,6 +3,7 @@ import type { Debate, Message } from '@agorawl/contract';
 import {
   BadRequestError,
   buildDebate,
+  buildStartNotice,
   decodeCursor,
   encodeCursor,
   parseDefaults,
@@ -37,7 +38,21 @@ describe('buildDebate', () => {
       createdAt: '2026-11-12T00:00:00.000Z',
       listKey: 'ALL',
     });
-    expect(buildDebate(body({ theme: 't', positions: { pro: 'a', con: 'b' }, maxTurns: 30 }), DEFAULTS, CTX).maxTurns).toBe(30);
+    expect(buildDebate(body({ theme: 't', positions: { pro: 'a', con: 'b' }, maxTurns: 4 }), DEFAULTS, CTX).maxTurns).toBe(4);
+  });
+
+  it('HTTP APIで作れるのは10ターンまで。12ターン以上は400', () => {
+    expect(buildDebate(body({ theme: 't', positions: { pro: 'a', con: 'b' }, maxTurns: 10 }), DEFAULTS, CTX).maxTurns).toBe(10);
+    for (const maxTurns of [12, 30, 50]) {
+      let caught: unknown;
+      try {
+        buildDebate(body({ theme: 't', positions: { pro: 'a', con: 'b' }, maxTurns }), DEFAULTS, CTX);
+      } catch (e) {
+        caught = e;
+      }
+      expect(caught).toBeInstanceOf(BadRequestError);
+      expect((caught as BadRequestError).errors).toEqual(['maxTurns は10以下にしてください']);
+    }
   });
 
   it('検証の違反は、違反の一覧を持つ BadRequestError', () => {
@@ -63,6 +78,30 @@ describe('buildDebate', () => {
     for (const b of [undefined, '{壊れた', '[]', '"文字列"', 'null']) {
       expect(() => buildDebate(b, DEFAULTS, CTX)).toThrow(BadRequestError);
     }
+  });
+});
+
+describe('buildStartNotice', () => {
+  const d = buildDebate(body({ theme: '虎と熊はどちらが強いか', positions: { pro: '虎派', con: '熊派' } }), DEFAULTS, CTX);
+
+  it('件名にテーマ、本文に立場・ターン数・作成者・時刻・画面のURLを書く', () => {
+    const n = buildStartNotice(d, 'https://example.cloudfront.net');
+    expect(n.subject).toBe('[Agorawl] 議論が始まりました: 虎と熊はどちらが強いか');
+    expect(n.message).toContain('テーマ: 虎と熊はどちらが強いか');
+    expect(n.message).toContain('先攻: 虎派');
+    expect(n.message).toContain('後攻: 熊派');
+    expect(n.message).toContain('ターン数: 10');
+    expect(n.message).toContain('作成者: u1');
+    expect(n.message).toContain('作成の時刻: 2026-11-12T00:00:00.000Z');
+    expect(n.message).toContain('議論の画面: https://example.cloudfront.net/debates/d1');
+  });
+
+  it('件名は100文字までに切り詰め、改行は空白にする', () => {
+    const long = buildDebate(body({ theme: `${'あ'.repeat(50)}\n${'い'.repeat(100)}`, positions: { pro: 'a', con: 'b' } }), DEFAULTS, CTX);
+    const { subject } = buildStartNotice(long, 'https://example.cloudfront.net');
+    expect(subject.length).toBe(100);
+    expect(subject.endsWith('…')).toBe(true);
+    expect(subject).not.toContain('\n');
   });
 });
 
