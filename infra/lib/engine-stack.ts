@@ -68,7 +68,7 @@ export class EngineStack extends Stack {
     );
 
     // 判定Lambdaは verdict を書くため、Debatesの更新権限を持つ
-    const judgeDebate = engineFunction('JudgeDebate', 'judge.ts', Duration.minutes(2));
+    const judgeDebate = engineFunction('JudgeDebate', 'judge.ts', Duration.minutes(5));
     debates.grantReadData(judgeDebate);
     debates.grant(judgeDebate, 'dynamodb:UpdateItem');
     messages.grantReadData(judgeDebate);

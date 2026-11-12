@@ -1,5 +1,5 @@
 // プロンプトの組み立て。仕様: docs/03-engine/prompts.md
-import type { Claim, Debate, DebaterNotes, DebaterRole, Message, Positions, Source } from '@agorawl/contract';
+import type { Claim, Debate, DebaterNotes, DebaterRole, Message, Positions, Rebuttal, Source } from '@agorawl/contract';
 import { sideLabel, sourceLines } from './sources';
 import { isFirstExchangeTurn, isOpeningTurn, STAGE_LABELS, type Stage } from './turn-plan';
 
@@ -213,40 +213,54 @@ export function buildJudgeSystemPrompt(setting: DebateSetting): string {
   return [
     'あなたはディベートの中立な審判です。',
     `テーマ:「${setting.theme}」`,
-    `立場: 先に話す側は「${pro}」、後に話す側は「${con}」`,
+    `立場: 先に話す側(先攻)は「${pro}」、後に話す側(後攻)は「${con}」`,
     '',
     '守ること:',
     '- 先に、下の「主張一覧」にある両者の主張を、1件ずつ0〜10の整数で採点する。点数は、その主張が議論の流れの中で相手の反論を受けてもどれだけ持ちこたえたか。相手の反論に根拠付きで答えられていれば高く、答えられていない反論(答える機会のない反論は除く)が残っていれば低くする。8点以上は持ちこたえた主張、3点以下は崩された主張とみなす。',
-    '- そのうえで、両者の発言を、下の「評価の基準」の4項目で、それぞれ0〜10の整数で採点する。logic と response は、主張ごとの点数も踏まえて採点する。',
+    '- 次に、下の「反論一覧」にある両者の反論を、1件ずつ0〜10の整数で採点する。点数は、その反論が議論の流れの中で相手の主張をどれだけ崩したか。相手が根拠付きで答えられなかった、またははぐらかしたら高く、相手が根拠付きで答えていれば低くする。8点以上は効いた反論、3点以下は効かなかった反論とみなす。',
+    '- 主張一覧・反論一覧にあっても、発言で一度も述べていない項目は0点にする。',
+    '- そのうえで、両者の発言を、下の「評価の基準」の4項目で、それぞれ0〜10の整数で採点する。logic は、主張と反論を通した自分の発言の一貫性で採点し、崩された主張の扱いは主張ごとの点数を踏まえる。response は主張ごとの点数を、rebuttal は反論ごとの点数を踏まえて採点する。evidence は、発言の引用([3] など)を、下の「資料一覧」の要約と出典のURLに照らし合わせて採点する。',
     '- 発言の内容だけで採点する。テーマについてどちらの立場が正しいかでは採点しない。どちらか一方の立場だけに立証の責任を負わせない。',
     `- 発言の順番(「${pro}」側が先に話す)や発言の長さで、有利・不利をつけない。`,
     '- 理由は、側ごとに日本語で200字程度で書く。',
+    '- 主張一覧・反論一覧の項目は、「先攻C1」「後攻R1」のように、先攻・後攻を頭に付けたIDで示す(Cは主張、Rは反論)。理由の文で項目に触れるときも、このIDで書く。',
     '- 出力はJSONのみとする(前置き、説明、コードブロックの記号は書かない)。',
     '',
     ...EVALUATION_CRITERIA,
     '',
-    `出力の形式(pro は「${pro}」側、con は「${con}」側の採点。claims には主張一覧のすべての主張を書く):`,
-    '{"claims":{"pro":[{"id":"C1","score":0}],"con":[{"id":"C1","score":0}]},"pro":{"scores":{"logic":0,"evidence":0,"rebuttal":0,"response":0},"reason":"…"},"con":{"scores":{"logic":0,"evidence":0,"rebuttal":0,"response":0},"reason":"…"}}',
+    `出力の形式(pro は「${pro}」側、con は「${con}」側の採点。claims には主張一覧の、rebuttals には反論一覧のすべての項目を書く):`,
+    '{"claims":{"pro":[{"id":"先攻C1","score":0}],"con":[{"id":"後攻C1","score":0}]},"rebuttals":{"pro":[{"id":"先攻R1","score":0}],"con":[{"id":"後攻R1","score":0}]},"pro":{"scores":{"logic":0,"evidence":0,"rebuttal":0,"response":0},"reason":"…"},"con":{"scores":{"logic":0,"evidence":0,"rebuttal":0,"response":0},"reason":"…"}}',
   ].join('\n');
 }
+
+/** 審判に渡す項目のIDの頭に付ける側の名前(両者とも C1・R1 から番号を振るため。仕様: docs/03-engine/prompts.md「審判」) */
+export const SIDE_PREFIX: Record<DebaterRole, string> = { pro: '先攻', con: '後攻' };
 
 /** 審判に渡す主張(IDと内容だけ。討論者が付けた点数と状態は渡さない) */
 export type JudgeClaim = Pick<Claim, 'id' | 'text'>;
 
+/** 審判に渡す反論(IDと対象と内容だけ。討論者が付けた点数と状態は渡さない) */
+export type JudgeRebuttal = Pick<Rebuttal, 'id' | 'target' | 'text'>;
+
 /**
  * 審判は第三者のため、話者は「週休3日制側」のように書く。
- * 主張一覧は、各側の最終の主張をIDと内容だけで並べる(仕様: docs/03-engine/prompts.md「審判」)
+ * 主張一覧・反論一覧は、各側の最終の項目を、討論者の点数と状態を除いて並べる(仕様: docs/03-engine/prompts.md「審判」)
  */
 export function buildJudgeUserMessage(
   history: HistoryItem[],
   sources: Source[],
   positions: Positions,
   claims: Record<DebaterRole, JudgeClaim[]>,
+  rebuttals: Record<DebaterRole, JudgeRebuttal[]>,
 ): string {
   const last = history.at(-1);
   const claimLines = (role: DebaterRole) => [
     `${sideLabel(role, positions)}:`,
-    ...(claims[role].length ? claims[role].map((c) => `${c.id}: ${c.text}`) : ['(なし)']),
+    ...(claims[role].length ? claims[role].map((c) => `${SIDE_PREFIX[role]}${c.id}: ${c.text}`) : ['(なし)']),
+  ];
+  const rebuttalLines = (role: DebaterRole) => [
+    `${sideLabel(role, positions)}:`,
+    ...(rebuttals[role].length ? rebuttals[role].map((r) => `${SIDE_PREFIX[role]}${r.id}(対象: ${r.target}): ${r.text}`) : ['(なし)']),
   ];
   return [
     ...historyLines(history, positions),
@@ -257,6 +271,10 @@ export function buildJudgeUserMessage(
     '主張一覧:',
     ...claimLines('pro'),
     ...claimLines('con'),
+    '',
+    '反論一覧:',
+    ...rebuttalLines('pro'),
+    ...rebuttalLines('con'),
     '',
     // 答える機会のない反論(最後の発言の反論)を、審判が取り違えないようにする
     ...(last ? [`議論の最後の発言は、ターン${last.turn}の${sideLabel(last.role, positions)}の発言です。`] : []),

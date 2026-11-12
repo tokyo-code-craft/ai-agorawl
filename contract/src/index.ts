@@ -58,11 +58,11 @@ export interface Debate {
 export const CRITERIA = ['logic', 'evidence', 'rebuttal', 'response'] as const;
 export type Criterion = (typeof CRITERIA)[number];
 
-/** 審判による、主張1件の点数 */
+/** 審判による、作戦メモの項目(主張または反論)1件の点数 */
 export interface ClaimJudgment {
-  /** 作戦メモの主張のID */
+  /** 作戦メモの主張・反論のID */
   id: string;
-  /** 0〜10の整数。8以上は持ちこたえた、3以下は崩された主張とみなす */
+  /** 0〜10の整数。主張は8以上を持ちこたえた・3以下を崩された、反論は8以上を効いた・3以下を効かなかったとみなす */
   score: number;
 }
 
@@ -75,6 +75,8 @@ export interface SideJudgment {
   reason: string;
   /** 主張ごとの点数。その側の最終の主張一覧のすべての主張について持つ。この項目を加える前に判定した議論は持たない */
   claims?: ClaimJudgment[];
+  /** 反論ごとの点数。その側の最終の反論一覧(議論の最後の発言で初めて足した反論を除く)について持つ。この項目を加える前に判定した議論は持たない */
+  rebuttals?: ClaimJudgment[];
 }
 
 /** 審判1人の判定結果 */
@@ -92,6 +94,8 @@ export interface Judgment {
 export interface Verdict {
   /** 審判ごとの結果。judges と同じ順 */
   judgments: Judgment[];
+  /** 議論の勝者。審判ごとの winner の多数決(過半数がなければ draw)。この項目を加える前に判定した議論は持たない */
+  winner?: DebaterRole | 'draw';
 }
 
 /** 資料一覧の1件(Web検索の結果) */
