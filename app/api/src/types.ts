@@ -1,0 +1,55 @@
+// HTTP APIのリクエストと応答の形。SPA(app/web)もこの型を使う。仕様: docs/04-app/README.md「HTTP API」
+import type { Debate, DebaterRole, Message, Positions } from '@agorawl/contract';
+
+/** POST /debates の本文 */
+export interface CreateDebateRequest {
+  theme: string;
+  positions: Positions;
+  /** 省略時は DEFAULT_MAX_TURNS */
+  maxTurns?: number;
+}
+
+/** POST /debates の応答(201) */
+export interface CreateDebateResponse {
+  debateId: string;
+}
+
+/** GET /debates の一覧の1件 */
+export interface DebateSummary {
+  debateId: string;
+  theme: string;
+  positions: Positions;
+  status: Debate['status'];
+  maxTurns: number;
+  createdAt: string;
+  endReason?: Debate['endReason'];
+  concededBy?: DebaterRole;
+  /** 判定の多数決の勝者(判定があるときのみ) */
+  winner?: DebaterRole | 'draw';
+}
+
+/** GET /debates の応答 */
+export interface ListDebatesResponse {
+  items: DebateSummary[];
+  /** 続きがあるときのみ。次の呼び出しの cursor にそのまま渡す */
+  nextCursor?: string;
+}
+
+/** GET /debates/{debateId} の応答。議論が running の間、発言は notes を持たない */
+export interface GetDebateResponse {
+  debate: Omit<Debate, 'listKey'>;
+  messages: Message[];
+}
+
+/** エラーの応答(400・404・500) */
+export interface ErrorResponse {
+  message: string;
+  /** 検証の違反の一覧(400のときのみ) */
+  errors?: string[];
+}
+
+/** POST /debates で maxTurns を省略したときのターン数 */
+export const DEFAULT_MAX_TURNS = 10;
+
+/** GET /debates の limit の既定値と上限 */
+export const LIST_LIMIT = { default: 20, max: 50 } as const;

@@ -16,6 +16,9 @@ export interface EngineStackProps extends StackProps {
 }
 
 export class EngineStack extends Stack {
+  /** HTTP API(ApiStack)が議論を始めるときに起動する */
+  readonly stateMachine: StateMachine;
+
   constructor(scope: Construct, id: string, props: EngineStackProps) {
     super(scope, id, props);
     const { debates, messages } = props.data;
@@ -73,7 +76,7 @@ export class EngineStack extends Stack {
     debates.grant(judgeDebate, 'dynamodb:UpdateItem');
     messages.grantReadData(judgeDebate);
 
-    const stateMachine = new StateMachine(this, 'Debate', {
+    const stateMachine = (this.stateMachine = new StateMachine(this, 'Debate', {
       stateMachineType: StateMachineType.STANDARD,
       definitionBody: DefinitionBody.fromString(JSON.stringify(buildDebateDefinition())),
       definitionSubstitutions: {
@@ -81,7 +84,7 @@ export class EngineStack extends Stack {
         GenerateTurnFunction: generateTurn.functionArn,
         JudgeFunction: judgeDebate.functionArn,
       },
-    });
+    }));
     debates.grant(stateMachine, 'dynamodb:UpdateItem');
     generateTurn.grantInvoke(stateMachine);
     judgeDebate.grantInvoke(stateMachine);

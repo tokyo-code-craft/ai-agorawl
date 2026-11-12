@@ -1,0 +1,133 @@
+// HTTP APIの処理のうち、AWSに触れない部分(入力の検証、一覧の要約、カーソル、作戦メモの除去)。
+// 仕様: docs/04-app/README.md「HTTP API」
+import { LIST_KEY, validateDebateSettings, type Debate, type Judge, type Message, type Participant } from '@agorawl/contract';
+import { DEFAULT_MAX_TURNS, LIST_LIMIT, type DebateSummary } from './types';
+
+/** 議論の作成で選べないもの。ApiStackが環境変数 DEBATE_DEFAULTS で渡す */
+export interface DebateDefaults {
+  participants: Participant[];
+  judges: Judge[];
+}
+
+/** 本文の誤り(400で返す) */
+export class BadRequestError extends Error {
+  constructor(
+    message: string,
+    readonly errors: string[] = [],
+  ) {
+    super(message);
+    this.name = 'BadRequestError';
+  }
+}
+
+/** 環境変数 DEBATE_DEFAULTS(JSON)を読む */
+export function parseDefaults(json: string | undefined): DebateDefaults {
+  if (!json) throw new Error('DEBATE_DEFAULTS が設定されていません');
+  const v = JSON.parse(json) as Partial<DebateDefaults>;
+  if (!Array.isArray(v.participants) || !Array.isArray(v.judges)) {
+    throw new Error('DEBATE_DEFAULTS は participants と judges の配列を持つJSONにしてください');
+  }
+  return { participants: v.participants, judges: v.judges };
+}
+
+/**
+ * POST /debates の本文を読み、既定値と合わせて検証し、Debatesに保存する項目を作る。
+ * 違反があれば BadRequestError(何も保存しない)
+ */
+export function buildDebate(
+  body: string | undefined,
+  defaults: DebateDefaults,
+  ctx: { debateId: string; ownerId: string; now: string },
+): Debate {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(body ?? '');
+  } catch {
+    throw new BadRequestError('本文をJSONとして読めません');
+  }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw new BadRequestError('本文はオブジェクトにしてください');
+  }
+  const r = raw as Record<string, unknown>;
+  const positions = typeof r.positions === 'object' && r.positions !== null ? (r.positions as Record<string, unknown>) : {};
+  const settings = {
+    theme: typeof r.theme === 'string' ? r.theme : '',
+    positions: {
+      pro: typeof positions.pro === 'string' ? positions.pro : '',
+      con: typeof positions.con === 'string' ? positions.con : '',
+    },
+    maxTurns: r.maxTurns === undefined ? DEFAULT_MAX_TURNS : (r.maxTurns as number),
+    participants: defaults.participants,
+    judges: defaults.judges,
+  };
+  const errors = validateDebateSettings(settings);
+  if (errors.length > 0) throw new BadRequestError('議論の設定が正しくありません', errors);
+
+  return {
+    debateId: ctx.debateId,
+    ownerId: ctx.ownerId,
+    theme: settings.theme.trim(),
+    positions: { pro: settings.positions.pro.trim(), con: settings.positions.con.trim() },
+    status: 'running',
+    participants: settings.participants,
+    judges: settings.judges,
+    maxTurns: settings.maxTurns,
+    createdAt: ctx.now,
+    listKey: LIST_KEY,
+  };
+}
+
+/** 一覧の1件。判定の詳細は含めず、多数決の勝者だけを持たせる */
+export function toSummary(d: Debate): DebateSummary {
+  return {
+    debateId: d.debateId,
+    theme: d.theme,
+    positions: d.positions,
+    status: d.status,
+    maxTurns: d.maxTurns,
+    createdAt: d.createdAt,
+    ...(d.endReason ? { endReason: d.endReason } : {}),
+    ...(d.concededBy ? { concededBy: d.concededBy } : {}),
+    ...(d.verdict?.winner ? { winner: d.verdict.winner } : {}),
+  };
+}
+
+/** GET /debates の limit を読む(1〜50、省略時20) */
+export function parseLimit(v: string | undefined): number {
+  if (v === undefined) return LIST_LIMIT.default;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 1 || n > LIST_LIMIT.max) {
+    throw new BadRequestError(`limit は1〜${LIST_LIMIT.max}の整数にしてください`);
+  }
+  return n;
+}
+
+/** DynamoDBの続きの位置(LastEvaluatedKey)を、意味を持たない文字列にする */
+export function encodeCursor(key: Record<string, unknown> | undefined): string | undefined {
+  return key ? Buffer.from(JSON.stringify(key), 'utf8').toString('base64url') : undefined;
+}
+
+/** encodeCursor の逆。正しく読めなければ BadRequestError */
+export function decodeCursor(cursor: string | undefined): Record<string, unknown> | undefined {
+  if (cursor === undefined) return undefined;
+  try {
+    const v = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as unknown;
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new Error();
+    return v as Record<string, unknown>;
+  } catch {
+    throw new BadRequestError('cursor が正しくありません');
+  }
+}
+
+/** 議論の応答から listKey を除く */
+export function withoutListKey(d: Debate): Omit<Debate, 'listKey'> {
+  const { listKey: _listKey, ...rest } = d;
+  return rest;
+}
+
+/** 議論が running の間は、作戦メモ(notes)を除く。作戦メモは議論の終了後に開示する */
+export function visibleMessages(messages: Message[], status: Debate['status']): Message[] {
+  const sorted = [...messages].sort((a, b) => a.turn - b.turn);
+  if (status !== 'running') return sorted;
+  return sorted.map(({ notes: _notes, ...rest }) => rest);
+}

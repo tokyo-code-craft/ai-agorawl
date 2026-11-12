@@ -1,0 +1,74 @@
+// HTTP API。仕様: docs/04-app/README.md「HTTP API」
+import * as path from 'node:path';
+import { CfnOutput, Duration, Stack, type StackProps } from 'aws-cdk-lib';
+import { CorsHttpMethod, HttpApi, HttpMethod } from 'aws-cdk-lib/aws-apigatewayv2';
+import { HttpJwtAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
+import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import { Runtime } from 'aws-cdk-lib/aws-lambda';
+import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
+import type { Construct } from 'constructs';
+import { DEV_WEB_ORIGIN, type AuthStack } from './auth-stack';
+import type { DataStack } from './data-stack';
+import { DEBATE_DEFAULTS } from './debate-defaults';
+import type { EngineStack } from './engine-stack';
+
+const REPO_ROOT = path.join(__dirname, '../..');
+
+export interface ApiStackProps extends StackProps {
+  auth: AuthStack;
+  data: DataStack;
+  engine: EngineStack;
+}
+
+export class ApiStack extends Stack {
+  constructor(scope: Construct, id: string, props: ApiStackProps) {
+    super(scope, id, props);
+    const { debates, messages } = props.data;
+    const { stateMachine } = props.engine;
+
+    const fn = new NodejsFunction(this, 'Http', {
+      entry: path.join(REPO_ROOT, 'app/api/src/http.ts'),
+      handler: 'handler',
+      runtime: Runtime.NODEJS_24_X,
+      timeout: Duration.seconds(10),
+      memorySize: 512,
+      projectRoot: REPO_ROOT,
+      depsLockFilePath: path.join(REPO_ROOT, 'package-lock.json'),
+      environment: {
+        DEBATES_TABLE: debates.tableName,
+        MESSAGES_TABLE: messages.tableName,
+        STATE_MACHINE_ARN: stateMachine.stateMachineArn,
+        // モデルはコードに固定せず、設定として渡す
+        DEBATE_DEFAULTS: JSON.stringify(DEBATE_DEFAULTS),
+      },
+    });
+    debates.grantReadWriteData(fn);
+    messages.grantReadData(fn);
+    stateMachine.grantStartExecution(fn);
+
+    // Cognitoのアクセストークンを検証する(アクセストークンの client_id をアプリクライアントのIDと照らし合わせる)
+    const authorizer = new HttpJwtAuthorizer('Cognito', props.auth.userPool.userPoolProviderUrl, {
+      jwtAudience: [props.auth.webClient.userPoolClientId],
+    });
+
+    const api = new HttpApi(this, 'Api', {
+      corsPreflight: {
+        allowOrigins: [DEV_WEB_ORIGIN],
+        allowHeaders: ['Authorization', 'Content-Type'],
+        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST],
+        maxAge: Duration.hours(1),
+      },
+    });
+    const integration = new HttpLambdaIntegration('HttpIntegration', fn);
+    const routes: [HttpMethod, string][] = [
+      [HttpMethod.POST, '/debates'],
+      [HttpMethod.GET, '/debates'],
+      [HttpMethod.GET, '/debates/{debateId}'],
+    ];
+    for (const [method, routePath] of routes) {
+      api.addRoutes({ path: routePath, methods: [method], integration, authorizer });
+    }
+
+    new CfnOutput(this, 'ApiUrl', { value: api.apiEndpoint });
+  }
+}
