@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { DebateSummary } from '@agorawl/api/types';
 import { useServices } from '../context';
-import { formatDateTime, statusLabel, winnerLabel } from '../logic';
+import { JumpButtons } from '../components/JumpButtons';
+import { formatDateTime, positionsOf, statusLabel } from '../logic';
 
 export function DebateList() {
   const { api } = useServices();
@@ -36,8 +37,10 @@ export function DebateList() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <h1>議論の一覧</h1>
+      <div className="page-head sticky">
+        <h1>
+          議論の一覧 <span className="count">{items.length}件{hasMore ? '(続きあり)' : ''}</span>
+        </h1>
         <Link className="button primary" to="/new">
           議論を始める
         </Link>
@@ -48,15 +51,20 @@ export function DebateList() {
           <li key={d.debateId}>
             <Link to={`/debates/${d.debateId}`} className="debate-card">
               <div className="debate-card-theme">{d.theme}</div>
-              <div className="debate-card-positions">
-                <span className="side pro">{d.positions.pro}</span>
-                <span className="vs">対</span>
-                <span className="side con">{d.positions.con}</span>
+              <div className="matchup compact">
+                <div className="matchup-side pro">
+                  <span className="matchup-role">先攻</span>
+                  <span className="matchup-name">{positionsOf(d).pro}</span>
+                </div>
+                <span className="matchup-vs">VS</span>
+                <div className="matchup-side con">
+                  <span className="matchup-role">後攻</span>
+                  <span className="matchup-name">{positionsOf(d).con}</span>
+                </div>
               </div>
-              <div className="debate-card-meta">
-                <span className={`status ${d.status}`}>{statusLabel(d.status)}</span>
-                {winnerLabel(d) && <span className="winner">{winnerLabel(d)}</span>}
-                <span className="date">{formatDateTime(d.createdAt)}</span>
+              <div className="head-chips">
+                <span className={`chip status ${d.status}`}>{statusLabel(d.status)}</span>
+                <span className="chip">{formatDateTime(d.createdAt)}</span>
               </div>
             </Link>
           </li>
@@ -68,6 +76,12 @@ export function DebateList() {
           {loading ? '読み込み中…' : 'もっと見る'}
         </button>
       )}
+      <JumpButtons
+        targets={[
+          { label: '↑ 先頭へ', to: 'top' },
+          { label: '↓ 一番下へ', to: 'bottom' },
+        ]}
+      />
     </main>
   );
 }

@@ -1,9 +1,14 @@
 // 議論の画面。先攻を左、後攻を右に並べ、届いた発言を下に足す。仕様: docs/04-app/README.md「議論の画面」
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { DebaterNotes } from '@agorawl/contract';
 import { Link, useParams } from 'react-router';
 import { useServices } from '../context';
-import { endReasonLabel, formatDateTime, speakerLabel, statusLabel, winnerLabel } from '../logic';
+import { JumpButtons } from '../components/JumpButtons';
+import { collectSources, endReasonLabel, formatDateTime, positionsOf, scrollBehavior, speakerLabel, stageLabel, statusLabel, winnerLabel } from '../logic';
 import { useDebateStream } from '../useDebateStream';
+import { claimStatusLabel, ID_LEGEND, rebuttalStatusLabel } from '../verdict';
+import { Citations, SourcesSection, TextWithCitations } from './Sources';
+import { Clamp, VerdictSection } from './VerdictSection';
 
 export function DebateView() {
   const { debateId = '' } = useParams();
@@ -11,11 +16,22 @@ export function DebateView() {
   const deps = useMemo(() => ({ api, auth, webSocketUrl: config.webSocketUrl }), [api, auth, config.webSocketUrl]);
   const { debate, messages, live, error } = useDebateStream(debateId, deps);
   const bottom = useRef<HTMLDivElement>(null);
+  const sources = useMemo(() => collectSources(messages), [messages]);
+  const sourceById = useMemo(() => new Map(sources.map((s) => [s.id, s])), [sources]);
+  // 作戦メモを開いている発言のターン
+  const [openNotes, setOpenNotes] = useState<Set<number>>(new Set());
+  const toggleNotes = (turn: number) =>
+    setOpenNotes((cur) => {
+      const next = new Set(cur);
+      if (next.has(turn)) next.delete(turn);
+      else next.add(turn);
+      return next;
+    });
 
-  // 新しい発言が届いたら、下までスクロールする
+  // 進行中は、新しい発言が届いたら下までスクロールする(終わった議論は上から読めるようにする)
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-  }, [messages.length]);
+    if (debate?.status === 'running') bottom.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'end' });
+  }, [messages.length, debate?.status]);
 
   if (error && !debate) {
     return (
@@ -28,27 +44,34 @@ export function DebateView() {
   if (!debate) return <main className="page muted">読み込み中…</main>;
 
   const running = debate.status === 'running';
-  const result = winnerLabel({ ...debate, winner: debate.verdict?.winner });
+  const positions = positionsOf(debate);
+  const result = winnerLabel({ ...debate, positions, winner: debate.verdict?.winner });
 
   return (
     <main className="page">
+      <Link to="/" className="back">
+        ← 一覧へ
+      </Link>
       <div className="debate-head">
-        <Link to="/" className="back">
-          ← 一覧へ
-        </Link>
-        <h1>{debate.theme}</h1>
-        <div className="debate-card-positions">
-          <span className="side pro">先攻 {debate.positions.pro}</span>
-          <span className="vs">対</span>
-          <span className="side con">後攻 {debate.positions.con}</span>
+        <h1 className="debate-title">{debate.theme}</h1>
+        <div className="matchup">
+          <div className="matchup-side pro">
+            <span className="matchup-role">先攻</span>
+            <span className="matchup-name">{positions.pro}</span>
+          </div>
+          <span className="matchup-vs">VS</span>
+          <div className="matchup-side con">
+            <span className="matchup-role">後攻</span>
+            <span className="matchup-name">{positions.con}</span>
+          </div>
         </div>
-        <div className="debate-card-meta">
-          <span className={`status ${debate.status}`}>{statusLabel(debate.status)}</span>
-          <span>
+        <div className="head-chips">
+          <span className={`chip status ${debate.status}`}>{statusLabel(debate.status)}</span>
+          <span className="chip">
             {messages.filter((m) => m.role === 'pro' || m.role === 'con').length} / {debate.maxTurns}ターン
           </span>
-          <span className="date">{formatDateTime(debate.createdAt)}</span>
-          {running && <span className={`live ${live ? 'on' : 'off'}`}>{live ? '● 接続中' : '○ 再接続中…'}</span>}
+          <span className="chip">{formatDateTime(debate.createdAt)}</span>
+          {running && <span className={`chip live ${live ? 'on' : 'off'}`}>{live ? '● 接続中' : '○ 再接続中…'}</span>}
         </div>
       </div>
 
@@ -59,17 +82,34 @@ export function DebateView() {
             <div className="avatar" aria-hidden="true" />
             <div className="bubble">
               <div className="speech-head">
-                <span className="turn">ターン{m.turn}</span>
-                <span className="speaker">{speakerLabel(m.role, debate.positions)}</span>
+                <span className="turn-label">
+                  ターン{m.turn}・{stageLabel(m)}
+                </span>
+                <span className="speaker">{speakerLabel(m.role, positions)}</span>
                 {m.conceded && <span className="mark">投了</span>}
                 {m.exhausted && <span className="mark">引き分け</span>}
               </div>
-              <div className="speech-body">{m.content}</div>
-              {m.citations?.length ? <div className="citations">引用: {m.citations.map((n) => `[${n}]`).join(' ')}</div> : null}
+              <div className="speech-body">
+                <TextWithCitations text={m.content} sources={sourceById} positions={positions} />
+              </div>
+              {m.citations?.length ? (
+                <Citations citations={m.citations} invalid={m.invalidCitations ?? []} sources={sourceById} positions={positions} />
+              ) : null}
+              {/* 作戦メモは議論の終了後だけ(進行中はAPIも返さない) */}
+              {!running && m.notes && (
+                <>
+                  <button type="button" className="button small notes-toggle" onClick={() => toggleNotes(m.turn)}>
+                    {openNotes.has(m.turn) ? '作戦メモを閉じる' : '作戦メモ'}
+                  </button>
+                  {openNotes.has(m.turn) && <NotesView notes={m.notes} />}
+                </>
+              )}
             </div>
           </li>
         ))}
       </ol>
+
+      <SourcesSection sources={sources} positions={positions} />
 
       {running ? (
         <p className="waiting">議論中です。次の発言を待っています…</p>
@@ -77,12 +117,55 @@ export function DebateView() {
         <section className="result">
           <h2>{debate.status === 'failed' ? '議論は途中で止まりました' : '議論が終わりました'}</h2>
           {debate.endReason && <p>終了理由: {endReasonLabel(debate.endReason)}</p>}
-          {result && <p className="winner big">{result}</p>}
+          {/* 判定がある議論は、勝者を判定の節で出す */}
+          {result && !debate.verdict && <p className="winner big">{result}</p>}
           {debate.status === 'done' && debate.endReason === 'maxTurns' && !debate.verdict && <p className="muted">判定を待っています…</p>}
         </section>
       )}
+      {!running && debate.verdict && debate.verdict.judgments.length > 0 && (
+        <VerdictSection verdict={debate.verdict} positions={positions} messages={messages} sources={sourceById} />
+      )}
       {error && <p className="error">{error}</p>}
       <div ref={bottom} />
+
+      {/* どの位置からでも移れるボタン(docs/04-app/README.md「議論の画面」の「移動のボタン」) */}
+      <JumpButtons
+        targets={[
+          { label: '↑ 先頭へ', to: 'top' },
+          ...(debate.verdict && debate.verdict.judgments.length > 0 && !running ? [{ label: '判定へ ↓', to: 'verdict', primary: true }] : []),
+        ]}
+      />
     </main>
+  );
+}
+
+/** その発言の時点の作戦メモ(主張一覧と反論一覧) */
+function NotesView({ notes }: { notes: DebaterNotes }) {
+  return (
+    <div className="notes">
+      <p className="muted small">{ID_LEGEND}</p>
+      <div className="notes-title">主張</div>
+      <ul>
+        {notes.claims.map((c) => (
+          <li key={c.id}>
+            <span className="id">{c.id}</span> <span className="num">{c.score}点</span> <span className="status-cell">{claimStatusLabel(c.status)}</span>{' '}
+            <Clamp text={c.text} />
+          </li>
+        ))}
+      </ul>
+      <div className="notes-title">反論</div>
+      {notes.rebuttals.length === 0 ? (
+        <p className="muted small">なし</p>
+      ) : (
+        <ul>
+          {notes.rebuttals.map((r) => (
+            <li key={r.id}>
+              <span className="id">{r.id}</span> <span className="num">{r.score}点</span>{' '}
+              <span className="status-cell">{rebuttalStatusLabel(r.status)}</span> <Clamp text={`${r.text}(対象: ${r.target})`} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
