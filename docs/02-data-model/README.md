@@ -82,7 +82,7 @@
 |---|---|---|
 | 採用 | 審判の判定結果を `verdict` として構造化データで保存する | 確定 |
 | 保存先 | Debatesの属性 | 確定 |
-| 形 | 審判ごとの結果の配列(`judgments`)を持つマップ。審判を増やしても形が変わらない | 確定 |
+| 形 | 審判ごとの結果の配列(`judgments`)と、多数決の勝者(`winner`)を持つマップ。審判を増やしても形が変わらない | 確定 |
 | 判定中の `status` | 増やさない。判定中も `running` のまま | 確定 |
 | 作られる場合 | 最大ターン数で終わり、`judges` が1件以上あるときのみ(→ `03-engine`「優劣判定」) | 確定 |
 | 完了通知への掲載 | 完了通知に載せる(→ `04-app`) | 推奨 |
@@ -92,12 +92,13 @@
   "judgments": [
     {
       "modelId": "…",
-      "pro": { "scores": { "logic": 7, "evidence": 6, "rebuttal": 8, "response": 7 }, "total": 28, "reason": "…", "claims": [ { "id": "C1", "score": 8 } ] },
-      "con": { "scores": { "logic": 6, "evidence": 7, "rebuttal": 6, "response": 5 }, "total": 24, "reason": "…", "claims": [ { "id": "C1", "score": 3 } ] },
+      "pro": { "scores": { "logic": 7, "evidence": 6, "rebuttal": 8, "response": 7 }, "total": 28, "reason": "…", "claims": [ { "id": "C1", "score": 8 } ], "rebuttals": [ { "id": "R1", "score": 6 } ] },
+      "con": { "scores": { "logic": 6, "evidence": 7, "rebuttal": 6, "response": 5 }, "total": 24, "reason": "…", "claims": [ { "id": "C1", "score": 3 } ], "rebuttals": [ { "id": "R1", "score": 2 } ] },
       "winner": "pro",
       "createdAt": "…"
     }
-  ]
+  ],
+  "winner": "pro"
 }
 ```
 
@@ -110,10 +111,10 @@
 | `….total` | 数値 | 4つの基準の合計(0〜40)。エンジンが計算する |
 | `….reason` | 文字列 | 採点の理由 |
 | `….claims` | リスト(マップの配列) | 主張ごとの点数(→ `03-engine`「主張ごとの採点」)。要素は `id`(作戦メモの主張のID)と `score`(0〜10の整数)。その側の最終の主張一覧のすべての主張について持つ。この項目を加える前に判定した議論は持たない |
+| `….rebuttals` | リスト(マップの配列) | 反論ごとの点数(→ `03-engine`「項目ごとの採点」)。要素は `id`(作戦メモの反論のID)と `score`(0〜10の整数)。その側の最終の反論一覧の反論(議論の最後の発言で初めて足した反論を除く)について持つ。この項目を加える前に判定した議論は持たない |
 | `judgments[].winner` | 文字列 | `pro` / `con` / `draw`。合計点から、エンジンが決める |
 | `judgments[].createdAt` | 文字列 | 判定した日時 |
-
-- 複数の審判の結果をまとめた最終的な勝者は、集約方法が決まってから項目を足す(未決)。
+| `winner` | 文字列 | 議論の勝者。`pro` / `con` / `draw`。審判ごとの `winner` の多数決で、エンジンが決める。過半数の審判が同じ勝者を選ばなければ `draw`(→ `03-engine`「優劣判定」)。この項目を加える前に判定した議論は持たない |
 
 ## 属性の型
 

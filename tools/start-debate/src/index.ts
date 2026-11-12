@@ -26,8 +26,12 @@ const PARTICIPANTS: Participant[] = [
   { role: 'con', modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
 ];
 
-// 審判は先攻・後攻と別のモデル(docs/03-engine/README.md「優劣判定」)
-const JUDGES: Judge[] = [{ modelId: 'openai.gpt-oss-120b-1:0' }];
+// 審判は3人。先攻・後攻とも互いとも別の提供元(docs/03-engine/README.md「動作確認用のモデルの組み合わせ」)
+const JUDGES: Judge[] = [
+  { modelId: 'openai.gpt-oss-120b-1:0' },
+  { modelId: 'qwen.qwen3-235b-a22b-2507-v1:0' },
+  { modelId: 'deepseek.v3.2' },
+];
 
 const POLL_INTERVAL_MS = 3000;
 // 見て楽しめる長さにする(docs/03-engine/README.md「動作確認用のモデルの組み合わせ」)。仕組みの検証では30などを指定する
@@ -86,6 +90,7 @@ async function main() {
 
   // 発言を順に表示する(turn で重複を除く)
   let shown = 0;
+  const seen: Message[] = [];
   for (;;) {
     const res = await ddb.send(
       new QueryCommand({
@@ -97,6 +102,7 @@ async function main() {
     );
     for (const m of (res.Items ?? []) as Message[]) {
       if (m.turn !== shown + 1) break;
+      seen.push(m);
       console.log(`── ターン${m.turn} ${label(m.role)}${m.conceded ? '【投了】' : ''}${m.exhausted ? '【引き分け】' : ''}(${m.modelId})`);
       console.log(`${m.content}\n`);
       for (const s of m.sources ?? []) {
@@ -140,7 +146,7 @@ async function main() {
               ? '両者の攻め手が尽きて引き分け'
               : '最大ターン数に到達';
         console.log(`議論が完了しました(終了理由: ${reason})。`);
-        if (d.verdict) console.log(`\n${formatVerdict(d.verdict)}`);
+        if (d.verdict) console.log(`\n${formatVerdict(d.verdict)}\n\n${formatItems(d.verdict, seen)}`);
         return;
       }
     }
@@ -151,7 +157,10 @@ async function main() {
 const CRITERION_LABELS = { logic: '論理', evidence: '根拠', rebuttal: '反論', response: '応答' } as const;
 
 function formatVerdict(verdict: Verdict): string {
-  return verdict.judgments
+  const overall = verdict.winner
+    ? `〔判定〕審判${verdict.judgments.length}人の多数決: ${verdict.winner === 'draw' ? '引き分け' : `${label(verdict.winner)}の勝ち`}\n`
+    : '';
+  return overall + verdict.judgments
     .map((j) => {
       const side = (label: string, s: Verdict['judgments'][number]['pro']) =>
         `  ${label} 合計${s.total}点(${Object.entries(s.scores)
@@ -161,6 +170,22 @@ function formatVerdict(verdict: Verdict): string {
       return [`〔判定〕${j.modelId}: ${winner}`, side(label('pro'), j.pro), side(label('con'), j.con)].join('\n');
     })
     .join('\n');
+}
+
+/** 作戦メモの項目ごとに、討論者の点数と審判ごとの点数を並べる(動作確認用) */
+function formatItems(verdict: Verdict, messages: Message[]): string {
+  const lines = ['〔項目ごとの点数〕討論者 / 審判(judges の順)'];
+  for (const role of ['pro', 'con'] as const) {
+    const notes = [...messages].reverse().find((m) => m.role === role && m.notes)?.notes;
+    if (!notes) continue;
+    const judged = (kind: 'claims' | 'rebuttals', id: string) =>
+      verdict.judgments.map((j) => j[role][kind]?.find((x) => x.id === id)?.score ?? '-').join(' ');
+    lines.push(`  ${label(role)}`);
+    for (const c of notes.claims) lines.push(`    ${c.id} ${c.score} / ${judged('claims', c.id)}  ${c.text.slice(0, 40)}`);
+    // 審判に渡していない反論(議論の最後の発言で初めて足した反論)は「-」になる
+    for (const r of notes.rebuttals) lines.push(`    ${r.id} ${r.score} / ${judged('rebuttals', r.id)}  ${r.text.slice(0, 40)}`);
+  }
+  return lines.join('\n');
 }
 
 const REBUTTAL_STATUS_LABELS = { won: '獲得', pursuing: '追及中', dropped: '断念' } as const;

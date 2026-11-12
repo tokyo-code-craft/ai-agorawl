@@ -202,10 +202,18 @@ describe('審判', () => {
   it('4つの基準と、立場と出力のキーの対応を含む。履歴は立場の名前のラベルで、作戦メモを含まない', () => {
     const p = buildJudgeSystemPrompt(SETTING);
     for (const k of ['logic', 'evidence', 'rebuttal', 'response']) expect(p).toContain(k);
-    expect(p).toContain('立場: 先に話す側は「週休3日制」、後に話す側は「週休2日制」');
-    expect(p).toContain('出力の形式(pro は「週休3日制」側、con は「週休2日制」側の採点。claims には主張一覧のすべての主張を書く)');
+    expect(p).toContain('立場: 先に話す側(先攻)は「週休3日制」、後に話す側(後攻)は「週休2日制」');
+    expect(p).toContain('「先攻C1」「後攻R1」のように、先攻・後攻を頭に付けたIDで示す(Cは主張、Rは反論)。理由の文で項目に触れるときも、このIDで書く。');
+    expect(p).toContain('{"claims":{"pro":[{"id":"先攻C1","score":0}],"con":[{"id":"後攻C1","score":0}]}');
+    expect(p).toContain('出力の形式(pro は「週休3日制」側、con は「週休2日制」側の採点。claims には主張一覧の、rebuttals には反論一覧のすべての項目を書く)');
     expect(p).toContain('先に、下の「主張一覧」にある両者の主張を、1件ずつ0〜10の整数で採点する。');
-    expect(p).toContain('logic と response は、主張ごとの点数も踏まえて採点する。');
+    expect(p).toContain('次に、下の「反論一覧」にある両者の反論を、1件ずつ0〜10の整数で採点する。');
+    expect(p).toContain('発言で一度も述べていない項目は0点にする。');
+    expect(p).toContain('logic は、主張と反論を通した自分の発言の一貫性で採点し、崩された主張の扱いは主張ごとの点数を踏まえる。response は主張ごとの点数を、rebuttal は反論ごとの点数を踏まえて採点する。');
+    expect(p).toContain('evidence は、発言の引用([3] など)を、下の「資料一覧」の要約と出典のURLに照らし合わせて採点する。');
+    // 審判だけの手順なので、討論者には渡さない
+    expect(buildDebaterSystemPrompt('pro', SETTING)).not.toContain('照らし合わせて採点する');
+    expect(p.indexOf('"rebuttals"')).toBeLessThan(p.indexOf('"scores"'));
     expect(p.indexOf('"claims"')).toBeLessThan(p.indexOf('"scores"'));
     expect(p).toContain('どちらか一方の立場だけに立証の責任を負わせない');
     expect(p).toContain('出力はJSONのみ');
@@ -222,9 +230,12 @@ describe('審判', () => {
       [{ id: 1, turn: 1, role: 'pro', query: 'q', text: '要約', urls: [] }],
       POSITIONS,
       { pro: [{ id: 'C1', text: '先攻の主張' }], con: [] },
+      { pro: [], con: [{ id: 'R1', target: '先攻のC1', text: '後攻の反論' }] },
     );
     // 主張一覧はIDと内容だけ。主張がない側は「(なし)」
-    expect(m).toContain(['主張一覧:', '週休3日制側:', 'C1: 先攻の主張', '週休2日制側:', '(なし)'].join('\n'));
+    expect(m).toContain(['主張一覧:', '週休3日制側:', '先攻C1: 先攻の主張', '週休2日制側:', '(なし)'].join('\n'));
+    // 反論一覧はIDと対象と内容だけ
+    expect(m).toContain(['反論一覧:', '週休3日制側:', '(なし)', '週休2日制側:', '後攻R1(対象: 先攻のC1): 後攻の反論'].join('\n'));
     expect(m).toContain('[1] 検索語「q」(ターン1 週休3日制側が検索): 要約 出典: (なし)');
     expect(m).toContain('[ターン1 週休3日制側・立論] 先攻の立論');
     expect(m).toContain('[ターン2 週休2日制側・立論] 後攻の立論');
@@ -233,7 +244,9 @@ describe('審判', () => {
     expect(m).not.toContain('あなた');
     // 答える機会のない反論がどれかを取り違えないよう、最後の発言を明示する
     expect(m).toContain('議論の最後の発言は、ターン4の週休2日制側の発言です。\n議論は最大ターン数で終わりました。');
-    expect(buildJudgeUserMessage([], [], POSITIONS, { pro: [], con: [] })).not.toContain('議論の最後の発言は');
+    expect(buildJudgeUserMessage([], [], POSITIONS, { pro: [], con: [] }, { pro: [], con: [] })).not.toContain(
+      '議論の最後の発言は',
+    );
   });
 
   it('答える機会のない反論は、受けた側の減点にも、出した側の反論の評価にもしない(討論者と審判で同じ文)', () => {
