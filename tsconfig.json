@@ -20,11 +20,14 @@
     "app/api/test",
     "app/realtime/src",
     "app/realtime/test",
+    "app/auth/src",
+    "app/auth/test",
     "infra/bin",
     "infra/lib",
     "tools/start-debate/src",
     "tools/analyze-debate/src",
     "tools/analyze-debate/test",
-    "tools/call-api/src"
+    "tools/call-api/src",
+    "tools/unlock-user/src"
   ]
 }

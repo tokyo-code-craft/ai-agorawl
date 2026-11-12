@@ -7,18 +7,21 @@
     "app/api",
     "app/realtime",
     "app/web",
+    "app/auth",
     "infra",
     "tools/start-debate",
     "tools/analyze-debate",
-    "tools/call-api"
+    "tools/call-api",
+    "tools/unlock-user"
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p app/web/tsconfig.json",
-    "test": "npm test -w @agorawl/engine -w @agorawl/api -w @agorawl/realtime -w @agorawl/web -w @agorawl/analyze-debate",
+    "test": "npm test -w @agorawl/engine -w @agorawl/api -w @agorawl/realtime -w @agorawl/web -w @agorawl/auth -w @agorawl/analyze-debate",
     "cdk": "npm run cdk -w @agorawl/infra --",
     "start-debate": "npm start -w @agorawl/start-debate --",
     "analyze-debate": "npm start -w @agorawl/analyze-debate --",
     "call-api": "npm start -w @agorawl/call-api --",
+    "unlock-user": "npm start -w @agorawl/unlock-user --",
     "build:web": "npm run build -w @agorawl/web",
     "dev:web": "npm run dev -w @agorawl/web"
   },

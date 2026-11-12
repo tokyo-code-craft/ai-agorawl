@@ -33,14 +33,14 @@
 | スタック | 内容 | 依存 |
 |---|---|---|
 | HostingStack | SPAを配信する入れ物。S3(非公開)+ CloudFront。中身は置かない | なし |
-| AuthStack | Cognito(セルフサインアップ無効、ユーザーは手動作成)。コールバックのURLにCloudFrontのドメインを使う | Hosting |
+| AuthStack | Cognito(セルフサインアップ無効、ユーザーは手動作成)。コールバックのURLにCloudFrontのドメインを使う。ログインのロック(事前認証・事後認証のLambdaと、テーブル LoginAttempts → `04-app`「ログインのロック」) | Hosting、Notify |
 | DataStack | Debates、Messages、Connections | なし |
 | EngineStack | Step Functions、発言生成Lambda、判定Lambda、Bedrock呼び出し権限(Web検索用に `us-east-1` のモデルも含む) | Data |
 | ApiStack | HTTP API、Cognito JWT認可。CORSでCloudFrontのドメインを許可する | Hosting、Auth、Data、Engine |
 | RealtimeStack | WebSocket API、接続・購読Lambda、配信Lambda(Streamsトリガー) | Auth、Data |
 | WebStack | 中身。ビルドしたSPA(静的なイラストを含む)と、設定ファイル `config.json`(APIのURLなど)をHostingStackのS3に置き、CloudFrontのキャッシュを消す | Hosting、Auth、Api、Realtime |
 | BudgetStack | 費用の通知(AWS Budgets。下の「費用の通知」) | なし |
-| NotifyStack | 管理者への通知用のSNSトピック(メールで送る)。議論の開始の通知(→ `04-app`)に使う | なし |
+| NotifyStack | 管理者への通知用のSNSトピック(メールで送る)。議論の開始の通知と、ログインのロックの通知(→ `04-app`)に使う | なし |
 
 - 配信の入れ物(HostingStack)と中身(WebStack)を分けるのは、依存を一方向にするため。CognitoとHTTP APIはCloudFrontのドメインを、SPAはAPIのURLを必要とする。入れ物を先に作れば、そのドメインを後のスタックに渡せる。
 - 公開時の変更点は、Cognitoのセルフサインアップ有効化と利用上限の追加のみ。
