@@ -18,6 +18,8 @@ export class DataStack extends Stack {
     this.debates = new Table(this, 'Debates', {
       partitionKey: { name: 'debateId', type: AttributeType.STRING },
       billingMode: BillingMode.PAY_PER_REQUEST,
+      // 議論の状態の変化(終了、判定の保存)の配信に使う
+      stream: StreamViewType.NEW_IMAGE,
       removalPolicy: REMOVAL_POLICY,
     });
     this.debates.addGlobalSecondaryIndex({

@@ -44,17 +44,22 @@
 |---|---|
 | Step Functions | 進行制御のみ。ターンの順序、繰り返し、終了判定を管理する。Lambdaの15分上限の影響を受けず、失敗したターンだけ再試行できる。種別はStandard。発言生成はLambda経由で行う(→ `03-engine`) |
 | Bedrock | Converse APIで呼ぶ。モデルが違っても同じ呼び出し形式で扱える |
-| DynamoDB Streams | Messagesの変更を検知して配信Lambdaを起動する(下表) |
+| DynamoDB Streams | MessagesとDebatesの変更を検知して配信Lambdaを起動する(下表) |
 
 ### DynamoDB Streams
 
+| 項目 | Messages | Debates |
+|---|---|---|
+| StreamViewType | NEW_IMAGE(発言をそのまま配信できる) | NEW_IMAGE(議論の状態をそのまま配信できる) |
+| イベント | INSERTのみに絞る(フィルタ) | MODIFYのみに絞る(フィルタ。終了、判定の保存など) |
+| 配信するもの | 発言(`message`。作戦メモを除く → `04-app`) | 議論(`debate` → `04-app`) |
+
 | 項目 | 内容 |
 |---|---|
-| StreamViewType | NEW_IMAGE(発言をそのまま配信できる) |
-| イベント | INSERTのみに絞る(フィルタ) |
-| 保持期間 | 24時間。それ以前の欠落分は、Messagesの直接参照で補う |
-| 重複 | Lambdaの再試行で重複し得る。`turn` で排除する |
-| 失敗時 | バッチ単位で再試行され後続が止まるため、再試行上限と失敗時の送信先(SQSなど)を設定する |
+| 保持期間 | 24時間。それ以前の欠落分は、テーブルの直接参照(HTTP APIの履歴取得)で補う |
+| 重複 | Lambdaの再試行で重複し得る。発言は `turn` で、議論は最新の状態で上書きして排除する |
+| 失敗時 | バッチ単位で再試行され後続が止まるため、再試行は2回までとし、失敗したバッチは半分に分けて再試行する。それでも失敗した分はSQS(失敗時の送信先)に送り、後続を止めない |
+| 送信先が切断済み | 配信Lambdaは、GoneExceptionの接続をConnectionsから消す(→ `02-data-model`「Connectionsの `ttl`」) |
 
 ## 実装時の制約
 

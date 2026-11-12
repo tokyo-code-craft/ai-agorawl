@@ -1,9 +1,10 @@
-// 動作確認用CLI: Cognitoのユーザーでトークンを得て、HTTP APIを呼び、応答を表示する。
-// 仕様: docs/04-app/README.md「HTTP API」「認証」(動作確認用のトークン)
+// 動作確認用CLI: Cognitoのユーザーでトークンを得て、HTTP APIを呼び、応答を表示する。WebSocketで議論を購読することもできる。
+// 仕様: docs/04-app/README.md「HTTP API」「WebSocket API」「認証」(動作確認用のトークン)
 // 使い方:
 //   AGORAWL_USER=<メールアドレス> AGORAWL_PASSWORD=<パスワード> npm run call-api -- list [limit] [cursor]
 //   … npm run call-api -- get <議論ID>
 //   … npm run call-api -- create "テーマ" "先攻の立場" "後攻の立場" [maxTurns]
+//   … npm run call-api -- watch <議論ID>   (WebSocketで購読し、届いたメッセージを表示する)
 //   … npm run call-api -- raw <METHOD> <パス> [本文のJSON] [--no-auth | --token <トークン>]   (認証や検証の確認用)
 // 本番スタックには含めない。パスワードはコミットしない。
 import { CloudFormationClient, DescribeStacksCommand } from '@aws-sdk/client-cloudformation';
@@ -11,6 +12,11 @@ import { AdminInitiateAuthCommand, CognitoIdentityProviderClient } from '@aws-sd
 
 async function main() {
   const [command, ...args] = process.argv.slice(2);
+  if (command === 'watch') {
+    if (!args[0]) return usage();
+    const o = await loadStackOutputs(['AgorawlAuth', 'AgorawlRealtime']);
+    return watch(o.WebSocketUrl!, await userToken(o.UserPoolId!, o.UserPoolClientId!), args[0]);
+  }
   const outputs = await loadStackOutputs(['AgorawlAuth', 'AgorawlApi']);
   const apiUrl = outputs.ApiUrl!.replace(/\/$/, '');
 
@@ -79,6 +85,46 @@ async function main() {
   if (!res.ok) process.exitCode = 1;
 }
 
+/**
+ * WebSocketにつないで議論を購読し、届いたメッセージを表示する(仕様: docs/04-app/README.md「WebSocket API」)。
+ * 議論が終わった(status が running 以外の debate が届いた)ら終える
+ */
+function watch(url: string, token: string, debateId: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`${url}?token=${encodeURIComponent(token)}`);
+    const started = Date.now();
+    const elapsed = () => `${Math.round((Date.now() - started) / 1000)}秒`;
+    // 無通信の切断を防ぐため、5分ごとに ping を送る
+    const ping = setInterval(() => ws.send(JSON.stringify({ action: 'ping' })), 5 * 60 * 1000);
+    ws.addEventListener('open', () => {
+      console.log(`[${elapsed()}] 接続しました。購読します: ${debateId}`);
+      ws.send(JSON.stringify({ action: 'subscribe', debateId }));
+    });
+    ws.addEventListener('message', (e) => {
+      const m = JSON.parse(String(e.data)) as { type: string; [k: string]: unknown };
+      if (m.type === 'message') {
+        const msg = m.message as { turn: number; role: string; content: string; notes?: unknown };
+        console.log(`[${elapsed()}] message ターン${msg.turn} ${msg.role}(${msg.content.length}字、作戦メモ${msg.notes ? 'あり' : 'なし'})`);
+      } else if (m.type === 'debate') {
+        const d = m.debate as { status: string; endReason?: string; verdict?: { winner?: string } };
+        console.log(`[${elapsed()}] debate status=${d.status} endReason=${d.endReason ?? '-'} winner=${d.verdict?.winner ?? '-'}`);
+        if (d.status !== 'running') ws.close();
+      } else {
+        console.log(`[${elapsed()}] ${JSON.stringify(m)}`);
+      }
+    });
+    ws.addEventListener('close', (e) => {
+      clearInterval(ping);
+      console.log(`[${elapsed()}] 切断しました(code ${e.code})`);
+      resolve();
+    });
+    ws.addEventListener('error', () => {
+      clearInterval(ping);
+      reject(new Error('WebSocketの接続に失敗しました(トークンが誤っている場合も、ここで失敗します)'));
+    });
+  });
+}
+
 /** 管理者用のパスワード認証(ADMIN_USER_PASSWORD_AUTH)でアクセストークンを得る */
 async function userToken(userPoolId: string, clientId: string): Promise<string> {
   const username = process.env.AGORAWL_USER;
@@ -113,7 +159,7 @@ async function loadStackOutputs(stackNames: string[]): Promise<Record<string, st
 }
 
 function usage(): void {
-  console.error('使い方: npm run call-api -- <list [limit] [cursor] | get <議論ID> | create "テーマ" "先攻の立場" "後攻の立場" [maxTurns] | raw <METHOD> <パス> [本文] [--no-auth | --token <トークン>]>');
+  console.error('使い方: npm run call-api -- <list [limit] [cursor] | get <議論ID> | watch <議論ID> | create "テーマ" "先攻の立場" "後攻の立場" [maxTurns] | raw <METHOD> <パス> [本文] [--no-auth | --token <トークン>]>');
   process.exit(1);
 }
 

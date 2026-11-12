@@ -6,7 +6,7 @@
 
 | テーブル | キー | 主な属性 | 備考 |
 |---|---|---|---|
-| Debates | PK: `debateId` | `ownerId`、`theme`、`positions`、`status`(running / done / failed)、`participants`、`judges`、`maxTurns`、`createdAt`、`listKey`、`endReason`、`concededBy` | 議論1件の設定と状態。エンジンが参照する設定の正本。GSIは `byCreatedAt` |
+| Debates | PK: `debateId` | `ownerId`、`theme`、`positions`、`status`(running / done / failed)、`participants`、`judges`、`maxTurns`、`createdAt`、`listKey`、`endReason`、`concededBy`、`verdict` | 議論1件の設定と状態。エンジンが参照する設定の正本。Streams有効(NEW_IMAGE。状態の変化の配信に使う)。GSIは `byCreatedAt` |
 | Messages | PK: `debateId`、SK: `turn`(数値) | `role`、`modelId`、`content`、`createdAt`、`notes`、`conceded`、`exhausted`、`sources`、`citations`、`invalidCitations` | Streams有効(NEW_IMAGE)。`turn` が表示順と重複排除のキー。GSIなし |
 | Connections | PK: `connectionId` | `debateId`、`userId`、`ttl` | GSIは `byDebateId`。配信先の検索に使う |
 
@@ -148,7 +148,7 @@
 | Messages | `invalidCitations` | リスト(数値の配列) | 引用した番号のうち、資料一覧にないもの。なければ持たない |
 | Messages | `createdAt` | 文字列 | `Debates.createdAt` と同じ形式 |
 | Connections | `connectionId` | 文字列 | API Gatewayが発行する |
-| Connections | `debateId` | 文字列 | 購読時に設定する。購読前は持たない(GSIに載らない) |
+| Connections | `debateId` | 文字列 | 購読時に設定する。購読前は持たない(GSIに載らない)。別の議論を購読すると置き換える(1つの接続で1件) |
 | Connections | `userId` | 文字列 | 接続したユーザーのCognitoユーザーID(`sub`) |
 | Connections | `ttl` | 数値 | 期限(UNIX秒)。下記 |
 

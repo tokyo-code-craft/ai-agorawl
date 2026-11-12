@@ -100,6 +100,43 @@
 | 許可するヘッダー | `Authorization`、`Content-Type` |
 | 許可するメソッド | `GET`、`POST` |
 
+## WebSocket API
+
+| 項目 | 内容 |
+|---|---|
+| 接続 | `wss://…/<ステージ>?token=<Cognitoのアクセストークン>`。ブラウザはハンドシェイクにヘッダーを付けられないため、クエリで渡す |
+| 本文 | JSON(UTF-8)。ブラウザからは `action` で、サーバーからは `type` で種類を示す |
+| 購読の数 | 1つの接続で購読できる議論は1件。別の議論を購読すると置き換える |
+
+### ルート(ブラウザ → サーバー)
+
+| ルート | 本文 | 処理 |
+|---|---|---|
+| `$connect` | なし | クエリの `token` を、Lambdaのオーソライザーで検証する(→「認証」)。通ったら、Connectionsに接続ID・ユーザーID(`sub`)・`ttl` を保存する |
+| `subscribe` | `{ "action": "subscribe", "debateId": "…" }` | 議論が存在すれば、接続に議論IDを紐付け、`subscribed` を返す。存在しなければ `error` を返す |
+| `ping` | `{ "action": "ping" }` | 何もしない。無通信で10分たつと切断されるのを防ぐため、ブラウザが5分ごとに送る |
+| `$disconnect` | なし | Connectionsから接続を消す |
+| `$default` | ほかの本文 | `error` を返す(`action` が誤っている、本文がJSONでない、など) |
+
+### 配信するメッセージ(サーバー → ブラウザ)
+
+| `type` | 本文 | いつ |
+|---|---|---|
+| `subscribed` | `{ "type": "subscribed", "debateId": "…" }` | `subscribe` が通ったとき |
+| `message` | `{ "type": "message", "message": 発言 }` | Messagesに発言が保存されたとき(→ `01-architecture`「DynamoDB Streams」) |
+| `debate` | `{ "type": "debate", "debate": 議論 }` | Debatesの項目が変わったとき(終了、判定の保存など) |
+| `error` | `{ "type": "error", "message": "…" }` | 本文が読めない、`action` が誤っている、議論がない、など |
+
+- `message` の発言は、作戦メモ(`notes`)を除いて送る。発言が保存されるのは議論の進行中だけで、作戦メモは議論の終了後に開示するため(→ `03-engine`「作戦メモ」)。
+- `debate` の議論は、`GET /debates/{debateId}` の `debate` と同じ形(`listKey` を除く。判定結果 `verdict` を含む)。
+- 画面は、`status` が `running` 以外の `debate` を受け取ったら、`GET /debates/{debateId}` を取り直して、作戦メモを含む全発言を得る。
+
+### 再接続(画面で行う)
+
+- 切断されたら、間隔を1秒、2秒、4秒…と倍に延ばして(最大30秒)つなぎ直す。つながったら、間隔を1秒に戻す。
+- つなぎ直したら、「接続 → 購読 → 履歴取得」をやり直し、重複は `turn` で除く(→「時系列」)。
+- 接続の最大寿命(2時間)で切れた場合も、同じようにつなぎ直す。
+
 ## 認証
 
 - Cognito(セルフサインアップ無効、ユーザーは手動作成)をHTTP APIとWebSocket APIの両方に適用する。
@@ -114,12 +151,11 @@
 | コールバックとサインアウトのURL | 開発用の `http://localhost:5173/` と、CloudFrontのドメイン(WebStackを作るときに足す) |
 | ドメイン | Cognitoのドメイン(接頭辞は `agorawl-<AWSアカウントID>`。リージョン内で重複しないようにする) |
 | ユーザーの作成 | 管理者がAWS CLIで作る(`aws cognito-idp admin-create-user` など) |
+| WebSocketのオーソライザー | `$connect` のLambdaオーソライザーが、アクセストークンをCognitoの公開鍵(JWKS)で検証する。署名、期限、`token_use` が `access`、`client_id` がアプリクライアントのIDであることを確かめる。通らなければ接続を拒む |
 | 動作確認用のトークン | 画面なしで確かめるため、アプリクライアントで管理者用のパスワード認証(`ADMIN_USER_PASSWORD_AUTH`)も許可する。AWSの認証情報を持つ人だけが使える。動作確認用CLI(`tools/call-api`)が使う |
 
 ## 検討事項(未決)
 
-- WebSocketのルート名、メッセージ形式。
 - 画面の設計(人格のイラスト表示、判定結果の表示、終了後の作戦メモの表示)。
 - ログイン不要の閲覧専用ページ(保存済みの議論の公開)。
 - 公開時の利用上限、テーマ入力の制限。
-- 接続のping間隔、自動再接続の方式。
