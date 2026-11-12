@@ -7,5 +7,7 @@ Auth、Api、Realtime、Web の各スタックは今後追加する。
 - `lib/data-stack.ts`: Debates、Messages、Connections
 - `lib/engine-stack.ts`: 発言生成Lambda、判定Lambda、Step Functions
 - `lib/debate-definition.ts`: Step Functionsの定義
-- `lib/budget-stack.ts`: 費用の通知(AWS Budgets)。送り先は `local.json`(手元で作る。コミットしない)に書く。例: `{ "budgetEmail": "you@example.com" }`。ないときは作らない
+- `lib/budget-stack.ts`: 費用の通知(AWS Budgets)。管理者のメールアドレスがないときは作らない
+- `lib/notify-stack.ts`: 管理者への通知用のSNSトピック(議論の開始の通知)
+- `local.json`: 管理者のメールアドレス(手元で作る。コミットしない)。例: `{ "adminEmail": "you@example.com" }`
 - 仕様: `docs/01-architecture/README.md`

@@ -2,11 +2,13 @@
 import { randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
-import { SFNClient, StartExecutionCommand } from '@aws-sdk/client-sfn';
+import { ListExecutionsCommand, SFNClient, StartExecutionCommand } from '@aws-sdk/client-sfn';
+import { PublishCommand, SNSClient } from '@aws-sdk/client-sns';
 import { INDEX_NAMES, LIST_KEY, type Debate, type EngineStartInput, type Message } from '@agorawl/contract';
 import {
   BadRequestError,
   buildDebate,
+  buildStartNotice,
   decodeCursor,
   encodeCursor,
   parseDefaults,
@@ -35,6 +37,7 @@ interface HttpResult {
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
 const sfn = new SFNClient({});
+const sns = new SNSClient({});
 
 const env = (name: string) => {
   const v = process.env[name];
@@ -45,6 +48,8 @@ const DEBATES_TABLE = env('DEBATES_TABLE');
 const MESSAGES_TABLE = env('MESSAGES_TABLE');
 const STATE_MACHINE_ARN = env('STATE_MACHINE_ARN');
 const DEFAULTS = parseDefaults(process.env.DEBATE_DEFAULTS);
+const NOTIFY_TOPIC_ARN = env('NOTIFY_TOPIC_ARN');
+const WEB_ORIGIN = env('WEB_ORIGIN');
 
 const json = (statusCode: number, body: unknown): HttpResult => ({
   statusCode,
@@ -79,6 +84,14 @@ async function createDebate(event: HttpEvent): Promise<HttpResult> {
   const body = event.isBase64Encoded && event.body ? Buffer.from(event.body, 'base64').toString('utf8') : event.body;
   const debate = buildDebate(body, DEFAULTS, { debateId: randomUUID(), ownerId, now: new Date().toISOString() });
 
+  // 同時に実行できる議論は全体で1件(docs/04-app/README.md「同時に実行できる議論」)
+  const running = await sfn.send(
+    new ListExecutionsCommand({ stateMachineArn: STATE_MACHINE_ARN, statusFilter: 'RUNNING', maxResults: 1 }),
+  );
+  if ((running.executions ?? []).length > 0) {
+    return error(409, '実行中の議論があります。終わってから作ってください');
+  }
+
   await ddb.send(
     new PutCommand({
       TableName: DEBATES_TABLE,
@@ -107,6 +120,14 @@ async function createDebate(event: HttpEvent): Promise<HttpResult> {
     return error(500, '議論を始められませんでした');
   }
   console.log(JSON.stringify({ created: debate.debateId, ownerId, maxTurns: debate.maxTurns }));
+
+  // 管理者にメールで知らせる。送れなくても議論は続ける(docs/04-app/README.md「議論の開始の通知」)
+  try {
+    const { subject, message } = buildStartNotice(debate, WEB_ORIGIN);
+    await sns.send(new PublishCommand({ TopicArn: NOTIFY_TOPIC_ARN, Subject: subject, Message: message }));
+  } catch (err) {
+    console.error(JSON.stringify({ notifyFailed: debate.debateId, error: String(err) }));
+  }
   return json(201, { debateId: debate.debateId } satisfies CreateDebateResponse);
 }
 
