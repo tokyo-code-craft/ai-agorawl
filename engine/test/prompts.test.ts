@@ -231,5 +231,17 @@ describe('審判', () => {
     expect(m).toContain('[ターン3 週休3日制側・攻防] 先攻の攻防');
     expect(m).toContain('[ターン4 週休2日制側・投了] 後攻の投了');
     expect(m).not.toContain('あなた');
+    // 答える機会のない反論がどれかを取り違えないよう、最後の発言を明示する
+    expect(m).toContain('議論の最後の発言は、ターン4の週休2日制側の発言です。\n議論は最大ターン数で終わりました。');
+    expect(buildJudgeUserMessage([], [], POSITIONS, { pro: [], con: [] })).not.toContain('議論の最後の発言は');
+  });
+
+  it('答える機会のない反論は、受けた側の減点にも、出した側の反論の評価にもしない(討論者と審判で同じ文)', () => {
+    for (const p of [buildJudgeSystemPrompt(SETTING), buildDebaterSystemPrompt('pro', SETTING)]) {
+      expect(p).toContain('- 答える機会のない反論: 議論の最後の発言で出た反論。相手にはもう発言の番がないため、答えられない。');
+      expect(p).toContain('  - 答える機会のない反論は、この項目の評価に入れない。');
+      expect(p).toContain('答える機会のない反論だけを理由に、相手の主張を崩された主張と見なさない。');
+      expect(p).toContain('答えられていない反論(答える機会のない反論は除く)が残っていれば低');
+    }
   });
 });
