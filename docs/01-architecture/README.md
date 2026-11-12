@@ -25,18 +25,20 @@
 
 | スタック | 内容 | 依存 |
 |---|---|---|
-| AuthStack | Cognito(セルフサインアップ無効、ユーザーは手動作成) | なし |
+| HostingStack | SPAを配信する入れ物。S3(非公開)+ CloudFront。中身は置かない | なし |
+| AuthStack | Cognito(セルフサインアップ無効、ユーザーは手動作成)。コールバックのURLにCloudFrontのドメインを使う | Hosting |
 | DataStack | Debates、Messages、Connections | なし |
 | EngineStack | Step Functions、発言生成Lambda、判定Lambda、Bedrock呼び出し権限(Web検索用に `us-east-1` のモデルも含む) | Data |
-| ApiStack | HTTP API、Cognito JWT認可 | Auth、Data、Engine |
+| ApiStack | HTTP API、Cognito JWT認可。CORSでCloudFrontのドメインを許可する | Hosting、Auth、Data、Engine |
 | RealtimeStack | WebSocket API、接続・購読Lambda、配信Lambda(Streamsトリガー) | Auth、Data |
-| WebStack | S3 + CloudFront(SPA、静的なイラスト) | Api、Realtime |
+| WebStack | 中身。ビルドしたSPA(静的なイラストを含む)と、設定ファイル `config.json`(APIのURLなど)をHostingStackのS3に置き、CloudFrontのキャッシュを消す | Hosting、Auth、Api、Realtime |
 
+- 配信の入れ物(HostingStack)と中身(WebStack)を分けるのは、依存を一方向にするため。CognitoとHTTP APIはCloudFrontのドメインを、SPAはAPIのURLを必要とする。入れ物を先に作れば、そのドメインを後のスタックに渡せる。
 - 公開時の変更点は、Cognitoのセルフサインアップ有効化と利用上限の追加のみ。
 - CloudFormationのスタック名は `Agorawl` + 種類(`AgorawlData`、`AgorawlEngine` など)。
 - テーブル名など個々のリソース名はCDKの自動生成に任せ、固定しない。他のスタックやツールからは、スタックの出力(Outputs)で参照する。
 - 開発初期(動作確認の期間)は、テーブルの削除ポリシーをDESTROYにする(`cdk destroy` でデータごと削除される)。本番運用の前に、削除時に残す設定(RETAIN)へ戻す。
-- スタックは Data・Engine → Auth・Api → Realtime → Web の順に作る。画面のない段階(Engine、Api)は、動作確認用CLI(`tools/`)で確かめる。
+- 開発は Data・Engine → Auth・Api → Realtime → Hosting・Web の順に進める(HostingStackを作ってからは、AuthとApiがそのドメインを使う)。画面のない段階(Engine、Api)は、動作確認用CLI(`tools/`)で確かめる。
 
 ## 各サービスの位置づけ
 

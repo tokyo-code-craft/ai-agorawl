@@ -20,6 +20,9 @@ export interface RealtimeStackProps extends StackProps {
 }
 
 export class RealtimeStack extends Stack {
+  /** WebSocketのURL(SPAの config.json に書く) */
+  readonly webSocketUrl: string;
+
   constructor(scope: Construct, id: string, props: RealtimeStackProps) {
     super(scope, id, props);
     const { debates, messages, connections } = props.data;
@@ -86,6 +89,7 @@ export class RealtimeStack extends Stack {
     broadcastFn.addEventSource(new DynamoEventSource(messages, streamOptions('INSERT')));
     broadcastFn.addEventSource(new DynamoEventSource(debates, streamOptions('MODIFY')));
 
-    new CfnOutput(this, 'WebSocketUrl', { value: stage.url });
+    this.webSocketUrl = stage.url;
+    new CfnOutput(this, 'WebSocketUrl', { value: this.webSocketUrl });
   }
 }

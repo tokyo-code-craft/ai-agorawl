@@ -93,8 +93,10 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 - 依存関係のインストール: `npm install`
 - 型チェック: `npm run typecheck`
 - テスト: `npm test`
-- CDKのテンプレート生成(デプロイしない): `npm run cdk -- synth`
-- デプロイ: `npm run cdk -- deploy --all`(ユーザーの指示があるときのみ)
+- 画面(SPA)のビルド: `npm run build:web`(CDKのテンプレート生成とデプロイの前に要る)
+- 画面を手元で動かす: `npm run dev:web`(`http://localhost:5173`。`app/web/public/config.json` を手元で作る。コミットしない)
+- CDKのテンプレート生成(デプロイしない): `npm run build:web && npm run cdk -- synth`
+- デプロイ: `npm run build:web && npm run cdk -- deploy --all`(ユーザーの指示があるときのみ)
 - 動作確認(デプロイ後): `npm run start-debate -- "テーマ" "先攻の立場" "後攻の立場" [maxTurns]`
 - 議論の分析(デプロイ後): `npm run analyze-debate -- <議論ID> [<議論ID> …]`
 - HTTP APIの動作確認(デプロイ後): `AGORAWL_USER=… AGORAWL_PASSWORD=… npm run call-api -- <list|get|create|watch|raw> …`
