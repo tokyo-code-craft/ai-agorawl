@@ -1,6 +1,6 @@
 // 画面の処理のうち、ブラウザや通信に触れない部分(発言のまとめ方、再接続の間隔、表示の言葉)。
 // 仕様: docs/04-app/README.md「画面(SPA)」「WebSocket API」
-import type { Debate, DebaterRole, Message, Positions } from '@agorawl/contract';
+import type { Debate, DebaterRole, Message, Positions, Source } from '@agorawl/contract';
 
 /** 発言を turn で重複を除き、turn の順に並べる。同じ turn は後から来たほうで置き換える */
 export function mergeMessages(current: Message[], incoming: Message[]): Message[] {
@@ -44,4 +44,41 @@ export function speakerLabel(role: string, positions: Positions): string {
 /** 日時の表示(日本時間) */
 export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', dateStyle: 'short', timeStyle: 'short' });
+}
+
+/** 資料一覧: 各発言の sources を、資料の番号の順に並べたもの(docs/04-app/README.md「資料一覧の節」) */
+export function collectSources(messages: Message[]): Source[] {
+  const byId = new Map<number, Source>();
+  for (const m of messages) for (const s of m.sources ?? []) byId.set(s.id, s);
+  return [...byId.values()].sort((a, b) => a.id - b.id);
+}
+
+/** 文を、資料の番号([3] など)とそれ以外の文字に分ける。番号は数で、ほかは文字のまま返す */
+export function splitCitations(text: string): (string | number)[] {
+  const parts: (string | number)[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/\[(\d+)\]/g)) {
+    if (m.index > last) parts.push(text.slice(last, m.index));
+    parts.push(Number(m[1]));
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
+}
+
+/** 発言の段階(立論はターン1・2。投了の発言は「投了」)。司会を廃止する前の議論の司会の発言は「総括」 */
+export function stageLabel(m: Pick<Message, 'turn' | 'role' | 'conceded'>): string {
+  if (m.role !== 'pro' && m.role !== 'con') return '総括';
+  if (m.conceded) return '投了';
+  return m.turn <= 2 ? '立論' : '攻防';
+}
+
+/** 立場の名前。持たない古い議論(賛成・反対の形だったころのもの)は「賛成」「反対」とする */
+export function positionsOf(d: { positions?: Positions }): Positions {
+  return d.positions ?? { pro: '賛成', con: '反対' };
+}
+
+/** スクロールの動き。端末の設定で動きを減らしている人には動かさない */
+export function scrollBehavior(): ScrollBehavior {
+  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 }

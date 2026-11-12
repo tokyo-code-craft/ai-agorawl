@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '@agorawl/contract';
-import { mergeMessages, reconnectDelay, speakerLabel, TURN_OPTIONS, winnerLabel } from '../src/logic';
+import { collectSources, mergeMessages, positionsOf, splitCitations, stageLabel, reconnectDelay, speakerLabel, TURN_OPTIONS, winnerLabel } from '../src/logic';
 
 const m = (turn: number, content = `発言${turn}`): Message => ({
   debateId: 'd1',
@@ -49,5 +49,37 @@ describe('speakerLabel', () => {
   it('先攻・後攻は立場の名前、それ以外(司会を廃止する前の議論)は「司会」', () => {
     expect(speakerLabel('pro', POSITIONS)).toBe('虎派');
     expect(speakerLabel('moderator', POSITIONS)).toBe('司会');
+  });
+});
+
+describe('collectSources', () => {
+  it('各発言の資料を、番号の順に並べる', () => {
+    const src = (id: number, turn: number) => ({ id, turn, role: 'pro' as const, query: `q${id}`, text: `要約${id}`, urls: [] });
+    const messages = [{ ...m(3), sources: [src(3, 3), src(4, 3)] }, { ...m(1), sources: [src(1, 1)] }, m(2)];
+    expect(collectSources(messages).map((s) => s.id)).toEqual([1, 3, 4]);
+    expect(collectSources([])).toEqual([]);
+  });
+});
+
+describe('splitCitations', () => {
+  it('資料の番号とそれ以外の文字に分ける', () => {
+    expect(splitCitations('資料[13][18]の引用が的確。[5]も')).toEqual(['資料', 13, 18, 'の引用が的確。', 5, 'も']);
+    expect(splitCitations('番号なし')).toEqual(['番号なし']);
+    expect(splitCitations('[1]')).toEqual([1]);
+    expect(splitCitations('[x] と [ 2 ]')).toEqual(['[x] と [ 2 ]']);
+  });
+});
+
+describe('stageLabel', () => {
+  it('立論はターン1・2、ほかは攻防。投了の発言は投了', () => {
+    expect([1, 2, 3, 10].map((turn) => stageLabel({ turn, role: turn % 2 ? 'pro' : 'con' }))).toEqual(['立論', '立論', '攻防', '攻防']);
+    expect(stageLabel({ turn: 5, role: 'pro', conceded: true })).toBe('投了');
+  });
+});
+
+describe('positionsOf', () => {
+  it('立場の名前を持たない古い議論は「賛成」「反対」', () => {
+    expect(positionsOf({ positions: POSITIONS })).toEqual(POSITIONS);
+    expect(positionsOf({})).toEqual({ pro: '賛成', con: '反対' });
   });
 });
