@@ -128,11 +128,11 @@ export function DebateView() {
       <SourcesSection sources={sources} positions={positions} />
 
       {running && <p className="waiting">議論中です。次の発言を待っています…</p>}
+      {/* 結果(絵で勝ち負け)、判定の内訳、項目ごとの点数の順(docs/04-app/README.md「議論の画面」の「結果と判定」) */}
+      {!running && <ResultSection debate={debate} positions={positions} />}
       {!running && debate.verdict && debate.verdict.judgments.length > 0 && (
         <VerdictSection verdict={debate.verdict} positions={positions} messages={messages} sources={sourceById} />
       )}
-      {/* 判定の節の下に、絵で勝ち負けを見せる(docs/04-app/README.md「結果の節」) */}
-      {!running && <ResultSection debate={debate} positions={positions} />}
       {error && <p className="error">{error}</p>}
       <div ref={bottom} />
 

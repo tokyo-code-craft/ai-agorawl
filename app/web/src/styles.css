@@ -4,6 +4,8 @@
   --surface: #ffffff;
   --text: #1f2328;
   --muted: #6b7280;
+  /* 薄い文字(--muted)より濃い、補足の文字(判定の内訳の点数) */
+  --text-sub: #4b5563;
   --border: #e3e6ea;
   --accent: #2f5bd3;
   --pro: #c2410c;
@@ -448,9 +450,9 @@ h2 {
   scroll-margin-top: 4rem;
 }
 
-.verdict > .winner {
-  text-align: center;
+.verdict-summary {
   margin: 0.5rem 0 1.25rem;
+  line-height: 1.8;
 }
 
 .judges {
@@ -507,7 +509,7 @@ h2 {
   gap: 0.6rem;
   flex-wrap: wrap;
   font-size: 0.8rem;
-  color: var(--muted);
+  color: var(--text-sub);
 }
 
 .reason {
@@ -1183,7 +1185,8 @@ html {
 .result-sides {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  align-items: end;
+  /* 札の高さが違っても絵の位置がそろうよう、上でそろえる(絵の枠は高さが決まっている) */
+  align-items: start;
   gap: 1rem;
   margin: 1rem 0 0.5rem;
 }
@@ -1242,9 +1245,9 @@ html {
 }
 
 .result-reason {
-  margin-top: 0.75rem;
-  color: var(--muted);
-  font-size: 0.9rem;
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+  font-weight: 700;
 }
 
 /* 結果の節が画面に入ったら、勝った側の絵が1回飛び跳ねる */
@@ -1297,7 +1300,7 @@ html {
 }
 
 .items-section {
-  margin-bottom: 1.5rem;
+  margin: 2rem 0 1.5rem;
 }
 
 .items-section > .items:first-of-type {

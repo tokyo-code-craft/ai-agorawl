@@ -1,10 +1,10 @@
-// 判定の節(多数決の結果、審判ごとのカード、項目ごとの点数)。仕様: docs/04-app/README.md「判定の節」
+// 判定の節(判定の内訳の節: 多数決の結果と審判ごとのカード。項目ごとの点数の節)。仕様: docs/04-app/README.md「判定の節」
 import { useState } from 'react';
 import { CRITERIA, type DebaterRole, type Message, type Positions, type Source, type Verdict } from '@agorawl/contract';
 
 type Judgment = Verdict['judgments'][number];
 import { TextWithCitations } from './Sources';
-import { CRITERION_LABELS, ID_LEGEND, itemRows, judgeName, majorityText, sideWinner } from '../verdict';
+import { CRITERION_LABELS, ID_LEGEND, itemRows, judgeName, sideWinner, verdictSummary } from '../verdict';
 
 export function VerdictSection({
   verdict,
@@ -20,18 +20,18 @@ export function VerdictSection({
 }) {
   const { judgments } = verdict;
   return (
-    <section className="verdict" id="verdict">
-      <h2>判定</h2>
-      <p className="winner big">{majorityText(verdict, positions)}</p>
-
-      <div className="judges">
-        {judgments.map((j, i) => (
-          <JudgeCard key={j.modelId + i} judgment={j} index={i} positions={positions} sources={sources} />
-        ))}
-      </div>
-
+    <>
+      <section className="verdict" id="verdict">
+        <h2>判定の内訳</h2>
+        <p className="verdict-summary">{verdictSummary(verdict, positions)}</p>
+        <div className="judges">
+          {judgments.map((j, i) => (
+            <JudgeCard key={j.modelId + i} judgment={j} index={i} positions={positions} sources={sources} />
+          ))}
+        </div>
+      </section>
       <ItemTables positions={positions} messages={messages} verdict={verdict} />
-    </section>
+    </>
   );
 }
 
@@ -77,13 +77,14 @@ function ItemTables({ positions, messages, verdict }: { positions: Positions; me
   const hasRows = (['pro', 'con'] as const).some((role) => itemRows(messages, role, verdict.judgments).length > 0);
   if (!hasRows) return null;
   return (
-    <div className="items-section">
+    <section className="items-section" id="items">
+      <h2>項目ごとの点数</h2>
       <button type="button" className="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         {open ? '項目ごとの点数を閉じる' : '項目ごとの点数を開く'}
       </button>
       {open &&
         (['pro', 'con'] as const).map((role) => <ItemTable key={role} role={role} positions={positions} messages={messages} verdict={verdict} />)}
-    </div>
+    </section>
   );
 }
 

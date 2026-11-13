@@ -45,6 +45,7 @@ export function ResultSection({
   return (
     <section className={`result ${seen ? 'seen' : ''}`} id="result" ref={ref}>
       <h2>{debate.status === 'failed' ? '議論は途中で止まりました' : '議論が終わりました'}</h2>
+      {debate.endReason && <p className="result-reason">終了理由: {endReasonLabel(debate.endReason)}</p>}
       {text && <p className="winner big">{text}</p>}
       {outcomes && (
         <div className="result-sides">
@@ -54,7 +55,6 @@ export function ResultSection({
         </div>
       )}
       {waiting && <p className="muted">判定を待っています…</p>}
-      {debate.endReason && <p className="result-reason">終了理由: {endReasonLabel(debate.endReason)}</p>}
     </section>
   );
 }
