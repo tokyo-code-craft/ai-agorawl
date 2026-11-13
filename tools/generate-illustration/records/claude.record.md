@@ -4,7 +4,7 @@
 
 ## 採用した画像
 
-![Claude](../../../app/web/public/characters/claude.png)
+![Claude](../../../app/web/public/characters/claude-front.png)
 
 | 項目 | 内容 |
 |---|---|

@@ -25,3 +25,10 @@ export const NEGATIVE =
   'text, letters, words, numbers, logo, emblem, badge, name tag, watermark, signature, ' +
   '3d, 3d render, figure, figurine, plush, clay, toy, realistic, photo, glossy, shading, ' +
   'scary, multiple characters, cropped body, background scenery';
+
+/**
+ * 正面以外のポーズ。正面の立ち姿を手本に、ツールの外(Gemini)で作った絵を adopt-pose で置く。
+ * 仕様: docs/05-persona-illustration/README.md「ポーズ」
+ */
+export const POSES = ['debate', 'win', 'lose', 'think'] as const;
+export type PoseId = (typeof POSES)[number];

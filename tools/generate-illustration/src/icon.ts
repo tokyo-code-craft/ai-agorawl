@@ -41,3 +41,16 @@ export function iconCrop(bounds: Box, imageWidth: number, imageHeight: number): 
 }
 
 const clamp = (v: number, min: number, max: number) => Math.min(Math.max(v, min), max);
+
+/** 輪郭のまわりの余白(輪郭の長い辺に対する割合) */
+const TRIM_MARGIN = 0.03;
+
+/** 輪郭に少し余白を足した四角(画像の端で切る)。ポーズの絵の余白を切りそろえるのに使う */
+export function trimBox(bounds: Box, imageWidth: number, imageHeight: number): Box {
+  const m = Math.round(Math.max(bounds.width, bounds.height) * TRIM_MARGIN);
+  const left = Math.max(bounds.left - m, 0);
+  const top = Math.max(bounds.top - m, 0);
+  const right = Math.min(bounds.left + bounds.width + m, imageWidth);
+  const bottom = Math.min(bounds.top + bounds.height + m, imageHeight);
+  return { left, top, width: right - left, height: bottom - top };
+}

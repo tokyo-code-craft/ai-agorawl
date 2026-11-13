@@ -99,7 +99,7 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 - CDKのテンプレート生成(デプロイしない): `npm run build:web && npm run cdk -- synth`
 - デプロイ: `npm run build:web && npm run cdk -- deploy --all`(ユーザーの指示があるときのみ。管理者のメールアドレス(費用の通知と議論の開始の通知の送り先)は `infra/local.json` の `adminEmail` から読む。手元で作る。コミットしない。ないときは、費用の通知のスタック `AgorawlBudget` は作られず、議論の開始の通知も届かない)
 - ログインのロックの解除(デプロイ後): `npm run unlock-user -- <メールアドレス>`
-- 立ち絵の見た目を聞く・候補を出す・採用する: `npm run generate-illustration -- ask <ID>`、`npm run generate-illustration -- generate <ID> [枚数]`、`npm run generate-illustration -- adopt <ID> <候補の番号>`(Bedrockの画像生成を呼ぶので費用がかかる)
+- 立ち絵の見た目を聞く・候補を出す・採用する: `npm run generate-illustration -- ask <ID>`、`npm run generate-illustration -- generate <ID> [枚数]`、`npm run generate-illustration -- adopt <ID> <候補の番号>`、ポーズの絵(Gemini で作る)を置く: `npm run generate-illustration -- adopt-pose <ID> <ポーズ> <画像のパス>`(Bedrockの画像生成・背景の削除を呼ぶので費用がかかる)
 - 動作確認(デプロイ後): `npm run start-debate -- "テーマ" "先攻の立場" "後攻の立場" [maxTurns]`
 - 議論の分析(デプロイ後): `npm run analyze-debate -- <議論ID> [<議論ID> …]`
 - HTTP APIの動作確認(デプロイ後): `AGORAWL_USER=… AGORAWL_PASSWORD=… npm run call-api -- <list|get|create|watch|raw> …`

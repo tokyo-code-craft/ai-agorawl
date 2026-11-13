@@ -1,25 +1,32 @@
-// 開発用CLI: 立ち絵の見た目をAIに聞き、候補を出し、採用した1枚の背景を消して置く。本番スタックには含めない
+// 開発用CLI: 立ち絵の見た目をAIに聞き、候補を出し、採用した絵の背景を消して置く。本番スタックには含めない
 // 使い方:
 //   npm run generate-illustration -- ask <ID>
-//   npm run generate-illustration -- generate <ID> [枚数(既定4)]
+//   npm run generate-illustration -- generate <ID> [枚数(既定4)] [モデル: core(既定)|ultra|sd35]
 //   npm run generate-illustration -- adopt <ID> <候補の番号>
-// 仕様: docs/05-persona-illustration/README.md「見た目をAIに聞く」「生成ツールの流れ」
+//   npm run generate-illustration -- adopt-pose <ID> <ポーズ> <画像のパス>
+// 仕様: docs/05-persona-illustration/README.md「見た目をAIに聞く」「ポーズ」「生成ツールの流れ」
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { BedrockRuntimeClient, ConverseCommand, InvokeModelCommand } from '@aws-sdk/client-bedrock-runtime';
 import { buildImagePrompt, parseAnswer, QUESTION, type Answer } from './answer';
-import { CHARACTERS, NEGATIVE, type Character } from './characters';
+import { CHARACTERS, NEGATIVE, POSES, type Character, type PoseId } from './characters';
 import sharp from 'sharp';
-import { ICON_SIZE, iconCrop, opaqueBounds } from './icon';
+import { ICON_SIZE, iconCrop, opaqueBounds, trimBox } from './icon';
 import { buildRecord, type CandidateMeta, type SavedAnswer } from './record';
 
 /** 見た目を聞くモデルのリージョン(議論と同じ東京) */
 const ASK_REGION = 'ap-northeast-1';
 /** 画像生成のリージョン(東京には画像生成のモデルがない) */
 const REGION = 'us-west-2';
-const GENERATE_MODEL = 'stability.stable-image-core-v1:1';
+/** 画像生成のモデル。既定は Core(安い)。指示を守らせたいときは上位のモデルを選ぶ */
+const GENERATE_MODELS: Record<string, { modelId: string; extra?: Record<string, unknown> }> = {
+  core: { modelId: 'stability.stable-image-core-v1:1' },
+  ultra: { modelId: 'stability.stable-image-ultra-v1:1' },
+  sd35: { modelId: 'stability.sd3-5-large-v1:0', extra: { mode: 'text-to-image' } },
+};
 /** 背景の削除は推論プロファイル(us.)経由でしか呼べない */
 const REMOVE_BG_MODEL = 'us.stability.stable-image-remove-background-v1:0';
+/** 1羽の全身の立ち姿なので縦長 */
 const ASPECT_RATIO = '2:3';
 
 const TOOL_DIR = join(__dirname, '..');
@@ -77,7 +84,7 @@ function loadAnswer(c: Character): SavedAnswer {
   return JSON.parse(readFileSync(path, 'utf8')) as SavedAnswer;
 }
 
-async function generate(c: Character, count: number) {
+async function generate(c: Character, count: number, model: (typeof GENERATE_MODELS)[string]) {
   const prompt = buildImagePrompt(loadAnswer(c).answer);
   const dir = join(OUT_DIR, c.id);
   mkdirSync(dir, { recursive: true });
@@ -86,7 +93,8 @@ async function generate(c: Character, count: number) {
   for (let i = 0; i < count; i++) {
     const n = start + i;
     const seed = Math.floor(Math.random() * 4_294_967_295);
-    const res = await invoke(GENERATE_MODEL, {
+    const res = await invoke(model.modelId, {
+      ...model.extra,
       prompt,
       negative_prompt: NEGATIVE,
       aspect_ratio: ASPECT_RATIO,
@@ -105,7 +113,7 @@ async function generate(c: Character, count: number) {
       seed: res.seeds?.[0] ?? seed,
       prompt,
       negativePrompt: NEGATIVE,
-      modelId: GENERATE_MODEL,
+      modelId: model.modelId,
       aspectRatio: ASPECT_RATIO,
       generatedAt: new Date().toISOString(),
     };
@@ -119,7 +127,7 @@ async function adopt(c: Character, n: string | undefined) {
   const dir = join(OUT_DIR, c.id);
   const src = join(dir, `${n}.png`);
   if (!existsSync(src)) throw new Error(`候補が見つかりません: ${src}`);
-  const dest = join(ADOPTED_DIR, `${c.id}.png`);
+  const dest = frontPath(c);
   if (existsSync(dest)) throw new Error(`採用済みの画像があります。差し替えるときは、先に消してください: ${dest}`);
 
   // 記録は、費用のかかる背景の削除より先に組み立て、足りない情報があればここで止める
@@ -153,8 +161,8 @@ async function adopt(c: Character, n: string | undefined) {
 
 /** 採用した立ち絵から、頭から胸のあたりを切り出したアイコンを作る(Bedrock は呼ばない) */
 async function makeIcon(c: Character) {
-  const src = join(ADOPTED_DIR, `${c.id}.png`);
-  if (!existsSync(src)) throw new Error(`採用した立ち絵がありません: ${src}`);
+  const src = frontPath(c);
+  if (!existsSync(src)) throw new Error(`採用した正面の立ち姿がありません: ${src}`);
   const { data, info } = await sharp(src).ensureAlpha().extractChannel('alpha').raw().toBuffer({ resolveWithObject: true });
   const crop = iconCrop(opaqueBounds(new Uint8Array(data), info.width, info.height), info.width, info.height);
   const dest = join(ADOPTED_DIR, `${c.id}-icon.png`);
@@ -166,22 +174,55 @@ async function makeIcon(c: Character) {
   console.log(`アイコンを作りました: ${dest}(切り出し: ${crop.left},${crop.top} から ${crop.width}px 四方)`);
 }
 
+/** 採用した正面の立ち姿 */
+const frontPath = (c: Character) => join(ADOPTED_DIR, `${c.id}-front.png`);
+
+/** ツールの外(Gemini)で作ったポーズの絵の背景を消し、余白を切りそろえて置く */
+async function adoptPose(c: Character, poseId: PoseId, srcArg: string | undefined) {
+  if (!srcArg) throw new Error('画像のパスを指定してください');
+  // npm の -w で動かすと作業場所がツールのフォルダになるため、npm を実行した場所から解決する
+  const src = resolve(process.env.INIT_CWD ?? process.cwd(), srcArg);
+  if (!existsSync(src)) throw new Error(`画像が見つかりません: ${src}`);
+  const dest = join(ADOPTED_DIR, `${c.id}-${poseId}.png`);
+  if (existsSync(dest)) throw new Error(`採用済みの画像があります。差し替えるときは、先に消してください: ${dest}`);
+
+  // 背景の削除は PNG・JPEG・WebP を受け付ける。形式をそろえるため PNG にして渡す
+  const input = await sharp(src).png().toBuffer();
+  const res = await invoke(REMOVE_BG_MODEL, { image: input.toString('base64'), output_format: 'png' });
+  const image = res.images?.[0];
+  if (!image) throw new Error(`背景を消せませんでした(${res.finish_reasons?.[0] ?? '画像なし'})`);
+  const removed = Buffer.from(image, 'base64');
+  const { data, info } = await sharp(removed).ensureAlpha().extractChannel('alpha').raw().toBuffer({ resolveWithObject: true });
+  const box = trimBox(opaqueBounds(new Uint8Array(data), info.width, info.height), info.width, info.height);
+  mkdirSync(ADOPTED_DIR, { recursive: true });
+  await sharp(removed).extract(box).png({ compressionLevel: 9 }).toFile(dest);
+  console.log(`採用しました: ${dest}(${box.width}×${box.height}px)`);
+  console.log(`記録は手で書いてください: ${join(RECORDS_DIR, `${c.id}.poses.md`)}`);
+}
+
 async function main() {
-  const [command, id, arg] = process.argv.slice(2);
+  const [command, id, arg, modelName] = process.argv.slice(2);
   if (command === 'ask') {
     await ask(findCharacter(id));
   } else if (command === 'generate') {
     const count = arg ? Number(arg) : 4;
     if (!Number.isInteger(count) || count < 1 || count > 10) throw new Error('枚数は1〜10にしてください');
     const c = findCharacter(id);
-    console.log(`${c.name} の候補を ${count} 枚出します(${GENERATE_MODEL}、${REGION})`);
-    await generate(c, count);
+    const model = GENERATE_MODELS[modelName ?? 'core'];
+    if (!model) throw new Error(`モデルは ${Object.keys(GENERATE_MODELS).join(' / ')} のどれかにしてください`);
+    console.log(`${c.name} の候補を ${count} 枚出します(${model.modelId}、${REGION})`);
+    await generate(c, count, model);
   } else if (command === 'adopt') {
     await adopt(findCharacter(id), arg);
+  } else if (command === 'adopt-pose') {
+    const c = findCharacter(id);
+    const p = POSES.find((x) => x === arg);
+    if (!p) throw new Error(`ポーズは ${POSES.join(' / ')} のどれかにしてください`);
+    await adoptPose(c, p, modelName);
   } else if (command === 'icon') {
     await makeIcon(findCharacter(id));
   } else {
-    console.error('使い方: npm run generate-illustration -- <ask <ID> | generate <ID> [枚数] | adopt <ID> <候補の番号> | icon <ID>>');
+    console.error('使い方: npm run generate-illustration -- <ask <ID> | generate <ID> [枚数] [core|ultra|sd35] | adopt <ID> <候補の番号> | adopt-pose <ID> <ポーズ> <画像のパス> | icon <ID>>');
     process.exit(1);
   }
 }

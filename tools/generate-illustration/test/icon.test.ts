@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { iconCrop, opaqueBounds } from '../src/icon';
+import { iconCrop, opaqueBounds, trimBox } from '../src/icon';
 
 describe('opaqueBounds', () => {
   it('透明でない画素の範囲を返す', () => {
@@ -23,5 +23,12 @@ describe('iconCrop', () => {
 
   it('画像の外にはみ出さないよう寄せる', () => {
     expect(iconCrop({ left: 0, top: 0, width: 1000, height: 1000 }, 1000, 1500)).toEqual({ left: 0, top: 0, width: 1000, height: 1000 });
+  });
+});
+
+describe('trimBox', () => {
+  it('輪郭の長い辺の3%の余白を足し、画像の端で切る', () => {
+    expect(trimBox({ left: 100, top: 100, width: 200, height: 400 }, 1000, 1000)).toEqual({ left: 88, top: 88, width: 224, height: 424 });
+    expect(trimBox({ left: 0, top: 5, width: 100, height: 990 }, 100, 1000)).toEqual({ left: 0, top: 0, width: 100, height: 1000 });
   });
 });
