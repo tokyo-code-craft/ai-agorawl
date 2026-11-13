@@ -153,11 +153,12 @@ const debate: Debate = {
 };
 
 describe('toSummary / withoutListKey', () => {
-  it('一覧の1件は、判定の詳細を含めず、多数決の勝者だけを持つ', () => {
+  it('一覧の1件は、判定の詳細を含めず、多数決の勝者だけを持つ。討論者のモデルは持ち、審判は持たない', () => {
     expect(toSummary(debate)).toEqual({
       debateId: 'd1',
       theme: 't',
       positions: { pro: '虎派', con: '熊派' },
+      participants: DEFAULTS.participants,
       status: 'done',
       maxTurns: 10,
       createdAt: '2026-11-12T00:00:00.000Z',

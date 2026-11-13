@@ -30,6 +30,22 @@ export function characterIcon(modelId: string): { src: string; name: string } | 
   return c ? { src: `/characters/${c.id}-icon.png`, name: c.name } : null;
 }
 
+/** ポーズの絵(画面用に縮めた版)。立ち絵のないモデルは null(docs/05-persona-illustration/README.md「ポーズ」) */
+export function characterPose(modelId: string, pose: 'debate' | 'win' | 'lose' | 'think'): { src: string; name: string } | null {
+  const c = CHARACTERS.find((x) => x.match(modelId));
+  return c ? { src: `/characters/${c.id}-${pose}-sm.png`, name: c.name } : null;
+}
+
+/** 議論の先攻または後攻のモデルID。古い議論などで分からなければ空文字 */
+export function participantModel(debate: Pick<Debate, 'participants'>, role: DebaterRole): string {
+  return debate.participants?.find((p) => p.role === role)?.modelId ?? '';
+}
+
+/** 端末の設定で動きを減らしているか */
+export function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 const STATUS_LABELS: Record<Debate['status'], string> = { running: '議論中', done: '終了', failed: '失敗' };
 export const statusLabel = (s: Debate['status']) => STATUS_LABELS[s];
 
@@ -92,5 +108,5 @@ export function positionsOf(d: { positions?: Positions }): Positions {
 
 /** スクロールの動き。端末の設定で動きを減らしている人には動かさない */
 export function scrollBehavior(): ScrollBehavior {
-  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  return prefersReducedMotion() ? 'auto' : 'smooth';
 }

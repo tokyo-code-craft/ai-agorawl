@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '@agorawl/contract';
-import { characterIcon, collectSources, mergeMessages, positionsOf, splitCitations, stageLabel, reconnectDelay, speakerLabel, TURN_OPTIONS, winnerLabel } from '../src/logic';
+import { characterIcon, characterPose, collectSources, participantModel, mergeMessages, positionsOf, splitCitations, stageLabel, reconnectDelay, speakerLabel, TURN_OPTIONS, winnerLabel } from '../src/logic';
 
 const m = (turn: number, content = `発言${turn}`): Message => ({
   debateId: 'd1',
@@ -92,5 +92,24 @@ describe('characterIcon', () => {
 
   it('立ち絵のないモデルは null', () => {
     expect(characterIcon('openai.gpt-oss-120b-1:0')).toBeNull();
+  });
+});
+
+describe('characterPose', () => {
+  it('ポーズの縮めた版の絵。立ち絵のないモデルは null', () => {
+    expect(characterPose('jp.anthropic.claude-haiku-4-5-20251001-v1:0', 'debate')).toEqual({ src: '/characters/claude-debate-sm.png', name: 'Claude' });
+    expect(characterPose('openai.gpt-oss-120b-1:0', 'debate')).toBeNull();
+  });
+});
+
+describe('participantModel', () => {
+  it('先攻と後攻のモデルID。なければ空文字', () => {
+    const participants = [
+      { role: 'pro' as const, modelId: 'a' },
+      { role: 'con' as const, modelId: 'b' },
+    ];
+    expect(participantModel({ participants }, 'pro')).toBe('a');
+    expect(participantModel({ participants }, 'con')).toBe('b');
+    expect(participantModel({ participants: [] }, 'con')).toBe('');
   });
 });

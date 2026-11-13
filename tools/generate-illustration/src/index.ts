@@ -4,6 +4,8 @@
 //   npm run generate-illustration -- generate <ID> [枚数(既定4)] [モデル: core(既定)|ultra|sd35]
 //   npm run generate-illustration -- adopt <ID> <候補の番号>
 //   npm run generate-illustration -- adopt-pose <ID> <ポーズ> <画像のパス>
+//   npm run generate-illustration -- shrink <ID>
+//   npm run generate-illustration -- icon <ID>
 // 仕様: docs/05-persona-illustration/README.md「見た目をAIに聞く」「ポーズ」「生成ツールの流れ」
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
@@ -197,7 +199,30 @@ async function adoptPose(c: Character, poseId: PoseId, srcArg: string | undefine
   mkdirSync(ADOPTED_DIR, { recursive: true });
   await sharp(removed).extract(box).png({ compressionLevel: 9 }).toFile(dest);
   console.log(`採用しました: ${dest}(${box.width}×${box.height}px)`);
+  await shrinkPose(c, poseId);
   console.log(`記録は手で書いてください: ${join(RECORDS_DIR, `${c.id}.poses.md`)}`);
+}
+
+/** 画面に出す、縮めた版の高さ(px)。画面で出す最大の高さ360pxの2倍 */
+const SMALL_HEIGHT = 720;
+
+/** ポーズの絵の、画面用に縮めた版(<ID>-<ポーズ>-sm.png)を作る(Bedrock は呼ばない) */
+async function shrinkPose(c: Character, poseId: PoseId) {
+  const src = join(ADOPTED_DIR, `${c.id}-${poseId}.png`);
+  const dest = join(ADOPTED_DIR, `${c.id}-${poseId}-sm.png`);
+  // 元の絵より大きくはしない。色数を減らして軽くする
+  const info = await sharp(src)
+    .resize({ height: SMALL_HEIGHT, withoutEnlargement: true })
+    .png({ compressionLevel: 9, palette: true })
+    .toFile(dest);
+  console.log(`縮めた版を作りました: ${dest}(${info.width}×${info.height}px、${Math.round(info.size / 1024)}KB)`);
+}
+
+/** 置いてあるポーズの絵すべての、縮めた版を作り直す */
+async function shrinkAll(c: Character) {
+  const adopted = POSES.filter((p) => existsSync(join(ADOPTED_DIR, `${c.id}-${p}.png`)));
+  if (adopted.length === 0) throw new Error(`置いてあるポーズの絵がありません: ${ADOPTED_DIR}`);
+  for (const p of adopted) await shrinkPose(c, p);
 }
 
 async function main() {
@@ -219,10 +244,12 @@ async function main() {
     const p = POSES.find((x) => x === arg);
     if (!p) throw new Error(`ポーズは ${POSES.join(' / ')} のどれかにしてください`);
     await adoptPose(c, p, modelName);
+  } else if (command === 'shrink') {
+    await shrinkAll(findCharacter(id));
   } else if (command === 'icon') {
     await makeIcon(findCharacter(id));
   } else {
-    console.error('使い方: npm run generate-illustration -- <ask <ID> | generate <ID> [枚数] [core|ultra|sd35] | adopt <ID> <候補の番号> | adopt-pose <ID> <ポーズ> <画像のパス> | icon <ID>>');
+    console.error('使い方: npm run generate-illustration -- <ask <ID> | generate <ID> [枚数] [core|ultra|sd35] | adopt <ID> <候補の番号> | adopt-pose <ID> <ポーズ> <画像のパス> | shrink <ID> | icon <ID>>');
     process.exit(1);
   }
 }

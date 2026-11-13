@@ -309,12 +309,12 @@ h2 {
   object-fit: cover;
 }
 
-.speech.pro .avatar {
+.avatar.pro {
   background: var(--pro-bg);
   border: 2px solid var(--pro);
 }
 
-.speech.con .avatar {
+.avatar.con {
   background: var(--con-bg);
   border: 2px solid var(--con);
 }
@@ -796,6 +796,17 @@ html {
   gap: 0.75rem;
 }
 
+.matchup-slot {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.matchup-slot .matchup-side {
+  flex: 1;
+}
+
 .matchup-side {
   display: grid;
   gap: 0.1rem;
@@ -816,10 +827,24 @@ html {
   color: var(--con);
 }
 
+/* 「先攻」「後攻」のラベル。その側の色で塗った小さな丸い札 */
 .matchup-role {
+  justify-self: center;
+  padding: 0 0.6rem;
+  border-radius: 999px;
+  color: #fff;
   font-size: 0.75rem;
   font-weight: 700;
+  line-height: 1.6;
   letter-spacing: 0.1em;
+}
+
+.matchup-side.pro .matchup-role {
+  background: var(--pro);
+}
+
+.matchup-side.con .matchup-role {
+  background: var(--con);
 }
 
 .matchup-name {
@@ -896,6 +921,23 @@ html {
   gap: 0.5rem;
 }
 
+/* 一覧のカードのアイコンは小さめ(docs/04-app/README.md「画面の一覧」) */
+.matchup.compact .avatar {
+  width: 40px;
+  height: 40px;
+}
+
+.matchup.compact .matchup-slot {
+  gap: 0.45rem;
+}
+
+@media (max-width: 600px) {
+  .matchup.compact .avatar {
+    width: 32px;
+    height: 32px;
+  }
+}
+
 .matchup.compact .matchup-side {
   padding: 0.35rem 0.6rem;
 }
@@ -969,4 +1011,135 @@ html {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='120'%3E%3Cg font-family='system-ui,-apple-system,Segoe UI,sans-serif' font-size='26' font-weight='800' letter-spacing='1'%3E%3Ctext x='5' y='42' fill='%23c2410c'%3EAgorawl%3C/text%3E%3Ctext x='135' y='102' fill='%231d4ed8'%3EAgorawl%3C/text%3E%3Ctext x='-125' y='102' fill='%231d4ed8'%3EAgorawl%3C/text%3E%3C/g%3E%3C/svg%3E");
   background-size: 260px 120px;
   opacity: 0.08;
+}
+
+/* カットイン(docs/04-app/README.md「カットイン」)。再生の長さ(1.6秒)は CutIn.tsx の PLAY_MS と合わせる */
+.cutin {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: rgba(17, 20, 26, 0.92);
+  cursor: pointer;
+}
+
+/* 1.3秒から0.3秒で、覆いごと消える */
+.cutin.play {
+  animation: cutin-out 0.3s ease-in 1.3s forwards;
+}
+
+.cutin-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.25rem, 3vw, 2rem);
+  width: 100%;
+  padding: 0 16px;
+}
+
+.cutin-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  max-width: 38vw;
+}
+
+/* 0〜0.3秒: 先攻は左の外から、後攻は右の外から滑り込む */
+.cutin-side.pro {
+  animation: cutin-from-left 0.3s cubic-bezier(0.2, 0.8, 0.3, 1.15) both;
+}
+
+.cutin-side.con {
+  animation: cutin-from-right 0.3s cubic-bezier(0.2, 0.8, 0.3, 1.15) both;
+}
+
+/* 高さは画面の高さの45%(最大360px)。幅が足りなければ、縦横比を保って縮む */
+.cutin-img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-height: min(45vh, 360px);
+  max-width: 38vw;
+}
+
+/* 後攻は左右を反転して、先攻と向かい合わせる */
+.cutin-side.con .cutin-img {
+  transform: scaleX(-1);
+}
+
+.cutin-name {
+  max-width: 100%;
+  padding: 0.3rem 0.8rem;
+  border-radius: var(--radius);
+  font-weight: 800;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.cutin-side.pro .cutin-name {
+  background: var(--pro-bg);
+  border: 2px solid var(--pro);
+  color: var(--pro);
+}
+
+.cutin-side.con .cutin-name {
+  background: var(--con-bg);
+  border: 2px solid var(--con);
+  color: var(--con);
+}
+
+/* 0.3〜0.5秒: 真ん中に「VS」が弾むように出る */
+.cutin-vs {
+  flex: none;
+  font-size: clamp(1.8rem, 8vw, 4.5rem);
+  font-weight: 900;
+  font-style: italic;
+  color: #fff;
+  text-shadow: 0 0 12px rgba(255, 255, 255, 0.5);
+  animation: cutin-vs 0.2s ease-out 0.3s both;
+}
+
+@keyframes cutin-from-left {
+  from {
+    transform: translateX(-100vw);
+  }
+}
+
+@keyframes cutin-from-right {
+  from {
+    transform: translateX(100vw);
+  }
+}
+
+@keyframes cutin-vs {
+  from {
+    transform: scale(2.5);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(0.9);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes cutin-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .cutin-name {
+    font-size: 0.85rem;
+    padding: 0.2rem 0.5rem;
+  }
 }

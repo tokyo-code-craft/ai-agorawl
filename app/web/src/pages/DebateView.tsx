@@ -3,8 +3,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DebaterNotes } from '@agorawl/contract';
 import { Link, useParams } from 'react-router';
 import { useServices } from '../context';
+import { Avatar } from '../components/Avatar';
+import { CutIn, useCutIn } from '../components/CutIn';
 import { JumpButtons } from '../components/JumpButtons';
-import { characterIcon, collectSources, endReasonLabel, formatDateTime, positionsOf, scrollBehavior, speakerLabel, stageLabel, statusLabel, winnerLabel } from '../logic';
+import { collectSources, endReasonLabel, formatDateTime, participantModel, positionsOf, scrollBehavior, speakerLabel, stageLabel, statusLabel, winnerLabel } from '../logic';
 import { useDebateStream } from '../useDebateStream';
 import { claimStatusLabel, ID_LEGEND, rebuttalStatusLabel } from '../verdict';
 import { Citations, SourcesSection, TextWithCitations } from './Sources';
@@ -15,6 +17,7 @@ export function DebateView() {
   const { api, auth, config } = useServices();
   const deps = useMemo(() => ({ api, auth, webSocketUrl: config.webSocketUrl }), [api, auth, config.webSocketUrl]);
   const { debate, messages, live, error } = useDebateStream(debateId, deps);
+  const cutIn = useCutIn(debateId, debate, Boolean(error && !debate));
   const bottom = useRef<HTMLDivElement>(null);
   const sources = useMemo(() => collectSources(messages), [messages]);
   const sourceById = useMemo(() => new Map(sources.map((s) => [s.id, s])), [sources]);
@@ -41,7 +44,15 @@ export function DebateView() {
       </main>
     );
   }
-  if (!debate) return <main className="page muted">読み込み中…</main>;
+  // 読み込み中も、カットインの覆いを先に出す
+  const cutInView = <CutIn phase={cutIn.phase} pictures={cutIn.pictures} positions={debate ? positionsOf(debate) : null} onSkip={cutIn.skip} />;
+  if (!debate)
+    return (
+      <main className="page muted">
+        読み込み中…
+        {cutInView}
+      </main>
+    );
 
   const running = debate.status === 'running';
   const positions = positionsOf(debate);
@@ -55,14 +66,20 @@ export function DebateView() {
       <div className="debate-head">
         <h1 className="debate-title">{debate.theme}</h1>
         <div className="matchup">
-          <div className="matchup-side pro">
-            <span className="matchup-role">先攻</span>
-            <span className="matchup-name">{positions.pro}</span>
+          <div className="matchup-slot pro">
+            <Avatar modelId={participantModel(debate, 'pro')} role="pro" />
+            <div className="matchup-side pro">
+              <span className="matchup-role">先攻</span>
+              <span className="matchup-name">{positions.pro}</span>
+            </div>
           </div>
           <span className="matchup-vs">VS</span>
-          <div className="matchup-side con">
-            <span className="matchup-role">後攻</span>
-            <span className="matchup-name">{positions.con}</span>
+          <div className="matchup-slot con">
+            <div className="matchup-side con">
+              <span className="matchup-role">後攻</span>
+              <span className="matchup-name">{positions.con}</span>
+            </div>
+            <Avatar modelId={participantModel(debate, 'con')} role="con" />
           </div>
         </div>
         <div className="head-chips">
@@ -78,7 +95,7 @@ export function DebateView() {
       <ol className="speeches">
         {messages.map((m) => (
           <li key={m.turn} className={`speech ${m.role}`}>
-            <Avatar modelId={m.modelId} />
+            <Avatar modelId={m.modelId} role={m.role} />
             <div className="bubble">
               <div className="speech-head">
                 <span className="turn-label">
@@ -134,6 +151,7 @@ export function DebateView() {
           ...(debate.verdict && debate.verdict.judgments.length > 0 && !running ? [{ label: '判定へ ↓', to: 'verdict', primary: true }] : []),
         ]}
       />
+      {cutInView}
     </main>
   );
 }
@@ -165,16 +183,6 @@ function NotesView({ notes }: { notes: DebaterNotes }) {
           ))}
         </ul>
       )}
-    </div>
-  );
-}
-
-/** 発言のアイコン。発言したモデルの立ち絵の頭から胸のあたり。立ち絵のないモデルは空の丸(docs/04-app/README.md「発言のアイコン」) */
-function Avatar({ modelId }: { modelId: string }) {
-  const icon = characterIcon(modelId);
-  return (
-    <div className="avatar" title={icon?.name}>
-      {icon && <img src={icon.src} alt={icon.name} width={56} height={56} loading="lazy" />}
     </div>
   );
 }
