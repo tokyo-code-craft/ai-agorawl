@@ -24,7 +24,6 @@
 
 body {
   margin: 0;
-  background: var(--bg);
 }
 
 a {
@@ -935,10 +934,30 @@ html {
   z-index: 1;
   margin: -1.25rem -1rem 1rem;
   padding: 0.75rem 1rem;
-  background: var(--bg);
+  /* 背景の模様が透けて見えるよう、半透明にしてぼかす */
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   border-bottom: 1px solid var(--border);
 }
 
 .page-head.sticky h1 {
   margin: 0;
+}
+
+/* 背景の模様(docs/04-app/README.md「背景」)。
+   「Agorawl」を横書きで2行(先攻の色、後攻の色。2行目は半分ずらす)描いた1枚を敷き詰め、要素ごと -30° 傾ける。
+   2行目は右端で切れないよう、1枚の幅だけ左にずらしたものも描く */
+.backdrop {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: -1;
+  width: 250vmax;
+  height: 250vmax;
+  pointer-events: none;
+  transform: translate(-50%, -50%) rotate(-30deg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='120'%3E%3Cg font-family='system-ui,-apple-system,Segoe UI,sans-serif' font-size='26' font-weight='800' letter-spacing='1'%3E%3Ctext x='5' y='42' fill='%23c2410c'%3EAgorawl%3C/text%3E%3Ctext x='135' y='102' fill='%231d4ed8'%3EAgorawl%3C/text%3E%3Ctext x='-125' y='102' fill='%231d4ed8'%3EAgorawl%3C/text%3E%3C/g%3E%3C/svg%3E");
+  background-size: 260px 120px;
+  opacity: 0.08;
 }
