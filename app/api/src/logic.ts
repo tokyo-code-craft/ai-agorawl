@@ -1,16 +1,19 @@
 // HTTP APIの処理のうち、AWSに触れない部分(入力の検証、一覧の要約、カーソル、作戦メモの除去)。
 // 仕様: docs/04-app/README.md「HTTP API」
-import { LIST_KEY, validateDebateSettings, type Debate, type Judge, type Message, type Participant } from '@agorawl/contract';
-import { API_MAX_TURNS, DEFAULT_MAX_TURNS, LIST_LIMIT, type DebateSummary } from './types';
+import { LIST_KEY, validateDebateSettings, type Debate, type DebaterRole, type Judge, type Message, type Participant } from '@agorawl/contract';
+import { API_MAX_TURNS, DEFAULT_MAX_TURNS, LIST_LIMIT, type DebateSummary, type ListModelsResponse, type ModelOption } from './types';
 
 /** SNSの件名の上限(文字数) */
 const SUBJECT_MAX = 100;
 
-/** 議論の作成で選べないもの。ApiStackが環境変数 DEBATE_DEFAULTS で渡す */
+/** 議論の作成の既定値(既定のモデルと審判)と、選べる討論者のモデル。ApiStackが環境変数 DEBATE_DEFAULTS で渡す */
 export interface DebateDefaults {
   participants: Participant[];
   judges: Judge[];
+  models: ModelOption[];
 }
+
+const ROLES: DebaterRole[] = ['pro', 'con'];
 
 /** 本文の誤り(400で返す) */
 export class BadRequestError extends Error {
@@ -27,10 +30,38 @@ export class BadRequestError extends Error {
 export function parseDefaults(json: string | undefined): DebateDefaults {
   if (!json) throw new Error('DEBATE_DEFAULTS が設定されていません');
   const v = JSON.parse(json) as Partial<DebateDefaults>;
-  if (!Array.isArray(v.participants) || !Array.isArray(v.judges)) {
-    throw new Error('DEBATE_DEFAULTS は participants と judges の配列を持つJSONにしてください');
+  if (!Array.isArray(v.participants) || !Array.isArray(v.judges) || !Array.isArray(v.models)) {
+    throw new Error('DEBATE_DEFAULTS は participants、judges、models の配列を持つJSONにしてください');
   }
-  return { participants: v.participants, judges: v.judges };
+  // 既定のモデルは、選べるモデルの中から選ぶ
+  for (const role of ROLES) {
+    const p = v.participants.find((x) => x.role === role);
+    if (!p || !v.models.some((m) => m.modelId === p.modelId)) {
+      throw new Error(`DEBATE_DEFAULTS の ${role} の既定のモデルが、models にありません`);
+    }
+  }
+  return { participants: v.participants, judges: v.judges, models: v.models };
+}
+
+/** GET /models の応答 */
+export function listModels(defaults: DebateDefaults): ListModelsResponse {
+  const modelOf = (role: DebaterRole) => defaults.participants.find((p) => p.role === role)?.modelId ?? '';
+  return { models: defaults.models, defaults: { pro: modelOf('pro'), con: modelOf('con') } };
+}
+
+/** 本文の models から participants を作る。省略した側は既定のモデル。選べるモデルにないものは違反に積む */
+function chooseParticipants(raw: unknown, defaults: DebateDefaults, errors: string[]): Participant[] {
+  const chosen = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  if (raw !== undefined && chosen !== raw) errors.push('models はオブジェクトにしてください');
+  return defaults.participants.map((p) => {
+    const modelId = chosen[p.role];
+    if (modelId === undefined) return p;
+    if (typeof modelId !== 'string' || !defaults.models.some((m) => m.modelId === modelId)) {
+      errors.push(`models.${p.role} は選べるモデルのIDにしてください`);
+      return p;
+    }
+    return { ...p, modelId };
+  });
 }
 
 /**
@@ -53,6 +84,7 @@ export function buildDebate(
   }
   const r = raw as Record<string, unknown>;
   const positions = typeof r.positions === 'object' && r.positions !== null ? (r.positions as Record<string, unknown>) : {};
+  const modelErrors: string[] = [];
   const settings = {
     theme: typeof r.theme === 'string' ? r.theme : '',
     positions: {
@@ -60,10 +92,10 @@ export function buildDebate(
       con: typeof positions.con === 'string' ? positions.con : '',
     },
     maxTurns: r.maxTurns === undefined ? DEFAULT_MAX_TURNS : (r.maxTurns as number),
-    participants: defaults.participants,
+    participants: chooseParticipants(r.models, defaults, modelErrors),
     judges: defaults.judges,
   };
-  const errors = validateDebateSettings(settings);
+  const errors = [...validateDebateSettings(settings), ...modelErrors];
   if (errors.length === 0 && settings.maxTurns > API_MAX_TURNS) {
     errors.push(`maxTurns は${API_MAX_TURNS}以下にしてください`);
   }

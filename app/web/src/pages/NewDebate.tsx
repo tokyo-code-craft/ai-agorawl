@@ -1,7 +1,10 @@
-// 議論の作成。仕様: docs/04-app/README.md「画面の一覧」
-import { useState, type FormEvent } from 'react';
+// 議論の作成。仕様: docs/04-app/README.md「画面の一覧」「AIを選ぶ」
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
+import type { DebaterRole } from '@agorawl/contract';
+import type { ListModelsResponse } from '@agorawl/api/types';
 import { ApiError } from '../api';
+import { ModelPicker, ModelSlot } from '../components/ModelPicker';
 import { useServices } from '../context';
 import { DEFAULT_TURNS, TURN_OPTIONS } from '../logic';
 
@@ -15,12 +18,55 @@ export function NewDebate() {
   const [sending, setSending] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
 
+  // 選べるAIの一覧。読み込めなければ models を送らず、既定のAIで作る
+  const [catalog, setCatalog] = useState<ListModelsResponse | null>(null);
+  const [catalogFailed, setCatalogFailed] = useState(false);
+  const [chosen, setChosen] = useState<Record<DebaterRole, string> | null>(null);
+  const [picking, setPicking] = useState<DebaterRole | null>(null);
+  const opener = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api.listModels().then(
+      (res) => {
+        if (cancelled) return;
+        setCatalog(res);
+        setChosen(res.defaults);
+      },
+      () => !cancelled && setCatalogFailed(true),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
+
+  const modelOf = (role: DebaterRole) => catalog?.models.find((m) => m.modelId === chosen?.[role]) ?? null;
+
+  const open = (role: DebaterRole) => (button: HTMLButtonElement) => {
+    opener.current = button;
+    setPicking(role);
+  };
+  // 閉じたら、押した「AIを選ぶ」に戻る
+  const close = useCallback(() => {
+    setPicking(null);
+    opener.current?.focus();
+  }, []);
+  const select = (modelId: string) => {
+    if (picking) setChosen((c) => (c ? { ...c, [picking]: modelId } : c));
+    close();
+  };
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setSending(true);
     setErrors([]);
     try {
-      const { debateId } = await api.createDebate({ theme, positions: { pro, con }, maxTurns });
+      const { debateId } = await api.createDebate({
+        theme,
+        positions: { pro, con },
+        maxTurns,
+        ...(chosen ? { models: chosen } : {}),
+      });
       navigate(`/debates/${debateId}`);
     } catch (err) {
       // 検証の違反は、APIの errors をそのまま見せる
@@ -47,6 +93,14 @@ export function NewDebate() {
             <input value={con} onChange={(e) => setCon(e.target.value)} placeholder="例: 熊派" maxLength={50} required />
           </label>
         </div>
+        <fieldset className="model-slots">
+          <legend>討論者のAI</legend>
+          {(['pro', 'con'] as const).map((role) => (
+            <ModelSlot key={role} role={role} model={modelOf(role)} onOpen={open(role)} disabled={!catalog} />
+          ))}
+          {!catalog && !catalogFailed && <p className="muted model-slots-note">AIの一覧を読み込んでいます…</p>}
+          {catalogFailed && <p className="muted model-slots-note">AIの一覧を読み込めませんでした。既定のAIで始めます</p>}
+        </fieldset>
         <label>
           ターン数(先攻と後攻の発言の合計)
           <select value={maxTurns} onChange={(e) => setMaxTurns(Number(e.target.value))}>
@@ -68,6 +122,9 @@ export function NewDebate() {
           {sending ? '作成中…' : '議論を始める'}
         </button>
       </form>
+      {picking && catalog && chosen && (
+        <ModelPicker role={picking} models={catalog.models} selected={chosen[picking]} onSelect={select} onClose={close} />
+      )}
     </main>
   );
 }

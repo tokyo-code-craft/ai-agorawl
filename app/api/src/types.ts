@@ -7,6 +7,24 @@ export interface CreateDebateRequest {
   positions: Positions;
   /** 省略時は DEFAULT_MAX_TURNS */
   maxTurns?: number;
+  /** 先攻と後攻の討論者のモデルID。省略した側は既定のモデル。選べるモデル(GET /models)にないものは400 */
+  models?: Partial<Record<DebaterRole, string>>;
+}
+
+/** 議論の作成で選べる討論者のモデル */
+export interface ModelOption {
+  modelId: string;
+  /** 表示用の名前 */
+  name: string;
+  /** 特徴(画面に出す1行) */
+  feature: string;
+}
+
+/** GET /models の応答 */
+export interface ListModelsResponse {
+  models: ModelOption[];
+  /** 先攻と後攻の既定のモデルID */
+  defaults: Record<DebaterRole, string>;
 }
 
 /** POST /debates の応答(201) */

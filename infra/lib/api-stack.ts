@@ -77,6 +77,7 @@ export class ApiStack extends Stack {
       [HttpMethod.POST, '/debates'],
       [HttpMethod.GET, '/debates'],
       [HttpMethod.GET, '/debates/{debateId}'],
+      [HttpMethod.GET, '/models'],
     ];
     for (const [method, routePath] of routes) {
       api.addRoutes({ path: routePath, methods: [method], integration, authorizer });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '@agorawl/contract';
-import { characterIcon, characterPose, modelStars, sideOutcomes, collectSources, participantModel, mergeMessages, positionsOf, splitCitations, stageLabel, reconnectDelay, speakerLabel, TURN_OPTIONS, winnerLabel } from '../src/logic';
+import { characterIcon, characterPose, characterProfiles, modelStars, sideOutcomes, collectSources, participantModel, mergeMessages, positionsOf, splitCitations, stageLabel, reconnectDelay, speakerLabel, TURN_OPTIONS, winnerLabel } from '../src/logic';
 
 const m = (turn: number, content = `発言${turn}`): Message => ({
   debateId: 'd1',
@@ -99,6 +99,25 @@ describe('characterPose', () => {
   it('ポーズの縮めた版の絵。立ち絵のないモデルは null', () => {
     expect(characterPose('jp.anthropic.claude-haiku-4-5-20251001-v1:0', 'debate')).toEqual({ src: '/characters/claude-debate-sm.png', name: 'Claude' });
     expect(characterPose('openai.gpt-oss-120b-1:0', 'debate')).toBeNull();
+  });
+
+  it('正面の立ち姿も縮めた版を出す(AIを選ぶ画面)。global の推論プロファイルでも同じキャラクター', () => {
+    expect(characterPose('global.anthropic.claude-opus-4-6-v1', 'front')).toEqual({ src: '/characters/claude-front-sm.png', name: 'Claude' });
+  });
+});
+
+describe('characterProfiles', () => {
+  it('グループごとに1つにまとめる。立ち絵のないモデルは含めない', () => {
+    const list = characterProfiles([
+      'jp.anthropic.claude-haiku-4-5-20251001-v1:0',
+      'openai.gpt-oss-120b-1:0',
+      'jp.anthropic.claude-sonnet-4-6',
+      'global.anthropic.claude-opus-4-6-v1',
+    ]);
+    expect(list.map((c) => c.name)).toEqual(['Claude']);
+    expect(list[0].profile.motif).toBe('フクロウ');
+    expect(list[0].profile.personality).toEqual(['好奇心旺盛', '公平な思考', '熱心']);
+    expect(characterProfiles(['openai.gpt-oss-120b-1:0'])).toEqual([]);
   });
 });
 

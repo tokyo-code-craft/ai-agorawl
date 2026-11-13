@@ -7,6 +7,7 @@ import {
   decodeCursor,
   encodeCursor,
   parseDefaults,
+  listModels,
   parseLimit,
   toSummary,
   visibleMessages,
@@ -19,6 +20,10 @@ const DEFAULTS = {
     { role: 'con' as const, modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
   ],
   judges: [{ modelId: 'openai.gpt-oss-120b-1:0' }],
+  models: [
+    { modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0', name: 'Claude Haiku 4.5', feature: '速い' },
+    { modelId: 'jp.anthropic.claude-sonnet-4-6', name: 'Claude Sonnet 4.6', feature: 'バランス' },
+  ],
 };
 const CTX = { debateId: 'd1', ownerId: 'u1', now: '2026-11-12T00:00:00.000Z' };
 const body = (v: unknown) => JSON.stringify(v);
@@ -81,6 +86,48 @@ describe('buildDebate', () => {
   });
 });
 
+describe('buildDebate の models', () => {
+  const base = { theme: 't', positions: { pro: 'a', con: 'b' } };
+  const SONNET = 'jp.anthropic.claude-sonnet-4-6';
+  const HAIKU = 'jp.anthropic.claude-haiku-4-5-20251001-v1:0';
+
+  it('選んだモデルで participants を作る。先攻と後攻で違ってよく、省略した側は既定のモデル', () => {
+    expect(buildDebate(body({ ...base, models: { pro: SONNET } }), DEFAULTS, CTX).participants).toEqual([
+      { role: 'pro', modelId: SONNET },
+      { role: 'con', modelId: HAIKU },
+    ]);
+    expect(buildDebate(body({ ...base, models: { pro: SONNET, con: SONNET } }), DEFAULTS, CTX).participants.map((p) => p.modelId)).toEqual([
+      SONNET,
+      SONNET,
+    ]);
+  });
+
+  it('選べるモデルにないもの、文字列でないもの、オブジェクトでない models は400', () => {
+    for (const [models, message] of [
+      [{ pro: 'global.anthropic.claude-opus-9' }, 'models.pro は選べるモデルのIDにしてください'],
+      [{ con: 1 }, 'models.con は選べるモデルのIDにしてください'],
+      ['x', 'models はオブジェクトにしてください'],
+    ] as const) {
+      try {
+        buildDebate(body({ ...base, models }), DEFAULTS, CTX);
+        expect.unreachable();
+      } catch (e) {
+        expect(e).toBeInstanceOf(BadRequestError);
+        expect((e as BadRequestError).errors).toEqual([message]);
+      }
+    }
+  });
+});
+
+describe('listModels', () => {
+  it('選べるモデルと、先攻と後攻の既定のモデルを返す', () => {
+    expect(listModels(DEFAULTS)).toEqual({
+      models: DEFAULTS.models,
+      defaults: { pro: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0', con: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
+    });
+  });
+});
+
 describe('buildStartNotice', () => {
   const d = buildDebate(body({ theme: '虎と熊はどちらが強いか', positions: { pro: '虎派', con: '熊派' } }), DEFAULTS, CTX);
 
@@ -106,10 +153,12 @@ describe('buildStartNotice', () => {
 });
 
 describe('parseDefaults', () => {
-  it('participants と judges の配列を持つJSONを読む', () => {
+  it('participants、judges、models の配列を持つJSONを読む', () => {
     expect(parseDefaults(JSON.stringify(DEFAULTS))).toEqual(DEFAULTS);
     expect(() => parseDefaults(undefined)).toThrow();
     expect(() => parseDefaults('{"participants":[]}')).toThrow();
+    // 既定のモデルが選べるモデルにない
+    expect(() => parseDefaults(JSON.stringify({ ...DEFAULTS, models: DEFAULTS.models.slice(1) }))).toThrow();
   });
 });
 

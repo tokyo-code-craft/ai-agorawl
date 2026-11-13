@@ -1,8 +1,9 @@
-// 議論の作成で選べないもの(先攻・後攻のモデルと審判)の既定値。
-// docs/03-engine/README.md「動作確認用のモデルの組み合わせ」と同じ。HTTP APIのLambdaに環境変数で渡す(docs/04-app/README.md「HTTP API」)
+// 議論の作成の既定値(先攻・後攻の既定のモデルと審判)と、選べる討論者のモデル。
+// 既定値は docs/03-engine/README.md「動作確認用のモデルの組み合わせ」と同じ。選べるモデルは docs/04-app/README.md「選べるモデル」。
+// HTTP APIのLambdaに環境変数で渡す(docs/04-app/README.md「HTTP API」)
 import type { Judge, Participant } from '@agorawl/contract';
 
-export const DEBATE_DEFAULTS: { participants: Participant[]; judges: Judge[] } = {
+export const DEBATE_DEFAULTS: { participants: Participant[]; judges: Judge[]; models: { modelId: string; name: string; feature: string }[] } = {
   participants: [
     { role: 'pro', modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
     { role: 'con', modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
@@ -11,5 +12,14 @@ export const DEBATE_DEFAULTS: { participants: Participant[]; judges: Judge[] } =
     { modelId: 'openai.gpt-oss-120b-1:0' },
     { modelId: 'qwen.qwen3-235b-a22b-2507-v1:0' },
     { modelId: 'deepseek.v3.2' },
+  ],
+  models: [
+    { modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0', name: 'Claude Haiku 4.5', feature: '速くて安い。いつもの討論者' },
+    { modelId: 'jp.anthropic.claude-sonnet-4-6', name: 'Claude Sonnet 4.6', feature: '賢さと速さのバランス型' },
+    {
+      modelId: 'global.anthropic.claude-opus-4-6-v1',
+      name: 'Claude Opus 4.6',
+      feature: 'いちばん賢いが、遅くて高い。日本の外で処理されることがある',
+    },
   ],
 };
