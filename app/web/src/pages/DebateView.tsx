@@ -6,10 +6,11 @@ import { useServices } from '../context';
 import { Avatar } from '../components/Avatar';
 import { CutIn, useCutIn } from '../components/CutIn';
 import { JumpButtons } from '../components/JumpButtons';
-import { collectSources, endReasonLabel, formatDateTime, participantModel, positionsOf, scrollBehavior, speakerLabel, stageLabel, statusLabel, winnerLabel } from '../logic';
+import { collectSources, formatDateTime, participantModel, positionsOf, scrollBehavior, speakerLabel, stageLabel, statusLabel } from '../logic';
 import { useDebateStream } from '../useDebateStream';
 import { claimStatusLabel, ID_LEGEND, rebuttalStatusLabel } from '../verdict';
 import { Citations, SourcesSection, TextWithCitations } from './Sources';
+import { ResultSection } from './ResultSection';
 import { Clamp, VerdictSection } from './VerdictSection';
 
 export function DebateView() {
@@ -56,7 +57,6 @@ export function DebateView() {
 
   const running = debate.status === 'running';
   const positions = positionsOf(debate);
-  const result = winnerLabel({ ...debate, positions, winner: debate.verdict?.winner });
 
   return (
     <main className="page">
@@ -127,20 +127,12 @@ export function DebateView() {
 
       <SourcesSection sources={sources} positions={positions} />
 
-      {running ? (
-        <p className="waiting">議論中です。次の発言を待っています…</p>
-      ) : (
-        <section className="result">
-          <h2>{debate.status === 'failed' ? '議論は途中で止まりました' : '議論が終わりました'}</h2>
-          {debate.endReason && <p>終了理由: {endReasonLabel(debate.endReason)}</p>}
-          {/* 判定がある議論は、勝者を判定の節で出す */}
-          {result && !debate.verdict && <p className="winner big">{result}</p>}
-          {debate.status === 'done' && debate.endReason === 'maxTurns' && !debate.verdict && <p className="muted">判定を待っています…</p>}
-        </section>
-      )}
+      {running && <p className="waiting">議論中です。次の発言を待っています…</p>}
       {!running && debate.verdict && debate.verdict.judgments.length > 0 && (
         <VerdictSection verdict={debate.verdict} positions={positions} messages={messages} sources={sourceById} />
       )}
+      {/* 判定の節の下に、絵で勝ち負けを見せる(docs/04-app/README.md「結果の節」) */}
+      {!running && <ResultSection debate={debate} positions={positions} />}
       {error && <p className="error">{error}</p>}
       <div ref={bottom} />
 
@@ -148,7 +140,7 @@ export function DebateView() {
       <JumpButtons
         targets={[
           { label: '↑ 先頭へ', to: 'top' },
-          ...(debate.verdict && debate.verdict.judgments.length > 0 && !running ? [{ label: '判定へ ↓', to: 'verdict', primary: true }] : []),
+          ...(!running ? [{ label: '結果へ ↓', to: 'result', primary: true }] : []),
         ]}
       />
       {cutInView}

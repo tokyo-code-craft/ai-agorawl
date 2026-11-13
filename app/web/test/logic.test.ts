@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '@agorawl/contract';
-import { characterIcon, characterPose, collectSources, participantModel, mergeMessages, positionsOf, splitCitations, stageLabel, reconnectDelay, speakerLabel, TURN_OPTIONS, winnerLabel } from '../src/logic';
+import { characterIcon, characterPose, modelStars, sideOutcomes, collectSources, participantModel, mergeMessages, positionsOf, splitCitations, stageLabel, reconnectDelay, speakerLabel, TURN_OPTIONS, winnerLabel } from '../src/logic';
 
 const m = (turn: number, content = `発言${turn}`): Message => ({
   debateId: 'd1',
@@ -111,5 +111,44 @@ describe('participantModel', () => {
     expect(participantModel({ participants }, 'pro')).toBe('a');
     expect(participantModel({ participants }, 'con')).toBe('b');
     expect(participantModel({ participants: [] }, 'con')).toBe('');
+  });
+});
+
+describe('modelStars', () => {
+  it('Claude は Haiku 1、Sonnet 2、Opus 3。版の違いでは変えない', () => {
+    expect(modelStars('jp.anthropic.claude-haiku-4-5-20251001-v1:0')).toBe(1);
+    expect(modelStars('anthropic.claude-sonnet-5-5')).toBe(2);
+    expect(modelStars('us.anthropic.claude-opus-5-5')).toBe(3);
+    expect(modelStars('anthropic.claude-haiku-5-5')).toBe(1);
+  });
+
+  it('決まりにないモデルは0', () => {
+    expect(modelStars('openai.gpt-oss-120b-1:0')).toBe(0);
+    expect(modelStars('anthropic.claude-unknown')).toBe(0);
+    expect(modelStars('')).toBe(0);
+  });
+});
+
+describe('sideOutcomes', () => {
+  it('判定の勝者が勝ち、相手が負け', () => {
+    expect(sideOutcomes({ status: 'done', endReason: 'maxTurns', verdict: { judgments: [], winner: 'con' } })).toEqual({ pro: 'lose', con: 'win' });
+  });
+
+  it('投了した側が負け', () => {
+    expect(sideOutcomes({ status: 'done', endReason: 'conceded', concededBy: 'pro' })).toEqual({ pro: 'lose', con: 'win' });
+  });
+
+  it('引き分け(判定の引き分け、両者の攻め手が尽きた)', () => {
+    expect(sideOutcomes({ status: 'done', endReason: 'exhausted' })).toEqual({ pro: 'draw', con: 'draw' });
+    expect(sideOutcomes({ status: 'done', endReason: 'maxTurns', verdict: { judgments: [], winner: 'draw' } })).toEqual({ pro: 'draw', con: 'draw' });
+  });
+
+  it('最大ターン数で終わり、判定がまだなければ判定待ち', () => {
+    expect(sideOutcomes({ status: 'done', endReason: 'maxTurns' })).toEqual({ pro: 'waiting', con: 'waiting' });
+  });
+
+  it('失敗と議論中は null', () => {
+    expect(sideOutcomes({ status: 'failed' })).toBeNull();
+    expect(sideOutcomes({ status: 'running' })).toBeNull();
   });
 });

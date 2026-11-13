@@ -20,9 +20,26 @@ export const TURN_OPTIONS = Array.from({ length: (API_MAX_TURNS - 4) / 2 + 1 }, 
 export const DEFAULT_TURNS = 10;
 
 /** 立ち絵のあるキャラクターと、モデルIDの見分け方(docs/04-app/README.md「議論の画面」の「発言のアイコン」) */
-const CHARACTERS: { id: string; name: string; match: (modelId: string) => boolean }[] = [
-  { id: 'claude', name: 'Claude', match: (m) => m.includes('anthropic.') },
+const CHARACTERS: { id: string; name: string; match: (modelId: string) => boolean; tiers: readonly (readonly [string, number])[] }[] = [
+  {
+    id: 'claude',
+    name: 'Claude',
+    match: (m) => m.includes('anthropic.'),
+    // 星の数(docs/05-persona-illustration/README.md「星の付け方」)。版の違いでは変えない
+    tiers: [
+      ['haiku', 1],
+      ['sonnet', 2],
+      ['opus', 3],
+    ],
+  },
 ];
+
+/** モデルの性能を表す星の数。決まりにないモデルは0(星を出さない) */
+export function modelStars(modelId: string): number {
+  const c = CHARACTERS.find((x) => x.match(modelId));
+  const id = modelId.toLowerCase();
+  return c?.tiers.find(([name]) => id.includes(name))?.[1] ?? 0;
+}
 
 /** 発言のアイコンの画像。立ち絵のないモデルは null */
 export function characterIcon(modelId: string): { src: string; name: string } | null {
@@ -63,6 +80,29 @@ export function winnerLabel(d: Pick<Debate, 'positions' | 'endReason' | 'concede
   if (!d.winner) return '';
   return d.winner === 'draw' ? '引き分け' : `${d.positions[d.winner]}の勝ち`;
 }
+
+/** 結果の節の、片側の結果。waiting は判定待ち */
+export type SideOutcome = 'win' | 'lose' | 'draw' | 'waiting';
+
+/**
+ * 結果の節の、先攻と後攻の結果(docs/04-app/README.md「結果の節」)。
+ * 絵と札を出さない議論(失敗、結果の分からない議論)は null
+ */
+export function sideOutcomes(d: Pick<Debate, 'status' | 'endReason' | 'concededBy' | 'verdict'>): Record<DebaterRole, SideOutcome> | null {
+  if (d.status !== 'done') return null;
+  const winBy = (w: DebaterRole): Record<DebaterRole, SideOutcome> => (w === 'pro' ? { pro: 'win', con: 'lose' } : { pro: 'lose', con: 'win' });
+  if (d.endReason === 'conceded' && d.concededBy) return winBy(d.concededBy === 'pro' ? 'con' : 'pro');
+  if (d.endReason === 'exhausted') return { pro: 'draw', con: 'draw' };
+  // 多数決の勝者がない(項目を加える前の)判定は、1人目の審判の勝者
+  const winner = d.verdict?.winner ?? d.verdict?.judgments[0]?.winner;
+  if (winner === 'draw') return { pro: 'draw', con: 'draw' };
+  if (winner) return winBy(winner);
+  if (d.endReason === 'maxTurns') return { pro: 'waiting', con: 'waiting' };
+  return null;
+}
+
+/** 結果ごとのポーズ(引き分けと判定待ちは考え込む) */
+export const OUTCOME_POSE = { win: 'win', lose: 'lose', draw: 'think', waiting: 'think' } as const satisfies Record<SideOutcome, string>;
 
 /** 発言者の立場の名前(司会を廃止する前の議論の司会の発言は「司会」) */
 export function speakerLabel(role: string, positions: Positions): string {

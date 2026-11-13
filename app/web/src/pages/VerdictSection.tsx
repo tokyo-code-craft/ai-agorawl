@@ -1,6 +1,8 @@
 // 判定の節(多数決の結果、審判ごとのカード、項目ごとの点数)。仕様: docs/04-app/README.md「判定の節」
 import { useState } from 'react';
 import { CRITERIA, type DebaterRole, type Message, type Positions, type Source, type Verdict } from '@agorawl/contract';
+
+type Judgment = Verdict['judgments'][number];
 import { TextWithCitations } from './Sources';
 import { CRITERION_LABELS, ID_LEGEND, itemRows, judgeName, majorityText, sideWinner } from '../verdict';
 
@@ -24,35 +26,64 @@ export function VerdictSection({
 
       <div className="judges">
         {judgments.map((j, i) => (
-          <article key={j.modelId + i} className="judge-card">
-            <h3>{judgeName(i, j.modelId)}</h3>
-            <p className="judge-winner">{sideWinner(j.winner, positions)}</p>
-            {(['pro', 'con'] as const).map((role) => (
-              <div key={role} className={`judge-side ${role}`}>
-                <div className="judge-side-head">
-                  <span className="speaker">{positions[role]}</span>
-                  <span className="total">{j[role].total}点</span>
-                </div>
-                <div className="criteria">
-                  {CRITERIA.map((c) => (
-                    <span key={c}>
-                      {CRITERION_LABELS[c]} {j[role].scores[c]}
-                    </span>
-                  ))}
-                </div>
-                <p className="reason">
-                  <TextWithCitations text={j[role].reason} sources={sources} positions={positions} />
-                </p>
-              </div>
-            ))}
-          </article>
+          <JudgeCard key={j.modelId + i} judgment={j} index={i} positions={positions} sources={sources} />
         ))}
       </div>
 
-      {(['pro', 'con'] as const).map((role) => (
-        <ItemTable key={role} role={role} positions={positions} messages={messages} verdict={verdict} />
-      ))}
+      <ItemTables positions={positions} messages={messages} verdict={verdict} />
     </section>
+  );
+}
+
+/** 審判1人のカード。名前、勝者、合計点を見せ、4項目の点数と理由は「詳しく見る」で開く */
+function JudgeCard({ judgment: j, index, positions, sources }: { judgment: Judgment; index: number; positions: Positions; sources: Map<number, Source> }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <article className="judge-card">
+      <h3>{judgeName(index, j.modelId)}</h3>
+      <p className="judge-winner">{sideWinner(j.winner, positions)}</p>
+      {(['pro', 'con'] as const).map((role) => (
+        <div key={role} className={`judge-side ${role}`}>
+          <div className="judge-side-head">
+            <span className="speaker">{positions[role]}</span>
+            <span className="total">{j[role].total}点</span>
+          </div>
+          {open && (
+            <>
+              <div className="criteria">
+                {CRITERIA.map((c) => (
+                  <span key={c}>
+                    {CRITERION_LABELS[c]} {j[role].scores[c]}
+                  </span>
+                ))}
+              </div>
+              <p className="reason">
+                <TextWithCitations text={j[role].reason} sources={sources} positions={positions} />
+              </p>
+            </>
+          )}
+        </div>
+      ))}
+      <button type="button" className="button small judge-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        {open ? '閉じる' : '詳しく見る'}
+      </button>
+    </article>
+  );
+}
+
+/** 項目ごとの点数の表(先攻と後攻)。「項目ごとの点数を開く」で開く */
+function ItemTables({ positions, messages, verdict }: { positions: Positions; messages: Message[]; verdict: Verdict }) {
+  const [open, setOpen] = useState(false);
+  const hasRows = (['pro', 'con'] as const).some((role) => itemRows(messages, role, verdict.judgments).length > 0);
+  if (!hasRows) return null;
+  return (
+    <div className="items-section">
+      <button type="button" className="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        {open ? '項目ごとの点数を閉じる' : '項目ごとの点数を開く'}
+      </button>
+      {open &&
+        (['pro', 'con'] as const).map((role) => <ItemTable key={role} role={role} positions={positions} messages={messages} verdict={verdict} />)}
+    </div>
   );
 }
 
