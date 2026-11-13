@@ -19,6 +19,17 @@ export function reconnectDelay(attempt: number): number {
 export const TURN_OPTIONS = Array.from({ length: (API_MAX_TURNS - 4) / 2 + 1 }, (_, i) => 4 + i * 2);
 export const DEFAULT_TURNS = 10;
 
+/** 立ち絵のあるキャラクターと、モデルIDの見分け方(docs/04-app/README.md「議論の画面」の「発言のアイコン」) */
+const CHARACTERS: { id: string; name: string; match: (modelId: string) => boolean }[] = [
+  { id: 'claude', name: 'Claude', match: (m) => m.includes('anthropic.') },
+];
+
+/** 発言のアイコンの画像。立ち絵のないモデルは null */
+export function characterIcon(modelId: string): { src: string; name: string } | null {
+  const c = CHARACTERS.find((x) => x.match(modelId));
+  return c ? { src: `/characters/${c.id}-icon.png`, name: c.name } : null;
+}
+
 const STATUS_LABELS: Record<Debate['status'], string> = { running: '議論中', done: '終了', failed: '失敗' };
 export const statusLabel = (s: Debate['status']) => STATUS_LABELS[s];
 

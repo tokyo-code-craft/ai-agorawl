@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '@agorawl/contract';
-import { collectSources, mergeMessages, positionsOf, splitCitations, stageLabel, reconnectDelay, speakerLabel, TURN_OPTIONS, winnerLabel } from '../src/logic';
+import { characterIcon, collectSources, mergeMessages, positionsOf, splitCitations, stageLabel, reconnectDelay, speakerLabel, TURN_OPTIONS, winnerLabel } from '../src/logic';
 
 const m = (turn: number, content = `発言${turn}`): Message => ({
   debateId: 'd1',
@@ -81,5 +81,16 @@ describe('positionsOf', () => {
   it('立場の名前を持たない古い議論は「賛成」「反対」', () => {
     expect(positionsOf({ positions: POSITIONS })).toEqual(POSITIONS);
     expect(positionsOf({})).toEqual({ pro: '賛成', con: '反対' });
+  });
+});
+
+describe('characterIcon', () => {
+  it('Claude のモデルには Claude のアイコン', () => {
+    expect(characterIcon('jp.anthropic.claude-haiku-4-5-20251001-v1:0')).toEqual({ src: '/characters/claude-icon.png', name: 'Claude' });
+    expect(characterIcon('anthropic.claude-opus-5-5')).toEqual({ src: '/characters/claude-icon.png', name: 'Claude' });
+  });
+
+  it('立ち絵のないモデルは null', () => {
+    expect(characterIcon('openai.gpt-oss-120b-1:0')).toBeNull();
   });
 });

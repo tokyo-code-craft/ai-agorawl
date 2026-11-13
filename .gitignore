@@ -15,3 +15,5 @@ tmp/
 # 開発用の設定(手元で作る。コミットしない)
 app/web/public/config.json
 infra/local.json
+# 立ち絵の候補(採用した画像だけ app/web/public/characters/ に置く)
+tools/generate-illustration/out/

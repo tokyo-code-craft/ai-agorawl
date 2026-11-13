@@ -294,10 +294,19 @@ h2 {
 
 .avatar {
   flex: none;
-  width: 40px;
-  height: 40px;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
   border-radius: 50%;
   background: var(--border);
+}
+
+/* 立ち絵の頭から胸のあたり(docs/04-app/README.md「発言のアイコン」) */
+.avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .speech.pro .avatar {
@@ -388,8 +397,8 @@ h2 {
   }
 
   .avatar {
-    width: 28px;
-    height: 28px;
+    width: 40px;
+    height: 40px;
   }
 
   .form-row {

@@ -4,7 +4,7 @@ import type { DebaterNotes } from '@agorawl/contract';
 import { Link, useParams } from 'react-router';
 import { useServices } from '../context';
 import { JumpButtons } from '../components/JumpButtons';
-import { collectSources, endReasonLabel, formatDateTime, positionsOf, scrollBehavior, speakerLabel, stageLabel, statusLabel, winnerLabel } from '../logic';
+import { characterIcon, collectSources, endReasonLabel, formatDateTime, positionsOf, scrollBehavior, speakerLabel, stageLabel, statusLabel, winnerLabel } from '../logic';
 import { useDebateStream } from '../useDebateStream';
 import { claimStatusLabel, ID_LEGEND, rebuttalStatusLabel } from '../verdict';
 import { Citations, SourcesSection, TextWithCitations } from './Sources';
@@ -78,8 +78,7 @@ export function DebateView() {
       <ol className="speeches">
         {messages.map((m) => (
           <li key={m.turn} className={`speech ${m.role}`}>
-            {/* 人格のイラストを置く場所(docs/05-persona-illustration) */}
-            <div className="avatar" aria-hidden="true" />
+            <Avatar modelId={m.modelId} />
             <div className="bubble">
               <div className="speech-head">
                 <span className="turn-label">
@@ -166,6 +165,16 @@ function NotesView({ notes }: { notes: DebaterNotes }) {
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+/** 発言のアイコン。発言したモデルの立ち絵の頭から胸のあたり。立ち絵のないモデルは空の丸(docs/04-app/README.md「発言のアイコン」) */
+function Avatar({ modelId }: { modelId: string }) {
+  const icon = characterIcon(modelId);
+  return (
+    <div className="avatar" title={icon?.name}>
+      {icon && <img src={icon.src} alt={icon.name} width={56} height={56} loading="lazy" />}
     </div>
   );
 }
