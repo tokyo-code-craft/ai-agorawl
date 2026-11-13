@@ -5,6 +5,7 @@ import type {
   ErrorResponse,
   GetDebateResponse,
   ListDebatesResponse,
+  ListModelsResponse,
 } from '@agorawl/api/types';
 import type { Auth } from './auth';
 
@@ -24,6 +25,7 @@ export interface Api {
   listDebates(cursor?: string): Promise<ListDebatesResponse>;
   getDebate(debateId: string): Promise<GetDebateResponse>;
   createDebate(req: CreateDebateRequest): Promise<CreateDebateResponse>;
+  listModels(): Promise<ListModelsResponse>;
 }
 
 export function createApi(apiUrl: string, auth: Auth): Api {
@@ -48,5 +50,6 @@ export function createApi(apiUrl: string, auth: Auth): Api {
     listDebates: (cursor) => call('GET', `/debates${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`),
     getDebate: (debateId) => call('GET', `/debates/${encodeURIComponent(debateId)}`),
     createDebate: (req) => call('POST', '/debates', req),
+    listModels: () => call('GET', '/models'),
   };
 }

@@ -159,6 +159,7 @@ async function adopt(c: Character, n: string | undefined) {
   console.log(`採用しました: ${dest}`);
   console.log(`記録しました: ${recordPath}`);
   await makeIcon(c);
+  await shrinkPose(c, 'front');
 }
 
 /** 採用した立ち絵から、頭から胸のあたりを切り出したアイコンを作る(Bedrock は呼ばない) */
@@ -206,21 +207,29 @@ async function adoptPose(c: Character, poseId: PoseId, srcArg: string | undefine
 /** 画面に出す、縮めた版の高さ(px)。画面で出す最大の高さ360pxの2倍 */
 const SMALL_HEIGHT = 720;
 
-/** ポーズの絵の、画面用に縮めた版(<ID>-<ポーズ>-sm.png)を作る(Bedrock は呼ばない) */
-async function shrinkPose(c: Character, poseId: PoseId) {
+/**
+ * 画面用に縮めた版(<ID>-<ポーズ>-sm.png)を作る(Bedrock は呼ばない)。
+ * 正面の立ち姿は余白を切りそろえずに置いているため、ほかのポーズと同じく輪郭のまわりの余白を切りそろえてから縮める
+ */
+async function shrinkPose(c: Character, poseId: PoseId | 'front') {
   const src = join(ADOPTED_DIR, `${c.id}-${poseId}.png`);
   const dest = join(ADOPTED_DIR, `${c.id}-${poseId}-sm.png`);
+  let image = sharp(src);
+  if (poseId === 'front') {
+    const { data, info } = await sharp(src).ensureAlpha().extractChannel('alpha').raw().toBuffer({ resolveWithObject: true });
+    image = image.extract(trimBox(opaqueBounds(new Uint8Array(data), info.width, info.height), info.width, info.height));
+  }
   // 元の絵より大きくはしない。色数を減らして軽くする
-  const info = await sharp(src)
+  const info = await image
     .resize({ height: SMALL_HEIGHT, withoutEnlargement: true })
     .png({ compressionLevel: 9, palette: true })
     .toFile(dest);
   console.log(`縮めた版を作りました: ${dest}(${info.width}×${info.height}px、${Math.round(info.size / 1024)}KB)`);
 }
 
-/** 置いてあるポーズの絵すべての、縮めた版を作り直す */
+/** 置いてある絵(正面の立ち姿と、ポーズの絵)すべての、縮めた版を作り直す */
 async function shrinkAll(c: Character) {
-  const adopted = POSES.filter((p) => existsSync(join(ADOPTED_DIR, `${c.id}-${p}.png`)));
+  const adopted = (['front', ...POSES] as const).filter((p) => existsSync(join(ADOPTED_DIR, `${c.id}-${p}.png`)));
   if (adopted.length === 0) throw new Error(`置いてあるポーズの絵がありません: ${ADOPTED_DIR}`);
   for (const p of adopted) await shrinkPose(c, p);
 }

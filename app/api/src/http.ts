@@ -1,4 +1,4 @@
-// HTTP API用Lambda。3つのルートを1つのLambdaで受ける。仕様: docs/04-app/README.md「HTTP API」
+// HTTP API用Lambda。4つのルートを1つのLambdaで受ける。仕様: docs/04-app/README.md「HTTP API」
 import { randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
@@ -12,6 +12,7 @@ import {
   decodeCursor,
   encodeCursor,
   parseDefaults,
+  listModels,
   parseLimit,
   toSummary,
   visibleMessages,
@@ -68,6 +69,8 @@ export async function handler(event: HttpEvent): Promise<HttpResult> {
         return await listDebates(event);
       case 'GET /debates/{debateId}':
         return await getDebate(event);
+      case 'GET /models':
+        return json(200, listModels(DEFAULTS));
       default:
         return error(404, '見つかりません');
     }

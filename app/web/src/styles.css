@@ -1306,3 +1306,313 @@ html {
 .items-section > .items:first-of-type {
   margin-top: 1rem;
 }
+
+/* 作成の画面の、討論者のAIの欄(docs/04-app/README.md「AIを選ぶ」) */
+.model-slots {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  border: none;
+  min-width: 0;
+}
+
+.model-slots legend {
+  padding: 0;
+  margin-bottom: 0.3rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.model-slots-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.model-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  padding: 0.75rem;
+  border-radius: var(--radius);
+}
+
+.model-slot.pro {
+  background: var(--pro-bg);
+  border: 2px solid var(--pro);
+}
+
+.model-slot.con {
+  background: var(--con-bg);
+  border: 2px solid var(--con);
+}
+
+.model-slot-role {
+  align-self: flex-start;
+  padding: 0 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.model-slot.pro .model-slot-role {
+  background: var(--pro);
+}
+
+.model-slot.con .model-slot-role {
+  background: var(--con);
+}
+
+.model-slot-figure {
+  display: flex;
+  width: 100%;
+  align-items: flex-end;
+  justify-content: center;
+  height: 180px;
+}
+
+.model-slot-figure img {
+  display: block;
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.model-slot-name {
+  font-weight: 700;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* 星(名前の横に並べる) */
+.picker-stars {
+  margin-left: 0.3em;
+  font-size: 0.9em;
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+  color: #f5b301;
+  text-shadow:
+    0 0 1px #7a4b00,
+    0 0 1px #7a4b00;
+}
+
+/* 選ぶ画面。カットインと同じ暗い覆いの上に、カードを滑り込ませる */
+.picker {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1rem 16px;
+  overflow-y: auto;
+  background: rgba(17, 20, 26, 0.92);
+  animation: picker-in 0.15s ease-out both;
+}
+
+.picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+}
+
+.picker-title {
+  margin: 0;
+  padding: 0.3rem 0.9rem;
+  border-radius: var(--radius);
+  font-size: 1.2rem;
+  font-weight: 800;
+}
+
+.picker-title.pro {
+  background: var(--pro-bg);
+  border: 2px solid var(--pro);
+  color: var(--pro);
+}
+
+.picker-title.con {
+  background: var(--con-bg);
+  border: 2px solid var(--con);
+  color: var(--con);
+}
+
+.picker-cards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: stretch;
+  gap: 1rem;
+  width: 100%;
+  max-width: 1040px;
+  margin: auto auto 0;
+  padding: 0;
+  list-style: none;
+}
+
+.picker-card {
+  position: relative;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  width: 300px;
+  padding: 1rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 3px solid transparent;
+  text-align: center;
+  animation: picker-from-left 0.3s cubic-bezier(0.2, 0.8, 0.3, 1.15) both;
+}
+
+/* 先攻は左の外から、後攻は右の外から滑り込む */
+.picker-card.con {
+  animation-name: picker-from-right;
+}
+
+.picker-card.current.pro {
+  border-color: var(--pro);
+}
+
+.picker-card.current.con {
+  border-color: var(--con);
+}
+
+.picker-current {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  padding: 0 0.6rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.picker-card.pro .picker-current {
+  background: var(--pro);
+}
+
+.picker-card.con .picker-current {
+  background: var(--con);
+}
+
+.picker-figure {
+  display: flex;
+  width: 100%;
+  align-items: flex-end;
+  justify-content: center;
+  height: 220px;
+}
+
+.picker-figure img {
+  display: block;
+  height: 100%;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.picker-name {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.picker-feature {
+  flex: 1;
+  margin: 0;
+  font-weight: 700;
+}
+
+/* キャラクターの説明。カードの列の下に、グループごとに1つ */
+.picker-profile {
+  width: 100%;
+  /* カード3枚分(300px×3と間)にそろえる */
+  max-width: 932px;
+  margin: 0 auto;
+  padding: 1rem 1.25rem;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  animation: picker-in 0.3s ease-out 0.2s both;
+}
+
+.picker-profile h3 {
+  margin: 0 0 0.3rem;
+  font-size: 1rem;
+}
+
+.picker-profile p {
+  margin: 0;
+}
+
+/* カードと説明のまとまりを、画面の上下の真ん中に置く */
+.picker-profile:last-child {
+  margin-bottom: auto;
+}
+
+.picker-card .button {
+  width: 100%;
+}
+
+@keyframes picker-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes picker-from-left {
+  from {
+    transform: translateX(-100vw);
+  }
+}
+
+@keyframes picker-from-right {
+  from {
+    transform: translateX(100vw);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .picker,
+  .picker-card,
+  .picker-profile {
+    animation: none;
+  }
+}
+
+/* スマートフォンの幅では、カードを横に1列に並べ、1枚ずつ止まるように横にめくる */
+@media (max-width: 600px) {
+  .model-slot-figure {
+    height: 120px;
+  }
+
+  .picker-cards {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    margin: 0;
+    padding-bottom: 0.5rem;
+  }
+
+  .picker-card {
+    flex: none;
+    width: min(300px, calc(100vw - 64px));
+    scroll-snap-align: center;
+  }
+
+  .picker-figure {
+    height: 180px;
+  }
+}

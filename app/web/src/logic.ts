@@ -19,12 +19,33 @@ export function reconnectDelay(attempt: number): number {
 export const TURN_OPTIONS = Array.from({ length: (API_MAX_TURNS - 4) / 2 + 1 }, (_, i) => 4 + i * 2);
 export const DEFAULT_TURNS = 10;
 
+/** 先攻・後攻の呼び名 */
+export const ROLE_LABELS: Record<DebaterRole, string> = { pro: '先攻', con: '後攻' };
+
 /** 立ち絵のあるキャラクターと、モデルIDの見分け方(docs/04-app/README.md「議論の画面」の「発言のアイコン」) */
-const CHARACTERS: { id: string; name: string; match: (modelId: string) => boolean; tiers: readonly (readonly [string, number])[] }[] = [
+/** 見た目をAIに聞いた答えのうち、AIを選ぶ画面に出すもの(tools/generate-illustration/answers/<ID>.json から写す) */
+export interface CharacterProfile {
+  motif: string;
+  personality: readonly string[];
+  reason: string;
+}
+
+const CHARACTERS: {
+  id: string;
+  name: string;
+  match: (modelId: string) => boolean;
+  tiers: readonly (readonly [string, number])[];
+  profile: CharacterProfile;
+}[] = [
   {
     id: 'claude',
     name: 'Claude',
     match: (m) => m.includes('anthropic.'),
+    profile: {
+      motif: 'フクロウ',
+      personality: ['好奇心旺盛', '公平な思考', '熱心'],
+      reason: '知識や議論に関連した賢さの象徴であり、大きな目は異なる視点をじっくり観察する姿勢を表現できるため',
+    },
     // 星の数(docs/05-persona-illustration/README.md「星の付け方」)。版の違いでは変えない
     tiers: [
       ['haiku', 1],
@@ -48,9 +69,18 @@ export function characterIcon(modelId: string): { src: string; name: string } | 
 }
 
 /** ポーズの絵(画面用に縮めた版)。立ち絵のないモデルは null(docs/05-persona-illustration/README.md「ポーズ」) */
-export function characterPose(modelId: string, pose: 'debate' | 'win' | 'lose' | 'think'): { src: string; name: string } | null {
+export function characterPose(modelId: string, pose: 'front' | 'debate' | 'win' | 'lose' | 'think'): { src: string; name: string } | null {
   const c = CHARACTERS.find((x) => x.match(modelId));
   return c ? { src: `/characters/${c.id}-${pose}-sm.png`, name: c.name } : null;
+}
+
+/**
+ * AIを選ぶ画面の、キャラクターの説明。モデルの並びに出てくる順に、グループ(キャラクター)ごとに1つ。
+ * 立ち絵のないモデルは含めない(docs/04-app/README.md「AIを選ぶ」)
+ */
+export function characterProfiles(modelIds: string[]): { id: string; name: string; profile: CharacterProfile }[] {
+  const found = modelIds.map((m) => CHARACTERS.find((x) => x.match(m))).filter((c) => c !== undefined);
+  return [...new Set(found)].map(({ id, name, profile }) => ({ id, name, profile }));
 }
 
 /** 議論の先攻または後攻のモデルID。古い議論などで分からなければ空文字 */
