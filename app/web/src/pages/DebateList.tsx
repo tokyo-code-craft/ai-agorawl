@@ -3,8 +3,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import type { DebateSummary } from '@agorawl/api/types';
 import { useServices } from '../context';
+import { Avatar } from '../components/Avatar';
 import { JumpButtons } from '../components/JumpButtons';
-import { formatDateTime, positionsOf, statusLabel } from '../logic';
+import { formatDateTime, participantModel, positionsOf, statusLabel } from '../logic';
 
 export function DebateList() {
   const { api } = useServices();
@@ -52,14 +53,20 @@ export function DebateList() {
             <Link to={`/debates/${d.debateId}`} className="debate-card">
               <div className="debate-card-theme">{d.theme}</div>
               <div className="matchup compact">
-                <div className="matchup-side pro">
-                  <span className="matchup-role">先攻</span>
-                  <span className="matchup-name">{positionsOf(d).pro}</span>
+                <div className="matchup-slot pro">
+                  <Avatar modelId={participantModel(d, 'pro')} role="pro" />
+                  <div className="matchup-side pro">
+                    <span className="matchup-role">先攻</span>
+                    <span className="matchup-name">{positionsOf(d).pro}</span>
+                  </div>
                 </div>
                 <span className="matchup-vs">VS</span>
-                <div className="matchup-side con">
-                  <span className="matchup-role">後攻</span>
-                  <span className="matchup-name">{positionsOf(d).con}</span>
+                <div className="matchup-slot con">
+                  <div className="matchup-side con">
+                    <span className="matchup-role">後攻</span>
+                    <span className="matchup-name">{positionsOf(d).con}</span>
+                  </div>
+                  <Avatar modelId={participantModel(d, 'con')} role="con" />
                 </div>
               </div>
               <div className="head-chips">

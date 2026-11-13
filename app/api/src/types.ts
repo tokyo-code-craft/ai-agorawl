@@ -19,6 +19,8 @@ export interface DebateSummary {
   debateId: string;
   theme: string;
   positions: Positions;
+  /** 先攻と後攻のモデル(一覧に討論者のアイコンを出すため) */
+  participants: Debate['participants'];
   status: Debate['status'];
   maxTurns: number;
   createdAt: string;

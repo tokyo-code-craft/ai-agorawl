@@ -4,6 +4,8 @@
   --surface: #ffffff;
   --text: #1f2328;
   --muted: #6b7280;
+  /* 薄い文字(--muted)より濃い、補足の文字(判定の内訳の点数) */
+  --text-sub: #4b5563;
   --border: #e3e6ea;
   --accent: #2f5bd3;
   --pro: #c2410c;
@@ -24,7 +26,6 @@
 
 body {
   margin: 0;
-  background: var(--bg);
 }
 
 a {
@@ -293,20 +294,52 @@ h2 {
   flex-direction: row-reverse;
 }
 
+.avatar-wrap {
+  position: relative;
+  flex: none;
+}
+
+/* モデルの性能を表す金色の星。丸の上端に少しかぶせる(docs/04-app/README.md「発言のアイコン」) */
+.stars {
+  position: absolute;
+  top: -0.55em;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 14px;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+  color: #f5b301;
+  text-shadow:
+    0 0 1px #7a4b00,
+    0 0 1px #7a4b00,
+    0 1px 1px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
 .avatar {
   flex: none;
-  width: 40px;
-  height: 40px;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
   border-radius: 50%;
   background: var(--border);
 }
 
-.speech.pro .avatar {
+/* 立ち絵の頭から胸のあたり(docs/04-app/README.md「発言のアイコン」) */
+.avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar.pro {
   background: var(--pro-bg);
   border: 2px solid var(--pro);
 }
 
-.speech.con .avatar {
+.avatar.con {
   background: var(--con-bg);
   border: 2px solid var(--con);
 }
@@ -389,8 +422,12 @@ h2 {
   }
 
   .avatar {
-    width: 28px;
-    height: 28px;
+    width: 40px;
+    height: 40px;
+  }
+
+  .stars {
+    font-size: 11px;
   }
 
   .form-row {
@@ -413,9 +450,9 @@ h2 {
   scroll-margin-top: 4rem;
 }
 
-.verdict > .winner {
-  text-align: center;
+.verdict-summary {
   margin: 0.5rem 0 1.25rem;
+  line-height: 1.8;
 }
 
 .judges {
@@ -472,7 +509,7 @@ h2 {
   gap: 0.6rem;
   flex-wrap: wrap;
   font-size: 0.8rem;
-  color: var(--muted);
+  color: var(--text-sub);
 }
 
 .reason {
@@ -788,6 +825,17 @@ html {
   gap: 0.75rem;
 }
 
+.matchup-slot {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.matchup-slot .matchup-side {
+  flex: 1;
+}
+
 .matchup-side {
   display: grid;
   gap: 0.1rem;
@@ -808,10 +856,24 @@ html {
   color: var(--con);
 }
 
+/* 「先攻」「後攻」のラベル。その側の色で塗った小さな丸い札 */
 .matchup-role {
+  justify-self: center;
+  padding: 0 0.6rem;
+  border-radius: 999px;
+  color: #fff;
   font-size: 0.75rem;
   font-weight: 700;
+  line-height: 1.6;
   letter-spacing: 0.1em;
+}
+
+.matchup-side.pro .matchup-role {
+  background: var(--pro);
+}
+
+.matchup-side.con .matchup-role {
+  background: var(--con);
 }
 
 .matchup-name {
@@ -888,6 +950,31 @@ html {
   gap: 0.5rem;
 }
 
+/* 一覧のカードのアイコンは小さめ(docs/04-app/README.md「画面の一覧」) */
+.matchup.compact .avatar {
+  width: 40px;
+  height: 40px;
+}
+
+.matchup.compact .stars {
+  font-size: 11px;
+}
+
+.matchup.compact .matchup-slot {
+  gap: 0.45rem;
+}
+
+@media (max-width: 600px) {
+  .matchup.compact .avatar {
+    width: 32px;
+    height: 32px;
+  }
+
+  .matchup.compact .stars {
+    font-size: 9px;
+  }
+}
+
 .matchup.compact .matchup-side {
   padding: 0.35rem 0.6rem;
 }
@@ -935,10 +1022,287 @@ html {
   z-index: 1;
   margin: -1.25rem -1rem 1rem;
   padding: 0.75rem 1rem;
-  background: var(--bg);
+  /* 背景の模様が透けて見えるよう、半透明にしてぼかす */
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
   border-bottom: 1px solid var(--border);
 }
 
 .page-head.sticky h1 {
   margin: 0;
+}
+
+/* 背景の模様(docs/04-app/README.md「背景」)。
+   「Agorawl」を横書きで2行(先攻の色、後攻の色。2行目は半分ずらす)描いた1枚を敷き詰め、要素ごと -30° 傾ける。
+   2行目は右端で切れないよう、1枚の幅だけ左にずらしたものも描く */
+.backdrop {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: -1;
+  width: 250vmax;
+  height: 250vmax;
+  pointer-events: none;
+  transform: translate(-50%, -50%) rotate(-30deg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='120'%3E%3Cg font-family='system-ui,-apple-system,Segoe UI,sans-serif' font-size='26' font-weight='800' letter-spacing='1'%3E%3Ctext x='5' y='42' fill='%23c2410c'%3EAgorawl%3C/text%3E%3Ctext x='135' y='102' fill='%231d4ed8'%3EAgorawl%3C/text%3E%3Ctext x='-125' y='102' fill='%231d4ed8'%3EAgorawl%3C/text%3E%3C/g%3E%3C/svg%3E");
+  background-size: 260px 120px;
+  opacity: 0.08;
+}
+
+/* カットイン(docs/04-app/README.md「カットイン」)。再生の長さ(1.6秒)は CutIn.tsx の PLAY_MS と合わせる */
+.cutin {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: rgba(17, 20, 26, 0.92);
+  cursor: pointer;
+}
+
+/* 1.3秒から0.3秒で、覆いごと消える */
+.cutin.play {
+  animation: cutin-out 0.3s ease-in 1.3s forwards;
+}
+
+.cutin-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.25rem, 3vw, 2rem);
+  width: 100%;
+  padding: 0 16px;
+}
+
+.cutin-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  max-width: 38vw;
+}
+
+/* 0〜0.3秒: 先攻は左の外から、後攻は右の外から滑り込む */
+.cutin-side.pro {
+  animation: cutin-from-left 0.3s cubic-bezier(0.2, 0.8, 0.3, 1.15) both;
+}
+
+.cutin-side.con {
+  animation: cutin-from-right 0.3s cubic-bezier(0.2, 0.8, 0.3, 1.15) both;
+}
+
+/* 高さは画面の高さの45%(最大360px)。幅が足りなければ、縦横比を保って縮む */
+.cutin-img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-height: min(45vh, 360px);
+  max-width: 38vw;
+}
+
+/* 後攻は左右を反転して、先攻と向かい合わせる */
+.cutin-side.con .cutin-img {
+  transform: scaleX(-1);
+}
+
+.cutin-name {
+  max-width: 100%;
+  padding: 0.3rem 0.8rem;
+  border-radius: var(--radius);
+  font-weight: 800;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.cutin-side.pro .cutin-name {
+  background: var(--pro-bg);
+  border: 2px solid var(--pro);
+  color: var(--pro);
+}
+
+.cutin-side.con .cutin-name {
+  background: var(--con-bg);
+  border: 2px solid var(--con);
+  color: var(--con);
+}
+
+/* 0.3〜0.5秒: 真ん中に「VS」が弾むように出る */
+.cutin-vs {
+  flex: none;
+  font-size: clamp(1.8rem, 8vw, 4.5rem);
+  font-weight: 900;
+  font-style: italic;
+  color: #fff;
+  text-shadow: 0 0 12px rgba(255, 255, 255, 0.5);
+  animation: cutin-vs 0.2s ease-out 0.3s both;
+}
+
+@keyframes cutin-from-left {
+  from {
+    transform: translateX(-100vw);
+  }
+}
+
+@keyframes cutin-from-right {
+  from {
+    transform: translateX(100vw);
+  }
+}
+
+@keyframes cutin-vs {
+  from {
+    transform: scale(2.5);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(0.9);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes cutin-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .cutin-name {
+    font-size: 0.85rem;
+    padding: 0.2rem 0.5rem;
+  }
+}
+
+/* 結果の節(docs/04-app/README.md「結果の節」)。先攻と後攻の絵で勝ち負けを見せる */
+.result-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  /* 札の高さが違っても絵の位置がそろうよう、上でそろえる(絵の枠は高さが決まっている) */
+  align-items: start;
+  gap: 1rem;
+  margin: 1rem 0 0.5rem;
+}
+
+.result-side {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.result-figure {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 200px;
+}
+
+.result-img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-height: 200px;
+  max-width: 100%;
+}
+
+/* 後攻は左右を反転して、先攻と向かい合わせる */
+.result-side.con .result-img {
+  transform: scaleX(-1);
+}
+
+.result-side .matchup-side {
+  width: 100%;
+  max-width: 16rem;
+}
+
+/* 勝った側の札は金色の縁 */
+.result-side.win .matchup-side {
+  border-color: #d4a017;
+  box-shadow: 0 0 0 2px #f5c542;
+}
+
+.result-label {
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+
+.result-side.win .result-label {
+  color: #b8860b;
+}
+
+.result-side.lose .result-label,
+.result-side.draw .result-label {
+  color: var(--muted);
+}
+
+.result-reason {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+/* 結果の節が画面に入ったら、勝った側の絵が1回飛び跳ねる */
+.result.seen .result-side.win .result-figure {
+  animation: result-bounce 0.9s ease-out 0.2s both;
+}
+
+@keyframes result-bounce {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  25% {
+    transform: translateY(-32px);
+  }
+  50% {
+    transform: translateY(0);
+  }
+  65% {
+    transform: translateY(-12px);
+  }
+  80% {
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .result.seen .result-side.win .result-figure {
+    animation: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .result-sides {
+    gap: 0.5rem;
+  }
+
+  .result-figure {
+    height: 140px;
+  }
+
+  .result-img {
+    max-height: 140px;
+  }
+}
+
+/* 判定の節の、開いたり閉じたりするところ(docs/04-app/README.md「判定の節」) */
+.judge-toggle {
+  margin-top: 0.6rem;
+}
+
+.items-section {
+  margin: 2rem 0 1.5rem;
+}
+
+.items-section > .items:first-of-type {
+  margin-top: 1rem;
 }

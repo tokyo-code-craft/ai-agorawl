@@ -38,6 +38,43 @@ export const ID_LEGEND = 'C1、C2…は主張(自分の立場が良い理由)、
 
 export const CRITERION_LABELS = { logic: '論理', evidence: '根拠', rebuttal: '反論', response: '応答' } as const;
 
+/**
+ * 判定の内訳の節の先頭の文。審判が何で採点し、誰がどちらを選び、多数決でどうなったか。
+ * 例:「審判3人が、両者を4項目(論理・根拠・反論・応答。各0〜10点、合計40点)で採点し、それぞれ勝者を選びました。
+ * 熊派を選んだのは2人(審判1・審判3)、虎派を選んだのは1人(審判2)です。過半数の審判が選んだ熊派の勝ちです。」
+ */
+export function verdictSummary(verdict: Verdict, positions: Positions): string {
+  const { judgments } = verdict;
+  const n = judgments.length;
+  if (n === 0) return '';
+  const labels = Object.values(CRITERION_LABELS);
+  const scoring = `両者を${labels.length}項目(${labels.join('・')}。各0〜10点、合計${labels.length * 10}点)で採点し`;
+  if (n === 1) {
+    const w = judgments[0].winner;
+    return `審判1人が、${scoring}、${w === 'draw' ? '引き分けとしました' : `${positions[w]}を勝者に選びました`}。`;
+  }
+
+  // 選んだ人の多い順(同じなら先攻、後攻、引き分けの順)。選んだ人がいない側は書かない
+  const groups = (['pro', 'con', 'draw'] as const)
+    .map((w) => ({ w, judges: judgments.flatMap((j, i) => (j.winner === w ? [`審判${i + 1}`] : [])) }))
+    .filter((g) => g.judges.length > 0)
+    .sort((a, b) => b.judges.length - a.judges.length);
+  const picks = groups
+    .map((g) => `${g.w === 'draw' ? '引き分けとした' : `${positions[g.w]}を選んだ`}のは${g.judges.length}人(${g.judges.join('・')})`)
+    .join('、');
+  const sentences = [`審判${n}人が、${scoring}、それぞれ勝者を選びました。`, `${picks}です。`];
+
+  // 多数決の勝者がない(多数決を入れる前の)判定は、結論の文を出さない
+  const winner = verdict.winner;
+  if (winner === 'draw') {
+    const drawVotes = judgments.filter((j) => j.winner === 'draw').length;
+    sentences.push(drawVotes * 2 > n ? '過半数の審判が引き分けとしたため、引き分けです。' : '過半数の審判が同じ側を選ばなかったため、引き分けです。');
+  } else if (winner) {
+    sentences.push(`過半数の審判が選んだ${positions[winner]}の勝ちです。`);
+  }
+  return sentences.join('');
+}
+
 const CLAIM_STATUS = { defending: '守る', abandoned: '捨てる' } as const;
 const REBUTTAL_STATUS = { won: '獲得', pursuing: '追及中', dropped: '断念' } as const;
 

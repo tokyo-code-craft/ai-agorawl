@@ -19,6 +19,50 @@ export function reconnectDelay(attempt: number): number {
 export const TURN_OPTIONS = Array.from({ length: (API_MAX_TURNS - 4) / 2 + 1 }, (_, i) => 4 + i * 2);
 export const DEFAULT_TURNS = 10;
 
+/** 立ち絵のあるキャラクターと、モデルIDの見分け方(docs/04-app/README.md「議論の画面」の「発言のアイコン」) */
+const CHARACTERS: { id: string; name: string; match: (modelId: string) => boolean; tiers: readonly (readonly [string, number])[] }[] = [
+  {
+    id: 'claude',
+    name: 'Claude',
+    match: (m) => m.includes('anthropic.'),
+    // 星の数(docs/05-persona-illustration/README.md「星の付け方」)。版の違いでは変えない
+    tiers: [
+      ['haiku', 1],
+      ['sonnet', 2],
+      ['opus', 3],
+    ],
+  },
+];
+
+/** モデルの性能を表す星の数。決まりにないモデルは0(星を出さない) */
+export function modelStars(modelId: string): number {
+  const c = CHARACTERS.find((x) => x.match(modelId));
+  const id = modelId.toLowerCase();
+  return c?.tiers.find(([name]) => id.includes(name))?.[1] ?? 0;
+}
+
+/** 発言のアイコンの画像。立ち絵のないモデルは null */
+export function characterIcon(modelId: string): { src: string; name: string } | null {
+  const c = CHARACTERS.find((x) => x.match(modelId));
+  return c ? { src: `/characters/${c.id}-icon.png`, name: c.name } : null;
+}
+
+/** ポーズの絵(画面用に縮めた版)。立ち絵のないモデルは null(docs/05-persona-illustration/README.md「ポーズ」) */
+export function characterPose(modelId: string, pose: 'debate' | 'win' | 'lose' | 'think'): { src: string; name: string } | null {
+  const c = CHARACTERS.find((x) => x.match(modelId));
+  return c ? { src: `/characters/${c.id}-${pose}-sm.png`, name: c.name } : null;
+}
+
+/** 議論の先攻または後攻のモデルID。古い議論などで分からなければ空文字 */
+export function participantModel(debate: Pick<Debate, 'participants'>, role: DebaterRole): string {
+  return debate.participants?.find((p) => p.role === role)?.modelId ?? '';
+}
+
+/** 端末の設定で動きを減らしているか */
+export function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 const STATUS_LABELS: Record<Debate['status'], string> = { running: '議論中', done: '終了', failed: '失敗' };
 export const statusLabel = (s: Debate['status']) => STATUS_LABELS[s];
 
@@ -36,6 +80,29 @@ export function winnerLabel(d: Pick<Debate, 'positions' | 'endReason' | 'concede
   if (!d.winner) return '';
   return d.winner === 'draw' ? '引き分け' : `${d.positions[d.winner]}の勝ち`;
 }
+
+/** 結果の節の、片側の結果。waiting は判定待ち */
+export type SideOutcome = 'win' | 'lose' | 'draw' | 'waiting';
+
+/**
+ * 結果の節の、先攻と後攻の結果(docs/04-app/README.md「結果の節」)。
+ * 絵と札を出さない議論(失敗、結果の分からない議論)は null
+ */
+export function sideOutcomes(d: Pick<Debate, 'status' | 'endReason' | 'concededBy' | 'verdict'>): Record<DebaterRole, SideOutcome> | null {
+  if (d.status !== 'done') return null;
+  const winBy = (w: DebaterRole): Record<DebaterRole, SideOutcome> => (w === 'pro' ? { pro: 'win', con: 'lose' } : { pro: 'lose', con: 'win' });
+  if (d.endReason === 'conceded' && d.concededBy) return winBy(d.concededBy === 'pro' ? 'con' : 'pro');
+  if (d.endReason === 'exhausted') return { pro: 'draw', con: 'draw' };
+  // 多数決の勝者がない(項目を加える前の)判定は、1人目の審判の勝者
+  const winner = d.verdict?.winner ?? d.verdict?.judgments[0]?.winner;
+  if (winner === 'draw') return { pro: 'draw', con: 'draw' };
+  if (winner) return winBy(winner);
+  if (d.endReason === 'maxTurns') return { pro: 'waiting', con: 'waiting' };
+  return null;
+}
+
+/** 結果ごとのポーズ(引き分けと判定待ちは考え込む) */
+export const OUTCOME_POSE = { win: 'win', lose: 'lose', draw: 'think', waiting: 'think' } as const satisfies Record<SideOutcome, string>;
 
 /** 発言者の立場の名前(司会を廃止する前の議論の司会の発言は「司会」) */
 export function speakerLabel(role: string, positions: Positions): string {
@@ -81,5 +148,5 @@ export function positionsOf(d: { positions?: Positions }): Positions {
 
 /** スクロールの動き。端末の設定で動きを減らしている人には動かさない */
 export function scrollBehavior(): ScrollBehavior {
-  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  return prefersReducedMotion() ? 'auto' : 'smooth';
 }

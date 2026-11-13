@@ -12,16 +12,18 @@
     "tools/start-debate",
     "tools/analyze-debate",
     "tools/call-api",
-    "tools/unlock-user"
+    "tools/unlock-user",
+    "tools/generate-illustration"
   ],
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p app/web/tsconfig.json",
-    "test": "npm test -w @agorawl/engine -w @agorawl/api -w @agorawl/realtime -w @agorawl/web -w @agorawl/auth -w @agorawl/analyze-debate",
+    "test": "npm test -w @agorawl/engine -w @agorawl/api -w @agorawl/realtime -w @agorawl/web -w @agorawl/auth -w @agorawl/analyze-debate -w @agorawl/generate-illustration",
     "cdk": "npm run cdk -w @agorawl/infra --",
     "start-debate": "npm start -w @agorawl/start-debate --",
     "analyze-debate": "npm start -w @agorawl/analyze-debate --",
     "call-api": "npm start -w @agorawl/call-api --",
     "unlock-user": "npm start -w @agorawl/unlock-user --",
+    "generate-illustration": "npm start -w @agorawl/generate-illustration --",
     "build:web": "npm run build -w @agorawl/web",
     "dev:web": "npm run dev -w @agorawl/web"
   },

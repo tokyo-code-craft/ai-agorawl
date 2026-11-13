@@ -110,6 +110,7 @@ export function toSummary(d: Debate): DebateSummary {
     debateId: d.debateId,
     theme: d.theme,
     positions: d.positions,
+    participants: d.participants,
     status: d.status,
     maxTurns: d.maxTurns,
     createdAt: d.createdAt,

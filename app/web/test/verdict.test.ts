@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Judgment, Message, SideJudgment } from '@agorawl/contract';
-import { itemRows, judgeName, majorityText } from '../src/verdict';
+import { itemRows, judgeName, majorityText, verdictSummary } from '../src/verdict';
 
 const POSITIONS = { pro: '虎派', con: '熊派' };
 const side = (total: number, extra: Partial<SideJudgment> = {}): SideJudgment => ({
@@ -87,5 +87,36 @@ describe('itemRows', () => {
   it('審判が項目ごとの点数を付けていない古い判定、作戦メモのない側は空', () => {
     expect(itemRows(messages, 'pro', [judgment('a', 'pro')])).toEqual([]);
     expect(itemRows(messages, 'con', judgments)).toEqual([]);
+  });
+});
+
+describe('verdictSummary', () => {
+  const SCORING = '両者を4項目(論理・根拠・反論・応答。各0〜10点、合計40点)で採点し';
+
+  it('審判ごとの選び方と、多数決の勝者', () => {
+    const v = { judgments: [judgment('a', 'con'), judgment('b', 'pro'), judgment('c', 'con')], winner: 'con' as const };
+    expect(verdictSummary(v, POSITIONS)).toBe(
+      `審判3人が、${SCORING}、それぞれ勝者を選びました。熊派を選んだのは2人(審判1・審判3)、虎派を選んだのは1人(審判2)です。過半数の審判が選んだ熊派の勝ちです。`,
+    );
+  });
+
+  it('引き分けとした審判を足し、判定が分かれた引き分けと、過半数が引き分けとした引き分けを分ける', () => {
+    const split = { judgments: [judgment('a', 'pro'), judgment('b', 'con'), judgment('c', 'draw')], winner: 'draw' as const };
+    expect(verdictSummary(split, POSITIONS)).toBe(
+      `審判3人が、${SCORING}、それぞれ勝者を選びました。虎派を選んだのは1人(審判1)、熊派を選んだのは1人(審判2)、引き分けとしたのは1人(審判3)です。過半数の審判が同じ側を選ばなかったため、引き分けです。`,
+    );
+    const draws = { judgments: [judgment('a', 'draw'), judgment('b', 'draw'), judgment('c', 'pro')], winner: 'draw' as const };
+    expect(verdictSummary(draws, POSITIONS)).toMatch(/引き分けとしたのは2人\(審判1・審判2\)、虎派を選んだのは1人\(審判3\)です。過半数の審判が引き分けとしたため、引き分けです。$/);
+  });
+
+  it('審判1人', () => {
+    expect(verdictSummary({ judgments: [judgment('a', 'pro')], winner: 'pro' }, POSITIONS)).toBe(`審判1人が、${SCORING}、虎派を勝者に選びました。`);
+    expect(verdictSummary({ judgments: [judgment('a', 'draw')] }, POSITIONS)).toBe(`審判1人が、${SCORING}、引き分けとしました。`);
+  });
+
+  it('多数決の勝者がない古い判定は、結論の文を出さない', () => {
+    const v = { judgments: [judgment('a', 'pro'), judgment('b', 'con')] };
+    expect(verdictSummary(v, POSITIONS)).toBe(`審判2人が、${SCORING}、それぞれ勝者を選びました。虎派を選んだのは1人(審判1)、熊派を選んだのは1人(審判2)です。`);
+    expect(verdictSummary({ judgments: [] }, POSITIONS)).toBe('');
   });
 });

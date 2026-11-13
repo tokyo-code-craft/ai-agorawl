@@ -17,6 +17,8 @@ export function App() {
 
   return (
     <BrowserRouter>
+      {/* 背景の模様(docs/04-app/README.md「背景」) */}
+      <div className="backdrop" aria-hidden="true" />
       <header className="app-header">
         <Link to="/" className="brand">
           AI言い合いバトル <span>Agorawl</span>

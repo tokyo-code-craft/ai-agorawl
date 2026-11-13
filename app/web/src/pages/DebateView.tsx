@@ -3,11 +3,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DebaterNotes } from '@agorawl/contract';
 import { Link, useParams } from 'react-router';
 import { useServices } from '../context';
+import { Avatar } from '../components/Avatar';
+import { CutIn, useCutIn } from '../components/CutIn';
 import { JumpButtons } from '../components/JumpButtons';
-import { collectSources, endReasonLabel, formatDateTime, positionsOf, scrollBehavior, speakerLabel, stageLabel, statusLabel, winnerLabel } from '../logic';
+import { collectSources, formatDateTime, participantModel, positionsOf, scrollBehavior, speakerLabel, stageLabel, statusLabel } from '../logic';
 import { useDebateStream } from '../useDebateStream';
 import { claimStatusLabel, ID_LEGEND, rebuttalStatusLabel } from '../verdict';
 import { Citations, SourcesSection, TextWithCitations } from './Sources';
+import { ResultSection } from './ResultSection';
 import { Clamp, VerdictSection } from './VerdictSection';
 
 export function DebateView() {
@@ -15,6 +18,7 @@ export function DebateView() {
   const { api, auth, config } = useServices();
   const deps = useMemo(() => ({ api, auth, webSocketUrl: config.webSocketUrl }), [api, auth, config.webSocketUrl]);
   const { debate, messages, live, error } = useDebateStream(debateId, deps);
+  const cutIn = useCutIn(debateId, debate, Boolean(error && !debate));
   const bottom = useRef<HTMLDivElement>(null);
   const sources = useMemo(() => collectSources(messages), [messages]);
   const sourceById = useMemo(() => new Map(sources.map((s) => [s.id, s])), [sources]);
@@ -41,11 +45,18 @@ export function DebateView() {
       </main>
     );
   }
-  if (!debate) return <main className="page muted">読み込み中…</main>;
+  // 読み込み中も、カットインの覆いを先に出す
+  const cutInView = <CutIn phase={cutIn.phase} pictures={cutIn.pictures} positions={debate ? positionsOf(debate) : null} onSkip={cutIn.skip} />;
+  if (!debate)
+    return (
+      <main className="page muted">
+        読み込み中…
+        {cutInView}
+      </main>
+    );
 
   const running = debate.status === 'running';
   const positions = positionsOf(debate);
-  const result = winnerLabel({ ...debate, positions, winner: debate.verdict?.winner });
 
   return (
     <main className="page">
@@ -55,14 +66,20 @@ export function DebateView() {
       <div className="debate-head">
         <h1 className="debate-title">{debate.theme}</h1>
         <div className="matchup">
-          <div className="matchup-side pro">
-            <span className="matchup-role">先攻</span>
-            <span className="matchup-name">{positions.pro}</span>
+          <div className="matchup-slot pro">
+            <Avatar modelId={participantModel(debate, 'pro')} role="pro" />
+            <div className="matchup-side pro">
+              <span className="matchup-role">先攻</span>
+              <span className="matchup-name">{positions.pro}</span>
+            </div>
           </div>
           <span className="matchup-vs">VS</span>
-          <div className="matchup-side con">
-            <span className="matchup-role">後攻</span>
-            <span className="matchup-name">{positions.con}</span>
+          <div className="matchup-slot con">
+            <div className="matchup-side con">
+              <span className="matchup-role">後攻</span>
+              <span className="matchup-name">{positions.con}</span>
+            </div>
+            <Avatar modelId={participantModel(debate, 'con')} role="con" />
           </div>
         </div>
         <div className="head-chips">
@@ -78,8 +95,7 @@ export function DebateView() {
       <ol className="speeches">
         {messages.map((m) => (
           <li key={m.turn} className={`speech ${m.role}`}>
-            {/* 人格のイラストを置く場所(docs/05-persona-illustration) */}
-            <div className="avatar" aria-hidden="true" />
+            <Avatar modelId={m.modelId} role={m.role} />
             <div className="bubble">
               <div className="speech-head">
                 <span className="turn-label">
@@ -111,17 +127,9 @@ export function DebateView() {
 
       <SourcesSection sources={sources} positions={positions} />
 
-      {running ? (
-        <p className="waiting">議論中です。次の発言を待っています…</p>
-      ) : (
-        <section className="result">
-          <h2>{debate.status === 'failed' ? '議論は途中で止まりました' : '議論が終わりました'}</h2>
-          {debate.endReason && <p>終了理由: {endReasonLabel(debate.endReason)}</p>}
-          {/* 判定がある議論は、勝者を判定の節で出す */}
-          {result && !debate.verdict && <p className="winner big">{result}</p>}
-          {debate.status === 'done' && debate.endReason === 'maxTurns' && !debate.verdict && <p className="muted">判定を待っています…</p>}
-        </section>
-      )}
+      {running && <p className="waiting">議論中です。次の発言を待っています…</p>}
+      {/* 結果(絵で勝ち負け)、判定の内訳、項目ごとの点数の順(docs/04-app/README.md「議論の画面」の「結果と判定」) */}
+      {!running && <ResultSection debate={debate} positions={positions} />}
       {!running && debate.verdict && debate.verdict.judgments.length > 0 && (
         <VerdictSection verdict={debate.verdict} positions={positions} messages={messages} sources={sourceById} />
       )}
@@ -132,9 +140,10 @@ export function DebateView() {
       <JumpButtons
         targets={[
           { label: '↑ 先頭へ', to: 'top' },
-          ...(debate.verdict && debate.verdict.judgments.length > 0 && !running ? [{ label: '判定へ ↓', to: 'verdict', primary: true }] : []),
+          ...(!running ? [{ label: '結果へ ↓', to: 'result', primary: true }] : []),
         ]}
       />
+      {cutInView}
     </main>
   );
 }

@@ -28,6 +28,8 @@
     "tools/analyze-debate/src",
     "tools/analyze-debate/test",
     "tools/call-api/src",
-    "tools/unlock-user/src"
+    "tools/unlock-user/src",
+    "tools/generate-illustration/src",
+    "tools/generate-illustration/test"
   ]
 }
