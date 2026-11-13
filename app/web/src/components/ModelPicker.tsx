@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react';
 import type { DebaterRole } from '@agorawl/contract';
 import type { ModelOption } from '@agorawl/api/types';
-import { characterPose, characterProfiles, modelStars, ROLE_LABELS } from '../logic';
+import { characterPose, groupByCharacter, modelStars, ROLE_LABELS } from '../logic';
 
 function Stars({ modelId }: { modelId: string }) {
   const n = modelStars(modelId);
@@ -101,44 +101,49 @@ export function ModelPicker({
           閉じる
         </button>
       </div>
-      <ul className="picker-cards">
-        {models.map((m, i) => {
-          const current = m.modelId === selected;
-          return (
-            <li
-              key={m.modelId}
-              className={`picker-card ${role}${current ? ' current' : ''}`}
-              style={{ animationDelay: `${i * 0.05}s` }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              {current && <span className="picker-current">選択中</span>}
-              <Figure modelId={m.modelId} className="picker-figure" />
-              <h3 className="picker-name">
-                {m.name}
-                <Stars modelId={m.modelId} />
-              </h3>
-              <p className="picker-feature">{m.feature}</p>
-              <button
-                ref={i === 0 ? firstButton : undefined}
-                type="button"
-                className="button primary"
-                onClick={() => onSelect(m.modelId)}
-              >
-                このAIにする
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {/* キャラクターの説明。同じグループのAIで同じなので、グループごとに1つ */}
-      {characterProfiles(models.map((m) => m.modelId)).map(({ id, name, profile }) => (
-        <section key={id} className="picker-profile" onClick={(e) => e.stopPropagation()}>
-          <h3>{name}のキャラクター</h3>
-          <p>
-            <strong>{profile.motif}</strong>({profile.personality.join('・')})
-          </p>
-          <p>「{profile.reason}」</p>
-        </section>
+      {/* グループ(キャラクター)ごとに、カードの列と、そのすぐ下にキャラクターの説明を出す */}
+      {groupByCharacter(models).map(({ character, models: items }) => (
+        <div key={character?.id ?? 'others'} className="picker-group">
+          <ul className="picker-cards">
+            {items.map((m) => {
+              const i = models.indexOf(m);
+              const current = m.modelId === selected;
+              return (
+                <li
+                  key={m.modelId}
+                  className={`picker-card ${role}${current ? ' current' : ''}`}
+                  style={{ animationDelay: `${i * 0.05}s` }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {current && <span className="picker-current">選択中</span>}
+                  <Figure modelId={m.modelId} className="picker-figure" />
+                  <h3 className="picker-name">
+                    {m.name}
+                    <Stars modelId={m.modelId} />
+                  </h3>
+                  <p className="picker-feature">{m.feature}</p>
+                  <button
+                    ref={i === 0 ? firstButton : undefined}
+                    type="button"
+                    className="button primary"
+                    onClick={() => onSelect(m.modelId)}
+                  >
+                    このAIにする
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {character && (
+            <section className="picker-profile" onClick={(e) => e.stopPropagation()}>
+              <h3>{character.name}のキャラクター</h3>
+              <p>
+                <strong>{character.profile.motif}</strong>({character.profile.personality.join('・')})
+              </p>
+              <p>「{character.profile.reason}」</p>
+            </section>
+          )}
+        </div>
       ))}
     </div>
   );

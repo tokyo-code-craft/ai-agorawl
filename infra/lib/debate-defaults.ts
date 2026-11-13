@@ -21,5 +21,12 @@ export const DEBATE_DEFAULTS: { participants: Participant[]; judges: Judge[]; mo
       name: 'Claude Opus 4.6',
       feature: 'いちばん賢いが、遅くて高い。日本の外で処理されることがある',
     },
+    { modelId: 'openai.gpt-oss-20b-1:0', name: 'OpenAI gpt-oss-20b', feature: '小さくて速い。考えてから話す' },
+    { modelId: 'openai.gpt-oss-120b-1:0', name: 'OpenAI gpt-oss-120b', feature: 'OpenAI の大きいほう。じっくり考えてから話す' },
+    {
+      modelId: 'mistral.mistral-large-3-675b-instruct',
+      name: 'Mistral Large 3',
+      feature: 'Mistral の大きいモデル。長めに話し、相手の主張に一つずつ答える',
+    },
   ],
 };

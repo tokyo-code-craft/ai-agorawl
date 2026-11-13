@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '@agorawl/contract';
-import { characterIcon, characterPose, characterProfiles, modelStars, sideOutcomes, collectSources, participantModel, mergeMessages, positionsOf, splitCitations, stageLabel, reconnectDelay, speakerLabel, TURN_OPTIONS, winnerLabel } from '../src/logic';
+import { characterIcon, characterPose, groupByCharacter, modelStars, sideOutcomes, collectSources, participantModel, mergeMessages, positionsOf, splitCitations, stageLabel, reconnectDelay, speakerLabel, TURN_OPTIONS, winnerLabel } from '../src/logic';
 
 const m = (turn: number, content = `発言${turn}`): Message => ({
   debateId: 'd1',
@@ -91,14 +91,16 @@ describe('characterIcon', () => {
   });
 
   it('立ち絵のないモデルは null', () => {
-    expect(characterIcon('openai.gpt-oss-120b-1:0')).toBeNull();
+    expect(characterIcon('openai.gpt-oss-20b-1:0')).toEqual({ src: '/characters/openai-icon.png', name: 'OpenAI' });
+    expect(characterIcon('deepseek.v3.2')).toBeNull();
   });
 });
 
 describe('characterPose', () => {
   it('ポーズの縮めた版の絵。立ち絵のないモデルは null', () => {
     expect(characterPose('jp.anthropic.claude-haiku-4-5-20251001-v1:0', 'debate')).toEqual({ src: '/characters/claude-debate-sm.png', name: 'Claude' });
-    expect(characterPose('openai.gpt-oss-120b-1:0', 'debate')).toBeNull();
+    expect(characterPose('openai.gpt-oss-120b-1:0', 'win')).toEqual({ src: '/characters/openai-win-sm.png', name: 'OpenAI' });
+    expect(characterPose('deepseek.v3.2', 'debate')).toBeNull();
   });
 
   it('正面の立ち姿も縮めた版を出す(AIを選ぶ画面)。global の推論プロファイルでも同じキャラクター', () => {
@@ -106,18 +108,27 @@ describe('characterPose', () => {
   });
 });
 
-describe('characterProfiles', () => {
-  it('グループごとに1つにまとめる。立ち絵のないモデルは含めない', () => {
-    const list = characterProfiles([
+describe('groupByCharacter', () => {
+  it('グループごとに、最初に出てくる順にまとめる。立ち絵のないモデルは最後のグループ', () => {
+    const ids = [
+      'deepseek.v3.2',
       'jp.anthropic.claude-haiku-4-5-20251001-v1:0',
-      'openai.gpt-oss-120b-1:0',
+      'openai.gpt-oss-20b-1:0',
       'jp.anthropic.claude-sonnet-4-6',
-      'global.anthropic.claude-opus-4-6-v1',
+      'openai.gpt-oss-120b-1:0',
+    ];
+    const groups = groupByCharacter(ids.map((modelId) => ({ modelId })));
+    expect(groups.map((g) => [g.character?.name ?? null, g.models.map((m) => m.modelId)])).toEqual([
+      ['Claude', ['jp.anthropic.claude-haiku-4-5-20251001-v1:0', 'jp.anthropic.claude-sonnet-4-6']],
+      ['OpenAI', ['openai.gpt-oss-20b-1:0', 'openai.gpt-oss-120b-1:0']],
+      [null, ['deepseek.v3.2']],
     ]);
-    expect(list.map((c) => c.name)).toEqual(['Claude']);
-    expect(list[0].profile.motif).toBe('フクロウ');
-    expect(list[0].profile.personality).toEqual(['好奇心旺盛', '公平な思考', '熱心']);
-    expect(characterProfiles(['openai.gpt-oss-120b-1:0'])).toEqual([]);
+    expect(groups[0].character?.profile.reason).toBe('知識や議論に関連した賢さの象徴であり、大きな目は異なる視点をじっくり観察するため');
+    expect(groups[1].character?.profile.motif).toBe('タコ');
+  });
+
+  it('立ち絵のないモデルがなければ、そのグループは作らない', () => {
+    expect(groupByCharacter([{ modelId: 'openai.gpt-oss-20b-1:0' }]).map((g) => g.character?.id)).toEqual(['openai']);
   });
 });
 
@@ -141,8 +152,19 @@ describe('modelStars', () => {
     expect(modelStars('anthropic.claude-haiku-5-5')).toBe(1);
   });
 
+  it('OpenAI は gpt-oss-20b 1、gpt-oss-120b 2(120b を 20b と取り違えない)', () => {
+    expect(modelStars('openai.gpt-oss-20b-1:0')).toBe(1);
+    expect(modelStars('openai.gpt-oss-120b-1:0')).toBe(2);
+  });
+
+  it('Mistral は Large 1', () => {
+    expect(modelStars('mistral.mistral-large-3-675b-instruct')).toBe(1);
+    expect(characterIcon('mistral.mistral-large-3-675b-instruct')).toEqual({ src: '/characters/mistral-icon.png', name: 'Mistral' });
+  });
+
   it('決まりにないモデルは0', () => {
-    expect(modelStars('openai.gpt-oss-120b-1:0')).toBe(0);
+    expect(modelStars('deepseek.v3.2')).toBe(0);
+    expect(modelStars('openai.gpt-unknown')).toBe(0);
     expect(modelStars('anthropic.claude-unknown')).toBe(0);
     expect(modelStars('')).toBe(0);
   });

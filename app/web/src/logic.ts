@@ -22,14 +22,17 @@ export const DEFAULT_TURNS = 10;
 /** 先攻・後攻の呼び名 */
 export const ROLE_LABELS: Record<DebaterRole, string> = { pro: '先攻', con: '後攻' };
 
-/** 立ち絵のあるキャラクターと、モデルIDの見分け方(docs/04-app/README.md「議論の画面」の「発言のアイコン」) */
-/** 見た目をAIに聞いた答えのうち、AIを選ぶ画面に出すもの(tools/generate-illustration/answers/<ID>.json から写す) */
+/**
+ * 見た目をAIに聞いた答えのうち、AIを選ぶ画面に出すもの(tools/generate-illustration/answers/<ID>.json から写す)。
+ * 理由は、答えの文を画面用に短くしたもの(docs/04-app/README.md「AIを選ぶ」の「理由の文」)
+ */
 export interface CharacterProfile {
   motif: string;
   personality: readonly string[];
   reason: string;
 }
 
+/** 立ち絵のあるキャラクターと、モデルIDの見分け方(docs/04-app/README.md「議論の画面」の「発言のアイコン」) */
 const CHARACTERS: {
   id: string;
   name: string;
@@ -44,7 +47,7 @@ const CHARACTERS: {
     profile: {
       motif: 'フクロウ',
       personality: ['好奇心旺盛', '公平な思考', '熱心'],
-      reason: '知識や議論に関連した賢さの象徴であり、大きな目は異なる視点をじっくり観察する姿勢を表現できるため',
+      reason: '知識や議論に関連した賢さの象徴であり、大きな目は異なる視点をじっくり観察するため',
     },
     // 星の数(docs/05-persona-illustration/README.md「星の付け方」)。版の違いでは変えない
     tiers: [
@@ -52,6 +55,33 @@ const CHARACTERS: {
       ['sonnet', 2],
       ['opus', 3],
     ],
+  },
+  {
+    id: 'openai',
+    name: 'OpenAI',
+    match: (m) => m.includes('openai.'),
+    profile: {
+      motif: 'タコ',
+      personality: ['好奇心旺盛', '穏やか', 'ユーモア好き'],
+      reason: '腕がたくさんあるので議論のポイントを指し示したり、情報を同時に扱える点が討論者にぴったり',
+    },
+    // 120b は 20b を含むため、先に確かめる
+    tiers: [
+      ['120b', 2],
+      ['20b', 1],
+    ],
+  },
+  {
+    id: 'mistral',
+    name: 'Mistral',
+    match: (m) => m.includes('mistral.'),
+    profile: {
+      motif: '電球とペンギンの融合生物',
+      personality: ['論理的', '茶目っ気', '好奇心旺盛'],
+      reason: 'AIの「ひらめき」を電球で表現しつつ、ペンギンの体型で親しみやすさを出し、知性とユーモアを兼ね備えた議論好き',
+    },
+    // 選べるのは Large 3 だけのため1つ。ほかのモデルを足したときに見直す
+    tiers: [['large', 1]],
   },
 ];
 
@@ -75,12 +105,25 @@ export function characterPose(modelId: string, pose: 'front' | 'debate' | 'win' 
 }
 
 /**
- * AIを選ぶ画面の、キャラクターの説明。モデルの並びに出てくる順に、グループ(キャラクター)ごとに1つ。
- * 立ち絵のないモデルは含めない(docs/04-app/README.md「AIを選ぶ」)
+ * AIを選ぶ画面で、モデルをグループ(キャラクター)ごとにまとめる。グループは最初に出てくる順に並べ、
+ * 立ち絵のないモデルは character が null のグループにまとめて最後に置く(docs/04-app/README.md「AIを選ぶ」)
  */
-export function characterProfiles(modelIds: string[]): { id: string; name: string; profile: CharacterProfile }[] {
-  const found = modelIds.map((m) => CHARACTERS.find((x) => x.match(m))).filter((c) => c !== undefined);
-  return [...new Set(found)].map(({ id, name, profile }) => ({ id, name, profile }));
+export function groupByCharacter<T extends { modelId: string }>(
+  models: T[],
+): { character: { id: string; name: string; profile: CharacterProfile } | null; models: T[] }[] {
+  const groups = new Map<string, { character: { id: string; name: string; profile: CharacterProfile } | null; models: T[] }>();
+  const others: T[] = [];
+  for (const m of models) {
+    const c = CHARACTERS.find((x) => x.match(m.modelId));
+    if (!c) {
+      others.push(m);
+      continue;
+    }
+    const g = groups.get(c.id) ?? { character: { id: c.id, name: c.name, profile: c.profile }, models: [] };
+    g.models.push(m);
+    groups.set(c.id, g);
+  }
+  return [...groups.values(), ...(others.length ? [{ character: null, models: others }] : [])];
 }
 
 /** 議論の先攻または後攻のモデルID。古い議論などで分からなければ空文字 */

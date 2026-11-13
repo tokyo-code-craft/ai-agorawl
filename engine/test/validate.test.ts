@@ -47,11 +47,11 @@ describe('validateDebateSettings', () => {
     expect(validateDebateSettings({ ...base, participants: same })).toEqual([]);
   });
 
-  it('審判は先攻・後攻と異なるモデル', () => {
+  it('審判は先攻・後攻と同じモデルでもよい', () => {
     const judges = [{ modelId: 'openai.gpt-oss-120b-1:0' }];
     expect(validateDebateSettings({ ...base, judges })).toEqual([]);
     const same = [{ modelId: participants[0]!.modelId }];
-    expect(validateDebateSettings({ ...base, judges: same })).toHaveLength(1);
+    expect(validateDebateSettings({ ...base, judges: same })).toEqual([]);
   });
 
   it('役割が欠けている、または重なっているとエラー', () => {
