@@ -23,6 +23,11 @@ describe('judgeName', () => {
     expect(judgeName(2, 'deepseek.v3.2')).toBe('審判3(DeepSeek V3.2)');
     expect(judgeName(1, 'example.unknown-model')).toBe('審判2(example.unknown-model)');
   });
+
+  it('観点があれば、観点の名前も出す', () => {
+    expect(judgeName(0, 'global.anthropic.claude-opus-4-6-v1', 'logic')).toBe('審判1 論理の審判(Claude Opus 4.6)');
+    expect(judgeName(2, 'global.anthropic.claude-opus-4-6-v1', 'exchange')).toBe('審判3 反論・応答の審判(Claude Opus 4.6)');
+  });
 });
 
 describe('majorityText', () => {
@@ -107,6 +112,28 @@ describe('verdictSummary', () => {
     );
     const draws = { judgments: [judgment('a', 'draw'), judgment('b', 'draw'), judgment('c', 'pro')], winner: 'draw' as const };
     expect(verdictSummary(draws, POSITIONS)).toMatch(/引き分けとしたのは2人\(審判1・審判2\)、虎派を選んだのは1人\(審判3\)です。過半数の審判が引き分けとしたため、引き分けです。$/);
+  });
+
+  it('すべての審判に観点があれば、審判ごとの観点を示す', () => {
+    const vp = (j: Judgment, viewpoint: Judgment['viewpoint']): Judgment => ({ ...j, viewpoint });
+    const v = {
+      judgments: [vp(judgment('a', 'pro'), 'logic'), vp(judgment('a', 'pro'), 'evidence'), vp(judgment('a', 'con'), 'exchange')],
+      winner: 'pro' as const,
+    };
+    expect(
+      verdictSummary(v, POSITIONS).startsWith(`審判3人が、それぞれ別の観点(審判1は論理、審判2は根拠、審判3は反論・応答)から、${SCORING}、それぞれ勝者を選びました。`),
+    ).toBe(true);
+    // すべての審判が重みを持てば、観点の項目を2倍にして合計したことを書く
+    const w = { logic: 1, evidence: 1, rebuttal: 1, response: 1 };
+    const weighted = { ...v, judgments: v.judgments.map((j) => ({ ...j, weights: w })) };
+    expect(
+      verdictSummary(weighted, POSITIONS).startsWith(
+        '審判3人が、それぞれ別の観点(審判1は論理、審判2は根拠、審判3は反論・応答)から、両者を4項目(論理・根拠・反論・応答。各0〜10点)で採点し、観点の項目の点を2倍にして合計し、それぞれ勝者を選びました。',
+      ),
+    ).toBe(true);
+    // 観点のない審判がいれば、観点の文を出さない
+    const mixed = { judgments: [vp(judgment('a', 'pro'), 'logic'), judgment('b', 'pro'), judgment('c', 'con')], winner: 'pro' as const };
+    expect(verdictSummary(mixed, POSITIONS).startsWith(`審判3人が、${SCORING}、`)).toBe(true);
   });
 
   it('審判1人', () => {

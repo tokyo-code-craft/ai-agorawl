@@ -1,16 +1,27 @@
 // 判定の節の組み立て(多数決の内訳、審判の名前、項目ごとの点数)。画面に触れない部分。
 // 仕様: docs/04-app/README.md「判定の節」
-import type { DebaterNotes, DebaterRole, Judgment, Message, Positions, Verdict } from '@agorawl/contract';
+import { VIEWPOINT_WEIGHT, type DebaterNotes, type DebaterRole, type JudgeViewpoint, type Judgment, type Message, type Positions, type Verdict } from '@agorawl/contract';
 
 /** 表示用のモデル名。知らないモデルIDは、そのまま出す */
 const MODEL_NAMES: Record<string, string> = {
   'openai.gpt-oss-120b-1:0': 'OpenAI gpt-oss-120b',
   'qwen.qwen3-235b-a22b-2507-v1:0': 'Qwen3 235B',
   'deepseek.v3.2': 'DeepSeek V3.2',
+  'global.anthropic.claude-opus-4-6-v1': 'Claude Opus 4.6',
 };
 
-export function judgeName(index: number, modelId: string): string {
-  return `審判${index + 1}(${MODEL_NAMES[modelId] ?? modelId})`;
+/** 審判の観点の名前と説明(docs/04-app/README.md「判定の節」) */
+export const VIEWPOINTS: Record<JudgeViewpoint, { short: string; name: string; description: string }> = {
+  logic: { short: '論理', name: '論理の審判', description: '主張と理由の筋道、前の発言との矛盾を特に注意して見る' },
+  evidence: { short: '根拠', name: '根拠の審判', description: '引用が資料と合っているか、根拠の出どころが確かかを特に注意して見る' },
+  exchange: { short: '反論・応答', name: '反論・応答の審判', description: '反論が相手の主張を崩しているか、受けた反論に正面から答えているかを特に注意して見る' },
+};
+
+/** 審判の名前。例:「審判1(OpenAI gpt-oss-120b)」、観点があれば「審判1 論理の審判(Claude Opus 4.6)」 */
+export function judgeName(index: number, modelId: string, viewpoint?: JudgeViewpoint): string {
+  const model = MODEL_NAMES[modelId] ?? modelId;
+  const vp = viewpoint ? VIEWPOINTS[viewpoint] : undefined;
+  return vp ? `審判${index + 1} ${vp.name}(${model})` : `審判${index + 1}(${model})`;
 }
 
 /** 勝者の名前(引き分けは「引き分け」) */
@@ -48,7 +59,10 @@ export function verdictSummary(verdict: Verdict, positions: Positions): string {
   const n = judgments.length;
   if (n === 0) return '';
   const labels = Object.values(CRITERION_LABELS);
-  const scoring = `両者を${labels.length}項目(${labels.join('・')}。各0〜10点、合計${labels.length * 10}点)で採点し`;
+  // すべての審判が重みを持てば、観点の項目を重くして合計したことを書く
+  const scoring = judgments.every((j) => j.weights)
+    ? `両者を${labels.length}項目(${labels.join('・')}。各0〜10点)で採点し、観点の項目の点を${VIEWPOINT_WEIGHT}倍にして合計し`
+    : `両者を${labels.length}項目(${labels.join('・')}。各0〜10点、合計${labels.length * 10}点)で採点し`;
   if (n === 1) {
     const w = judgments[0].winner;
     return `審判1人が、${scoring}、${w === 'draw' ? '引き分けとしました' : `${positions[w]}を勝者に選びました`}。`;
@@ -62,7 +76,11 @@ export function verdictSummary(verdict: Verdict, positions: Positions): string {
   const picks = groups
     .map((g) => `${g.w === 'draw' ? '引き分けとした' : `${positions[g.w]}を選んだ`}のは${g.judges.length}人(${g.judges.join('・')})`)
     .join('、');
-  const sentences = [`審判${n}人が、${scoring}、それぞれ勝者を選びました。`, `${picks}です。`];
+  // すべての審判に観点があれば、審判ごとの観点を示す
+  const allViewpoints = judgments.every((j) => j.viewpoint)
+    ? `それぞれ別の観点(${judgments.map((j, i) => `審判${i + 1}は${VIEWPOINTS[j.viewpoint!].short}`).join('、')})から、`
+    : '';
+  const sentences = [`審判${n}人が、${allViewpoints}${scoring}、それぞれ勝者を選びました。`, `${picks}です。`];
 
   // 多数決の勝者がない(多数決を入れる前の)判定は、結論の文を出さない
   const winner = verdict.winner;

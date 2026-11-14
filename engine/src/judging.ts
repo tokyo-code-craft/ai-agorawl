@@ -2,9 +2,11 @@
 // 仕様: docs/03-engine/README.md「優劣判定」、docs/03-engine/prompts.md「審判」
 import {
   CRITERIA,
+  criterionWeights,
   type ClaimJudgment,
   type Criterion,
   type DebaterRole,
+  type JudgeViewpoint,
   type Judgment,
   type Message,
   type SideJudgment,
@@ -20,8 +22,15 @@ export interface JudgedItemIds {
 
 /**
  * 審判の出力(JSON)から採点を取り出し、合計と勝者を付ける。形式が誤っていれば OutputFormatError。
+ * 観点があれば、観点の基準の点を重くして合計し、観点と重みも残す
  */
-export function parseJudgeOutput(text: string, modelId: string, createdAt: string, ids: JudgedItemIds): Judgment {
+export function parseJudgeOutput(
+  text: string,
+  modelId: string,
+  createdAt: string,
+  ids: JudgedItemIds,
+  viewpoint?: JudgeViewpoint,
+): Judgment {
   const body = text.replace(/```(?:json)?/gi, '');
   const start = body.indexOf('{');
   const end = body.lastIndexOf('}');
@@ -36,18 +45,19 @@ export function parseJudgeOutput(text: string, modelId: string, createdAt: strin
 
   const claims = isObject(raw.claims) ? raw.claims : {};
   const rebuttals = isObject(raw.rebuttals) ? raw.rebuttals : {};
+  const weights = viewpoint ? criterionWeights(viewpoint) : undefined;
   const sideOf = (role: DebaterRole): SideJudgment => ({
-    ...side(raw[role], role),
+    ...side(raw[role], role, weights),
     claims: itemScores(claims[role], ids.claims[role], `claims.${role}`),
     rebuttals: itemScores(rebuttals[role], ids.rebuttals[role], `rebuttals.${role}`),
   });
   const pro = sideOf('pro');
   const con = sideOf('con');
   const winner = pro.total > con.total ? 'pro' : con.total > pro.total ? 'con' : 'draw';
-  return { modelId, pro, con, winner, createdAt };
+  return { modelId, ...(viewpoint && { viewpoint, weights }), pro, con, winner, createdAt };
 }
 
-function side(v: unknown, name: string): SideJudgment {
+function side(v: unknown, name: string, weights?: Record<Criterion, number>): SideJudgment {
   if (!isObject(v) || !isObject(v.scores)) throw new OutputFormatError(`${name}.scores がありません`);
   const rawScores = v.scores;
   const scores = Object.fromEntries(
@@ -62,7 +72,7 @@ function side(v: unknown, name: string): SideJudgment {
   if (typeof v.reason !== 'string' || v.reason.trim() === '') {
     throw new OutputFormatError(`${name}.reason が空です`);
   }
-  const total = CRITERIA.reduce((sum, c) => sum + scores[c], 0);
+  const total = CRITERIA.reduce((sum, c) => sum + scores[c] * (weights?.[c] ?? 1), 0);
   return { scores, total, reason: v.reason.trim() };
 }
 

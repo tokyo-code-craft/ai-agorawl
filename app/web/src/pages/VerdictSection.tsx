@@ -4,7 +4,7 @@ import { CRITERIA, type DebaterRole, type Message, type Positions, type Source, 
 
 type Judgment = Verdict['judgments'][number];
 import { TextWithCitations } from './Sources';
-import { CRITERION_LABELS, ID_LEGEND, itemRows, judgeName, sideWinner, verdictSummary } from '../verdict';
+import { CRITERION_LABELS, ID_LEGEND, itemRows, judgeName, sideWinner, verdictSummary, VIEWPOINTS } from '../verdict';
 
 export function VerdictSection({
   verdict,
@@ -40,7 +40,8 @@ function JudgeCard({ judgment: j, index, positions, sources }: { judgment: Judgm
   const [open, setOpen] = useState(false);
   return (
     <article className="judge-card">
-      <h3>{judgeName(index, j.modelId)}</h3>
+      <h3>{judgeName(index, j.modelId, j.viewpoint)}</h3>
+      {j.viewpoint && <p className="judge-viewpoint muted small">{VIEWPOINTS[j.viewpoint].description}</p>}
       <p className="judge-winner">{sideWinner(j.winner, positions)}</p>
       {(['pro', 'con'] as const).map((role) => (
         <div key={role} className={`judge-side ${role}`}>
@@ -54,6 +55,7 @@ function JudgeCard({ judgment: j, index, positions, sources }: { judgment: Judgm
                 {CRITERIA.map((c) => (
                   <span key={c}>
                     {CRITERION_LABELS[c]} {j[role].scores[c]}
+                    {(j.weights?.[c] ?? 1) > 1 && `×${j.weights![c]}`}
                   </span>
                 ))}
               </div>

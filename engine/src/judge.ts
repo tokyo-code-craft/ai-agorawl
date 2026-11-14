@@ -36,7 +36,6 @@ async function judge({ debateId }: JudgeInput): Promise<void> {
   if (!debate.judges?.length || debate.verdict) return;
 
   const messages = await loadMessages(MESSAGES_TABLE, debateId);
-  const system = buildJudgeSystemPrompt(debate);
   const claims = { pro: finalClaims(messages, 'pro'), con: finalClaims(messages, 'con') };
   const rebuttals = { pro: finalRebuttals(messages, 'pro'), con: finalRebuttals(messages, 'con') };
   const user = buildJudgeUserMessage(messages, collectSources(messages), debate.positions, claims, rebuttals);
@@ -47,9 +46,10 @@ async function judge({ debateId }: JudgeInput): Promise<void> {
 
   // 審判は同時に呼ぶ(待ち時間を1人分に抑える)。1人でも形式が誤っていれば、再試行ですべて呼び直す
   const judgments = await Promise.all(
-    debate.judges.map(async ({ modelId }) => {
-      const output = await converse(modelId, system, user, INFERENCE_CONFIG);
-      return parseJudgeOutput(output, modelId, new Date().toISOString(), ids);
+    debate.judges.map(async ({ modelId, viewpoint }) => {
+      // 観点は審判ごとに違うため、システムプロンプトは審判ごとに作る
+      const output = await converse(modelId, buildJudgeSystemPrompt(debate, viewpoint), user, INFERENCE_CONFIG);
+      return parseJudgeOutput(output, modelId, new Date().toISOString(), ids, viewpoint);
     }),
   );
   const verdict: Verdict = { judgments, winner: majorityWinner(judgments) };
