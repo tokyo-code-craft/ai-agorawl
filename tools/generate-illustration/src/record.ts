@@ -1,5 +1,5 @@
 // 採用したときの記録(Markdown)。仕様: docs/05-persona-illustration/README.md「記録」
-import type { Answer } from './answer';
+import type { Answer, JudgeAnswer } from './answer';
 import type { Character } from './characters';
 
 /** 候補1枚ごとに out/<ID>/<番号>.json に残す情報 */
@@ -13,12 +13,12 @@ export interface CandidateMeta {
   generatedAt: string;
 }
 
-/** answers/<ID>.json の中身 */
-export interface SavedAnswer {
+/** answers/<ID>.json の中身。審判の答えは JudgeAnswer */
+export interface SavedAnswer<A extends Answer | JudgeAnswer = Answer> {
   question: string;
   modelId: string;
   answeredAt: string;
-  answer: Answer;
+  answer: A;
   /** モデルの応答そのもの(読み取りの確認用) */
   raw: string;
 }

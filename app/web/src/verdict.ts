@@ -10,6 +10,9 @@ const MODEL_NAMES: Record<string, string> = {
   'global.anthropic.claude-opus-4-6-v1': 'Claude Opus 4.6',
 };
 
+/** 審判の絵(モデルによらず1つ。docs/04-app/README.md「判定の節」) */
+export const JUDGE_FIGURE = '/characters/judge-front-sm.png';
+
 /** 審判の観点の名前と説明(docs/04-app/README.md「判定の節」) */
 export const VIEWPOINTS: Record<JudgeViewpoint, { short: string; name: string; description: string }> = {
   logic: { short: '論理', name: '論理の審判', description: '主張と理由の筋道、前の発言との矛盾を特に注意して見る' },
@@ -19,9 +22,14 @@ export const VIEWPOINTS: Record<JudgeViewpoint, { short: string; name: string; d
 
 /** 審判の名前。例:「審判1(OpenAI gpt-oss-120b)」、観点があれば「審判1 論理の審判(Claude Opus 4.6)」 */
 export function judgeName(index: number, modelId: string, viewpoint?: JudgeViewpoint): string {
-  const model = MODEL_NAMES[modelId] ?? modelId;
+  const { label, model } = judgeNameParts(index, modelId, viewpoint);
+  return `${label}${model}`;
+}
+
+/** 審判の名前を、番号と観点(「審判1 論理の審判」)と、モデル名(「(Claude Opus 4.6)」)に分ける。カードでは2行に分けて出す */
+export function judgeNameParts(index: number, modelId: string, viewpoint?: JudgeViewpoint): { label: string; model: string } {
   const vp = viewpoint ? VIEWPOINTS[viewpoint] : undefined;
-  return vp ? `審判${index + 1} ${vp.name}(${model})` : `審判${index + 1}(${model})`;
+  return { label: vp ? `審判${index + 1} ${vp.name}` : `審判${index + 1}`, model: `(${MODEL_NAMES[modelId] ?? modelId})` };
 }
 
 /** 勝者の名前(引き分けは「引き分け」) */
