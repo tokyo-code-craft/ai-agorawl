@@ -54,9 +54,10 @@ function JudgeCard({ judgment: j, index, positions, sources }: { judgment: Judgm
             <span className="judge-model">{name.model}</span>
           </h3>
           {j.viewpoint && <p className="judge-viewpoint muted small">{VIEWPOINTS[j.viewpoint].description}</p>}
-          <p className="judge-winner">{sideWinner(j.winner, positions)}</p>
         </div>
       </div>
+      {/* 勝者は見出しの外の1行にし、カードどうしで横にそろえる。勝った側の色の帯で出す */}
+      <p className={`judge-winner ${j.winner}`}>{sideWinner(j.winner, positions)}</p>
       {(['pro', 'con'] as const).map((role) => (
         <div key={role} className={`judge-side ${role}`}>
           <div className="judge-side-head">
