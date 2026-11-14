@@ -10,6 +10,8 @@
 | Messages | PK: `debateId`、SK: `turn`(数値) | `role`、`modelId`、`content`、`createdAt`、`notes`、`conceded`、`exhausted`、`sources`、`citations`、`invalidCitations` | Streams有効(NEW_IMAGE)。`turn` が表示順と重複排除のキー。GSIなし |
 | Connections | PK: `connectionId` | `debateId`、`userId`、`ttl` | GSIは `byDebateId`。配信先の検索に使う |
 
+- 議論は、管理者が HTTP API で消せる(終わった議論だけ。→ `04-app`「`DELETE /debates/{debateId}`」)。Messages のその議論の行をすべて消してから、Debates の行を消す。Streams の削除(REMOVE)は配信に使わない。
+
 ## GSI
 
 | テーブル | インデックス名 | PK | SK | 射影 | 用途 | 状態 |

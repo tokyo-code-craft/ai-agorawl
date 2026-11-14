@@ -154,6 +154,15 @@ export function prefersReducedMotion(): boolean {
 }
 
 const STATUS_LABELS: Record<Debate['status'], string> = { running: '議論中', done: '終了', failed: '失敗' };
+/**
+ * IDトークンの中身(oidc-client-ts の profile)から、管理者か(Cognito のグループ admin に入っているか)。
+ * 画面で操作を出す目安にだけ使い、断るのは API(docs/04-app/README.md「認証」の「管理者」)
+ */
+export function isAdminProfile(profile: Record<string, unknown> | undefined): boolean {
+  const groups = profile?.['cognito:groups'];
+  return Array.isArray(groups) && groups.includes('admin');
+}
+
 export const statusLabel = (s: Debate['status']) => STATUS_LABELS[s];
 
 const END_REASON_LABELS: Record<NonNullable<Debate['endReason']>, string> = {

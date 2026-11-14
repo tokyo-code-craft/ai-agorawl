@@ -6,6 +6,7 @@ import {
   buildStartNotice,
   decodeCursor,
   encodeCursor,
+  isAdmin,
   parseDefaults,
   listModels,
   parseLimit,
@@ -284,5 +285,22 @@ describe('visibleMessages', () => {
     expect(running.every((x) => !('notes' in x))).toBe(true);
     expect(visibleMessages([m(2), m(1)], 'done').every((x) => x.notes)).toBe(true);
     expect(visibleMessages([m(1)], 'failed')[0]?.notes).toBeDefined();
+  });
+});
+
+describe('isAdmin', () => {
+  it('JWTオーソライザーの文字列の形("[admin other]")から、admin を見つける', () => {
+    expect(isAdmin({ 'cognito:groups': '[admin]' })).toBe(true);
+    expect(isAdmin({ 'cognito:groups': '[other admin]' })).toBe(true);
+    expect(isAdmin({ 'cognito:groups': '[administrators]' })).toBe(false);
+  });
+
+  it('配列の形でも読む', () => {
+    expect(isAdmin({ 'cognito:groups': ['admin'] })).toBe(true);
+  });
+
+  it('グループがなければ管理者ではない', () => {
+    expect(isAdmin({ sub: 'user-1' })).toBe(false);
+    expect(isAdmin(undefined)).toBe(false);
   });
 });

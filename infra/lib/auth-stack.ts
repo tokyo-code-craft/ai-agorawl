@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { ArnFormat, CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
 import {
   AccountRecovery,
+  CfnUserPoolGroup,
   OAuthScope,
   UserPool,
   UserPoolClient,
@@ -44,6 +45,13 @@ export class AuthStack extends Stack {
       accountRecovery: AccountRecovery.EMAIL_ONLY,
       // 開発初期はDESTROY。本番運用の前にRETAINへ戻す(docs/01-architecture/README.md)
       removalPolicy: RemovalPolicy.DESTROY,
+    });
+
+    // 管理者のグループ。人を入れるのは AWS CLI で行う(docs/04-app/README.md「認証」の「管理者」)
+    new CfnUserPoolGroup(this, 'AdminGroup', {
+      userPoolId: this.userPool.userPoolId,
+      groupName: 'admin',
+      description: '管理者(議論を消せる)',
     });
 
     // ログインのロック。続けて間違えた回数を数える(docs/04-app/README.md「ログインのロック」)

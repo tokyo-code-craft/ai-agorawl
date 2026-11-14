@@ -26,10 +26,12 @@ export interface Api {
   getDebate(debateId: string): Promise<GetDebateResponse>;
   createDebate(req: CreateDebateRequest): Promise<CreateDebateResponse>;
   listModels(): Promise<ListModelsResponse>;
+  /** 議論を消す(管理者だけ) */
+  deleteDebate(debateId: string): Promise<void>;
 }
 
 export function createApi(apiUrl: string, auth: Auth): Api {
-  const call = async <T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> => {
+  const call = async <T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> => {
     const token = await auth.accessToken();
     const res = await fetch(`${apiUrl.replace(/\/$/, '')}${path}`, {
       method,
@@ -51,5 +53,8 @@ export function createApi(apiUrl: string, auth: Auth): Api {
     getDebate: (debateId) => call('GET', `/debates/${encodeURIComponent(debateId)}`),
     createDebate: (req) => call('POST', '/debates', req),
     listModels: () => call('GET', '/models'),
+    deleteDebate: async (debateId) => {
+      await call('DELETE', `/debates/${encodeURIComponent(debateId)}`);
+    },
   };
 }

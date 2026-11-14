@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '@agorawl/contract';
-import { characterIcon, characterPose, groupByCharacter, modelStars, sideOutcomes, collectSources, participantModel, mergeMessages, positionsOf, splitCitations, stageLabel, reconnectDelay, speakerLabel, TURN_OPTIONS, winnerLabel } from '../src/logic';
+import { isAdminProfile, characterIcon, characterPose, groupByCharacter, modelStars, sideOutcomes, collectSources, participantModel, mergeMessages, positionsOf, splitCitations, stageLabel, reconnectDelay, speakerLabel, TURN_OPTIONS, winnerLabel } from '../src/logic';
 
 const m = (turn: number, content = `発言${turn}`): Message => ({
   debateId: 'd1',
@@ -191,5 +191,14 @@ describe('sideOutcomes', () => {
   it('失敗と議論中は null', () => {
     expect(sideOutcomes({ status: 'failed' })).toBeNull();
     expect(sideOutcomes({ status: 'running' })).toBeNull();
+  });
+});
+
+describe('isAdminProfile', () => {
+  it('cognito:groups に admin があれば管理者', () => {
+    expect(isAdminProfile({ 'cognito:groups': ['admin'] })).toBe(true);
+    expect(isAdminProfile({ 'cognito:groups': ['other'] })).toBe(false);
+    expect(isAdminProfile({})).toBe(false);
+    expect(isAdminProfile(undefined)).toBe(false);
   });
 });
