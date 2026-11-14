@@ -46,7 +46,7 @@ export function ResultSection({
     <section className={`result ${seen ? 'seen' : ''}`} id="result" ref={ref}>
       <h2>{debate.status === 'failed' ? '議論は途中で止まりました' : '議論が終わりました'}</h2>
       {debate.endReason && <p className="result-reason">終了理由: {endReasonLabel(debate.endReason)}</p>}
-      {text && <p className="winner big">{text}</p>}
+      {text && <p className="winner big">{withVotesOnNewLine(text)}</p>}
       {outcomes && (
         <div className="result-sides">
           {(['pro', 'con'] as const).map((role) => (
@@ -59,16 +59,32 @@ export function ResultSection({
   );
 }
 
+/** 「(審判3人のうち2人)」などの審判の人数の部分は、改行して2行目に出す(docs/04-app/README.md「結果の節」) */
+function withVotesOnNewLine(text: string) {
+  const i = text.lastIndexOf('(審判');
+  if (i <= 0) return text;
+  return (
+    <>
+      {text.slice(0, i)}
+      <br />
+      {text.slice(i)}
+    </>
+  );
+}
+
 /** 片側の絵と札。後攻の絵は左右を反転して(CSS)、向かい合わせる。絵のないモデルは札と文字だけ */
 function Side({ role, outcome, modelId, name }: { role: DebaterRole; outcome: SideOutcome; modelId: string; name: string }) {
   const picture = characterPose(modelId, OUTCOME_POSE[outcome]);
   const label = OUTCOME_LABELS[outcome];
   return (
     <div className={`result-side ${role} ${outcome}`}>
-      {picture && (
+      {/* 絵がなくても枠は置き、札と文字の行を相手の側とそろえる(行の高さは .result-sides で共有する) */}
+      {picture ? (
         <div className="result-figure">
           <img className="result-img" src={picture.src} alt={`${picture.name}(${label || '判定待ち'})`} loading="lazy" />
         </div>
+      ) : (
+        <div className="result-figure empty" />
       )}
       <div className={`matchup-side ${role}`}>
         <span className="matchup-role">{role === 'pro' ? '先攻' : '後攻'}</span>

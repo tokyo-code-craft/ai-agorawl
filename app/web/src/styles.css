@@ -265,7 +265,17 @@ h2 {
 }
 
 .back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
   font-size: 0.9rem;
+}
+
+/* 太く塗った矢印(docs/04-app/README.md「矢印」)。隣の文字の大きさと色に合わせる */
+.arrow-icon {
+  width: 1.05em;
+  height: 1.05em;
+  flex: none;
 }
 
 .live.on {
@@ -458,18 +468,67 @@ h2 {
   line-height: 1.8;
 }
 
+/* 審判のカード(docs/04-app/README.md「判定の節」)。800px以下の幅では縦に1列に並べる */
 .judges {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: 1fr;
   gap: 0.75rem;
   margin-bottom: 1.5rem;
 }
 
 .judge-card {
+  display: grid;
+  row-gap: 0;
+  align-content: start;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 0.9rem 1rem;
+}
+
+/* 横に並べる幅では、カードの中の5つの部分(見出し、勝者、先攻、後攻、「詳しく見る」)の行の高さを、
+   カードどうしで共有し(CSSの subgrid)、勝者と点数の行を横にそろえる。
+   開いた中身は6つめの行に置き、開いたカードだけがその行まで伸びる(閉じたカードは5つめの行で終わる) */
+@media (min-width: 801px) {
+  .judges {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+
+  .judge-card {
+    grid-row: 1 / span 5;
+    grid-template-rows: subgrid;
+  }
+
+  .judge-card.open {
+    grid-row: 1 / span 6;
+  }
+}
+
+/* 開いた中身(4項目の点数と理由)。先攻、後攻の順 */
+.judge-details {
+  margin-top: 0.1rem;
+}
+
+.judge-detail {
+  border-top: 1px solid var(--border);
+  padding-top: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.judge-detail .speaker {
+  display: block;
+  margin-bottom: 0.2rem;
+  font-weight: 700;
+}
+
+.judge-detail.pro .speaker {
+  color: var(--pro);
+}
+
+.judge-detail.con .speaker {
+  color: var(--con);
 }
 
 .judge-card h3 {
@@ -533,9 +592,27 @@ h2 {
   margin: 0.2rem 0 0;
 }
 
+/* 勝者の帯。勝った側の色で塗り、白い太字で出す(引き分けは審判の色) */
 .judge-winner {
-  font-weight: 700;
-  margin: 0.2rem 0 0.6rem;
+  align-self: start;
+  margin: 0.7rem 0 0.4rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 8px;
+  background: var(--judge);
+  color: #fff;
+  font-size: 1.1rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-align: center;
+  box-shadow: 0 2px 0 rgb(0 0 0 / 0.18);
+}
+
+.judge-winner.pro {
+  background: var(--pro);
+}
+
+.judge-winner.con {
+  background: var(--con);
 }
 
 .judge-side {
@@ -760,6 +837,31 @@ td.status-cell {
 }
 
 /* 文の中の資料の番号(審判の理由など) */
+/* 審判の理由の文の項目のIDを押したときの窓の中身(docs/04-app/README.md「判定の節」) */
+.item-modal-head {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.item-modal-head.pro {
+  color: var(--pro);
+}
+
+.item-modal-head.con {
+  color: var(--con);
+}
+
+.item-modal-text {
+  margin: 0 0 0.5rem;
+  line-height: 1.6;
+}
+
+.item-modal-scores {
+  margin: 0;
+  color: var(--text-sub);
+  font-weight: 700;
+}
+
 .cite.inline {
   margin: 0 0.1rem;
   padding: 0 0.2rem;
@@ -787,7 +889,52 @@ html {
   z-index: 2;
 }
 
+/* 新しい発言の知らせ(docs/04-app/README.md「議論の画面」の「新しい発言の知らせ」)。画面の下の真ん中 */
+.new-turn {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  z-index: 2;
+  transform: translateX(-50%);
+}
+
+.new-turn-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.5rem 1.2rem;
+  border-radius: 999px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+  animation: new-turn-in 0.25s ease-out both;
+}
+
+@keyframes new-turn-in {
+  from {
+    transform: translateY(150%);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .new-turn-button {
+    animation: none;
+  }
+}
+
+/* スマートフォンの幅では、右下の移動のボタンと重ならないよう、その上に出す */
+@media (max-width: 600px) {
+  .new-turn {
+    bottom: 96px;
+  }
+}
+
 .jump .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em;
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
 }
 
@@ -1195,7 +1342,8 @@ html {
   }
 }
 
-/* カットイン(docs/04-app/README.md「カットイン」)。再生の長さ(1.6秒)は CutIn.tsx の PLAY_MS と合わせる */
+/* カットイン(docs/04-app/README.md「カットイン」)。押されるまで出したままにし、押されたら0.3秒で消す
+   (消える長さは CutIn.tsx の LEAVE_MS と合わせる) */
 .cutin {
   position: fixed;
   inset: 0;
@@ -1208,27 +1356,123 @@ html {
   cursor: pointer;
 }
 
-/* 1.3秒から0.3秒で、覆いごと消える */
-.cutin.play {
-  animation: cutin-out 0.3s ease-in 1.3s forwards;
+/* 押されたら0.3秒で、覆いごと消える */
+.cutin.leaving {
+  animation: cutin-out 0.3s ease-in forwards;
 }
 
-.cutin-stage {
+/* 上から「AI言い合いバトル」とテーマ、2人と「VS」、「TAP TO START」 */
+.cutin-content {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: clamp(0.25rem, 3vw, 2rem);
+  gap: clamp(0.75rem, 3vh, 1.75rem);
   width: 100%;
+  max-height: 100%;
+  padding: 16px 0;
+}
+
+.cutin-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: min(90vw, 48rem);
+  padding: 0 16px;
+  text-align: center;
+  animation: cutin-from-top 0.3s cubic-bezier(0.2, 0.8, 0.3, 1.15) both;
+}
+
+/* 表紙と同じ見た目の文字(フォントは表紙の @font-face。傾けない) */
+.cutin-title {
+  margin: 0;
+  white-space: nowrap;
+  font-family: 'Dela Gothic One Title', sans-serif;
+  font-weight: 400;
+  font-size: min(7vw, 3rem);
+  line-height: 1.2;
+}
+
+.cutin-title span {
+  -webkit-text-stroke: 0.06em #fff;
+  paint-order: stroke fill;
+}
+
+.cutin-title .pro {
+  color: var(--pro);
+}
+
+.cutin-title .con {
+  color: var(--con);
+}
+
+/* テーマは白い太字。長いと3行で切る */
+.cutin-theme {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  margin: 0;
+  color: #fff;
+  font-size: clamp(1rem, 3.2vw, 1.5rem);
+  font-weight: 800;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* 「TAP TO START」。2人がそろった後に出て、ゆっくり点滅を続ける */
+.cutin-start {
+  padding: 0.4rem 1rem;
+  border: none;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: clamp(1rem, 3vw, 1.4rem);
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  cursor: pointer;
+  opacity: 0;
+  animation:
+    cutin-fade-in 0.3s ease 0.8s forwards,
+    cutin-blink 1.4s ease-in-out 1.1s infinite;
+}
+
+.cutin-start:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+  border-radius: var(--radius);
+}
+
+/* 絵の行と名前の札の行を、2人で共有する(CSSの subgrid)。名前の長さで札が2行になっても、絵の位置はそろう。
+   「VS」は絵の行の上下の真ん中に置く */
+.cutin-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: clamp(0.25rem, 3vw, 2rem);
+  row-gap: 0.6rem;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 56rem;
   padding: 0 16px;
 }
 
 .cutin-side {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.6rem;
+  display: grid;
+  grid-row: 1 / span 2;
+  grid-template-rows: subgrid;
+  justify-items: center;
   min-width: 0;
   max-width: 38vw;
+}
+
+.cutin-side .cutin-img {
+  align-self: end;
+}
+
+.cutin-side .cutin-name {
+  align-self: start;
 }
 
 /* 0〜0.3秒: 先攻は左の外から、後攻は右の外から滑り込む */
@@ -1240,12 +1484,12 @@ html {
   animation: cutin-from-right 0.3s cubic-bezier(0.2, 0.8, 0.3, 1.15) both;
 }
 
-/* 高さは画面の高さの45%(最大360px)。幅が足りなければ、縦横比を保って縮む */
+/* 高さは画面の高さの38%(最大320px)。幅が足りなければ、縦横比を保って縮む */
 .cutin-img {
   display: block;
   width: auto;
   height: auto;
-  max-height: min(45vh, 360px);
+  max-height: min(38vh, 320px);
   max-width: 38vw;
 }
 
@@ -1277,7 +1521,8 @@ html {
 
 /* 0.3〜0.5秒: 真ん中に「VS」が弾むように出る */
 .cutin-vs {
-  flex: none;
+  grid-row: 1;
+  align-self: center;
   font-size: clamp(1.8rem, 8vw, 4.5rem);
   font-weight: 900;
   font-style: italic;
@@ -1319,6 +1564,28 @@ html {
   }
 }
 
+@keyframes cutin-from-top {
+  from {
+    transform: translateY(-50vh);
+  }
+}
+
+@keyframes cutin-fade-in {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cutin-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
 @media (max-width: 600px) {
   .cutin-name {
     font-size: 0.85rem;
@@ -1327,21 +1594,26 @@ html {
 }
 
 /* 結果の節(docs/04-app/README.md「結果の節」)。先攻と後攻の絵で勝ち負けを見せる */
+/* 絵、札、「勝ち」「負け」の3つの行の高さを、先攻と後攻で共有する(CSSの subgrid)。
+   立場の名前の長さで札の高さが違っても、絵、札の枠、「勝ち」「負け」の文字が横にそろう */
 .result-sides {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  /* 札の高さが違っても絵の位置がそろうよう、上でそろえる(絵の枠は高さが決まっている) */
-  align-items: start;
-  gap: 1rem;
+  column-gap: 1rem;
+  row-gap: 0.6rem;
   margin: 1rem 0 0.5rem;
 }
 
 .result-side {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.4rem;
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  justify-items: center;
   min-width: 0;
+}
+
+.result-figure.empty {
+  height: auto;
 }
 
 .result-figure {
@@ -1364,9 +1636,11 @@ html {
   transform: scaleX(-1);
 }
 
+/* 札の枠は相手の側と同じ高さに伸ばし、中身は上下の真ん中に寄せる */
 .result-side .matchup-side {
   width: 100%;
   max-width: 16rem;
+  align-content: center;
 }
 
 /* 勝った側の札は金色の縁 */
@@ -1375,18 +1649,48 @@ html {
   box-shadow: 0 0 0 2px #f5c542;
 }
 
+/* 「勝ち」「負け」「引き分け」の帯。判定の内訳の勝者の帯と同じ形にする。
+   勝ちはその側の色で塗り、負けと引き分けは灰色にする */
 .result-label {
-  font-size: 1.1rem;
-  font-weight: 800;
-}
-
-.result-side.win .result-label {
-  color: #b8860b;
-}
-
-.result-side.lose .result-label,
-.result-side.draw .result-label {
+  align-self: start;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 16rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 8px;
+  background: #e5e7eb;
   color: var(--muted);
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-align: center;
+  box-shadow: 0 2px 0 rgb(0 0 0 / 0.18);
+}
+
+.result-side.win.pro .result-label {
+  background: var(--pro);
+  color: #fff;
+}
+
+.result-side.win.con .result-label {
+  background: var(--con);
+  color: #fff;
+}
+
+/* 結果の節が画面に入ったら、勝ちの札が弾んで出る */
+.result.seen .result-side.win .result-label {
+  animation: result-label-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) 0.4s both;
+}
+
+@keyframes result-label-pop {
+  from {
+    transform: scale(0.3);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
 }
 
 .result-reason {
@@ -1420,7 +1724,8 @@ html {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .result.seen .result-side.win .result-figure {
+  .result.seen .result-side.win .result-figure,
+  .result.seen .result-side.win .result-label {
     animation: none;
   }
 }
@@ -1442,6 +1747,8 @@ html {
 /* 判定の節の、開いたり閉じたりするところ(docs/04-app/README.md「判定の節」) */
 .judge-toggle {
   margin-top: 0.6rem;
+  justify-self: start;
+  align-self: start;
 }
 
 .items-section {

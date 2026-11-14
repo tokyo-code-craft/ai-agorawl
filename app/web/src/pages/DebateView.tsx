@@ -1,15 +1,17 @@
 // 議論の画面。先攻を左、後攻を右に並べ、届いた発言を下に足す。仕様: docs/04-app/README.md「議論の画面」
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { DebaterNotes } from '@agorawl/contract';
 import { Link, useParams } from 'react-router';
 import { useServices } from '../context';
+import { Arrow } from '../components/Arrow';
 import { Avatar } from '../components/Avatar';
 import { CutIn, useCutIn } from '../components/CutIn';
 import { JumpButtons } from '../components/JumpButtons';
-import { collectSources, formatDateTime, participantModel, positionsOf, scrollBehavior, speakerLabel, stageLabel, statusLabel } from '../logic';
+import { NewTurnNotice, turnElementId, useNewTurns } from '../components/NewTurnNotice';
+import { collectSources, formatDateTime, participantModel, positionsOf, speakerLabel, stageLabel, statusLabel } from '../logic';
 import { useDebateStream } from '../useDebateStream';
 import { claimStatusLabel, ID_LEGEND, rebuttalStatusLabel } from '../verdict';
-import { Citations, SourcesSection, TextWithCitations } from './Sources';
+import { CitationContext, Citations, SourcesSection, TextWithCitations } from './Sources';
 import { ResultSection } from './ResultSection';
 import { Clamp, VerdictSection } from './VerdictSection';
 
@@ -19,7 +21,6 @@ export function DebateView() {
   const deps = useMemo(() => ({ api, auth, webSocketUrl: config.webSocketUrl }), [api, auth, config.webSocketUrl]);
   const { debate, messages, live, error } = useDebateStream(debateId, deps);
   const cutIn = useCutIn(debateId, debate, Boolean(error && !debate));
-  const bottom = useRef<HTMLDivElement>(null);
   const sources = useMemo(() => collectSources(messages), [messages]);
   const sourceById = useMemo(() => new Map(sources.map((s) => [s.id, s])), [sources]);
   // 作戦メモを開いている発言のターン
@@ -32,10 +33,9 @@ export function DebateView() {
       return next;
     });
 
-  // 進行中は、新しい発言が届いたら下までスクロールする(終わった議論は上から読めるようにする)
-  useEffect(() => {
-    if (debate?.status === 'running') bottom.current?.scrollIntoView({ behavior: scrollBehavior(), block: 'end' });
-  }, [messages.length, debate?.status]);
+  // 発言が届いても画面は動かさず、まだ見ていない発言があれば画面の下で知らせる
+  const turns = useMemo(() => messages.map((m) => m.turn), [messages]);
+  const newTurns = useNewTurns(turns, debate !== null);
 
   if (error && !debate) {
     return (
@@ -46,7 +46,9 @@ export function DebateView() {
     );
   }
   // 読み込み中も、カットインの覆いを先に出す
-  const cutInView = <CutIn phase={cutIn.phase} pictures={cutIn.pictures} positions={debate ? positionsOf(debate) : null} onSkip={cutIn.skip} />;
+  const cutInView = (
+    <CutIn phase={cutIn.phase} pictures={cutIn.pictures} positions={debate ? positionsOf(debate) : null} theme={debate?.theme ?? null} onSkip={cutIn.skip} />
+  );
   if (!debate)
     return (
       <main className="page muted">
@@ -59,9 +61,12 @@ export function DebateView() {
   const positions = positionsOf(debate);
 
   return (
+    // 項目の内容(作戦メモ、項目ごとの点数、項目の窓)の資料の番号も押せるように、資料一覧を画面の全体に渡す
+    <CitationContext.Provider value={{ sources: sourceById, positions }}>
     <main className="page">
       <Link to="/" className="back">
-        ← 一覧へ
+        <Arrow direction="left" />
+        一覧へ
       </Link>
       <div className="debate-head">
         <h1 className="debate-title">{debate.theme}</h1>
@@ -94,7 +99,7 @@ export function DebateView() {
 
       <ol className="speeches">
         {messages.map((m) => (
-          <li key={m.turn} className={`speech ${m.role}`}>
+          <li key={m.turn} id={turnElementId(m.turn)} data-turn={m.turn} className={`speech ${m.role}`}>
             <Avatar modelId={m.modelId} role={m.role} />
             <div className="bubble">
               <div className="speech-head">
@@ -134,17 +139,18 @@ export function DebateView() {
         <VerdictSection verdict={debate.verdict} positions={positions} messages={messages} sources={sourceById} />
       )}
       {error && <p className="error">{error}</p>}
-      <div ref={bottom} />
 
       {/* どの位置からでも移れるボタン(docs/04-app/README.md「議論の画面」の「移動のボタン」) */}
       <JumpButtons
         targets={[
-          { label: '↑ 先頭へ', to: 'top' },
-          ...(!running ? [{ label: '結果へ ↓', to: 'result', primary: true }] : []),
+          { label: '先頭へ', to: 'top', arrow: 'up' },
+          ...(!running ? [{ label: '結果へ', to: 'result', arrow: 'down', arrowAfter: true, primary: true } as const] : []),
         ]}
       />
+      <NewTurnNotice range={newTurns} />
       {cutInView}
     </main>
+    </CitationContext.Provider>
   );
 }
 

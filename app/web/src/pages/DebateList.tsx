@@ -85,8 +85,8 @@ export function DebateList() {
       )}
       <JumpButtons
         targets={[
-          { label: '↑ 先頭へ', to: 'top' },
-          { label: '↓ 一番下へ', to: 'bottom' },
+          { label: '先頭へ', to: 'top', arrow: 'up' },
+          { label: '一番下へ', to: 'bottom', arrow: 'down', arrowAfter: true },
         ]}
       />
     </main>
