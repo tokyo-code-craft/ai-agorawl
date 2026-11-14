@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Judgment, Message, SideJudgment } from '@agorawl/contract';
-import { itemRows, judgeName, majorityText, verdictSummary } from '../src/verdict';
+import { itemRows, judgeName, majorityText, splitItemRefs, verdictSummary } from '../src/verdict';
 
 const POSITIONS = { pro: '虎派', con: '熊派' };
 const side = (total: number, extra: Partial<SideJudgment> = {}): SideJudgment => ({
@@ -15,6 +15,30 @@ const judgment = (modelId: string, winner: Judgment['winner'], pro = side(20), c
   con,
   winner,
   createdAt: 't',
+});
+
+describe('splitItemRefs', () => {
+  it('先攻・後攻を頭に付けたIDを取り出し、ほかは文字のまま残す', () => {
+    expect(splitItemRefs('先攻C1は強いが、後攻R12[3]に答えていない。C2は触れない')).toEqual([
+      { role: 'pro', id: 'C1', text: '先攻C1' },
+      'は強いが、',
+      { role: 'con', id: 'R12', text: '後攻R12' },
+      '[3]に答えていない。C2は触れない',
+    ]);
+  });
+
+  it('「・」でつないだ2つめ以降は、頭を省いても同じ側のIDとする', () => {
+    expect(splitItemRefs('先攻R3・R9で')).toEqual([
+      { role: 'pro', id: 'R3', text: '先攻R3' },
+      '・',
+      { role: 'pro', id: 'R9', text: 'R9' },
+      'で',
+    ]);
+  });
+
+  it('IDがなければ、文をそのまま返す', () => {
+    expect(splitItemRefs('理由')).toEqual(['理由']);
+  });
 });
 
 describe('judgeName', () => {

@@ -118,6 +118,37 @@ export interface ItemRow {
   judgeScores: (number | '-')[];
 }
 
+/** 審判の理由の文の中の項目のID(「先攻C1」「後攻R2」など) */
+export interface ItemRef {
+  role: DebaterRole;
+  /** 側を外したID(「C1」など。作戦メモと同じ形) */
+  id: string;
+  /** 文の中の書き方(「先攻C1」など) */
+  text: string;
+}
+
+const SIDE_OF: Record<string, DebaterRole> = { 先攻: 'pro', 後攻: 'con' };
+
+/**
+ * 文を、ふつうの文字と項目のID(先攻・後攻を頭に付けたもの)に分ける。審判は理由の文でこの書き方を使う。
+ * 「先攻R3・R9」のように「・」でつないだ2つめ以降は、頭を省いても同じ側のIDとする
+ */
+export function splitItemRefs(text: string): (string | ItemRef)[] {
+  const parts: (string | ItemRef)[] = [];
+  let last = 0;
+  for (const m of text.matchAll(/(先攻|後攻)([CR]\d+(?:・[CR]\d+)*)/g)) {
+    if (m.index > last) parts.push(text.slice(last, m.index));
+    const role = SIDE_OF[m[1]];
+    m[2].split('・').forEach((id, i) => {
+      if (i > 0) parts.push('・');
+      parts.push({ role, id, text: i === 0 ? `${m[1]}${id}` : id });
+    });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
+}
+
 /** その側の最後の作戦メモ */
 export function lastNotes(messages: Message[], role: DebaterRole): DebaterNotes | undefined {
   return [...messages].sort((a, b) => b.turn - a.turn).find((m) => m.role === role && m.notes)?.notes;

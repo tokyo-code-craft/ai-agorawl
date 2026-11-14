@@ -1,5 +1,5 @@
 // 引用の番号から資料の中身を開く部品と、資料一覧の節。仕様: docs/04-app/README.md「議論の画面」「資料一覧の節」
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Positions, Source } from '@agorawl/contract';
 import { speakerLabel, splitCitations } from '../logic';
 
@@ -28,11 +28,20 @@ function SourceBody({ source, positions }: { source: Source; positions: Position
   );
 }
 
+/** 資料の中身を出す窓 */
+function SourceModal({ source, positions, onClose }: { source: Source; positions: Positions; onClose: () => void }) {
+  return (
+    <Modal onClose={onClose}>
+      <SourceBody source={source} positions={positions} />
+    </Modal>
+  );
+}
+
 /**
- * 資料の中身を出す窓(モーダル)。ブラウザの dialog を使う(Escキーで閉じる、背面を操作させない)。
+ * 窓(モーダル)。資料の中身と、審判の理由の文の項目の中身に使う。ブラウザの dialog を使う(Escキーで閉じる、背面を操作させない)。
  * 窓の外を押しても閉じる。閉じても、ページの位置は変わらない
  */
-function SourceModal({ source, positions, onClose }: { source: Source; positions: Positions; onClose: () => void }) {
+export function Modal({ children, onClose }: { children: ReactNode; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   // 開いたら窓を出す。閉じたあとは部品ごと消えるので、後始末で close しない(開発時に効果が2回走っても閉じないように)
   useEffect(() => {
@@ -50,7 +59,7 @@ function SourceModal({ source, positions, onClose }: { source: Source; positions
       }}
     >
       <div className="source-modal-body">
-        <SourceBody source={source} positions={positions} />
+        {children}
         <button type="button" className="button" onClick={onClose} autoFocus>
           閉じる
         </button>
@@ -93,14 +102,27 @@ export function Citations({
 }
 
 /** 文の中の資料の番号([3] など)を押せるようにする。資料一覧にない番号は、ただの文字のまま */
-export function TextWithCitations({ text, sources, positions }: { text: string; sources: Map<number, Source>; positions: Positions }) {
+export function TextWithCitations({
+  text,
+  sources,
+  positions,
+  renderText,
+}: {
+  text: string;
+  sources: Map<number, Source>;
+  positions: Positions;
+  /** 番号以外の文字の出し方(審判の理由の文で、項目のIDを押せるようにするため)。なければ、そのまま出す */
+  renderText?: (text: string) => ReactNode;
+}) {
   const [open, setOpen] = useState<number | null>(null);
   const opened = open === null ? undefined : sources.get(open);
   return (
     <>
       {splitCitations(text).map((p, i) =>
-        typeof p === 'string' || !sources.has(p) ? (
-          <span key={i}>{typeof p === 'string' ? p : `[${p}]`}</span>
+        typeof p === 'string' ? (
+          <span key={i}>{renderText ? renderText(p) : p}</span>
+        ) : !sources.has(p) ? (
+          <span key={i}>{`[${p}]`}</span>
         ) : (
           <button key={i} type="button" className="cite inline" onClick={() => setOpen(p)}>
             [{p}]

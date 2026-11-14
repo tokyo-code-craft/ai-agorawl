@@ -837,6 +837,31 @@ td.status-cell {
 }
 
 /* 文の中の資料の番号(審判の理由など) */
+/* 審判の理由の文の項目のIDを押したときの窓の中身(docs/04-app/README.md「判定の節」) */
+.item-modal-head {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.item-modal-head.pro {
+  color: var(--pro);
+}
+
+.item-modal-head.con {
+  color: var(--con);
+}
+
+.item-modal-text {
+  margin: 0 0 0.5rem;
+  line-height: 1.6;
+}
+
+.item-modal-scores {
+  margin: 0;
+  color: var(--text-sub);
+  font-weight: 700;
+}
+
 .cite.inline {
   margin: 0 0.1rem;
   padding: 0 0.2rem;

@@ -1,10 +1,25 @@
 // 判定の節(判定の内訳の節: 多数決の結果と審判ごとのカード。項目ごとの点数の節)。仕様: docs/04-app/README.md「判定の節」
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { CRITERIA, type DebaterRole, type Message, type Positions, type Source, type Verdict } from '@agorawl/contract';
 
 type Judgment = Verdict['judgments'][number];
-import { TextWithCitations } from './Sources';
-import { CRITERION_LABELS, ID_LEGEND, itemRows, JUDGE_FIGURE, judgeNameParts, sideWinner, verdictSummary, VIEWPOINTS } from '../verdict';
+import { Modal, TextWithCitations } from './Sources';
+import {
+  CRITERION_LABELS,
+  ID_LEGEND,
+  itemRows,
+  JUDGE_FIGURE,
+  judgeNameParts,
+  sideWinner,
+  splitItemRefs,
+  verdictSummary,
+  VIEWPOINTS,
+  type ItemRef,
+  type ItemRow,
+} from '../verdict';
+
+/** 側ごとの、IDから項目の行を引く表(項目ごとの点数の表と同じ項目) */
+type ItemLookup = Record<DebaterRole, Map<string, ItemRow>>;
 import { ViewpointMark } from '../components/ViewpointMark';
 
 export function VerdictSection({
@@ -20,6 +35,13 @@ export function VerdictSection({
   sources: Map<number, Source>;
 }) {
   const { judgments } = verdict;
+  const items = useMemo<ItemLookup>(
+    () => ({
+      pro: new Map(itemRows(messages, 'pro', judgments).map((r) => [r.id, r])),
+      con: new Map(itemRows(messages, 'con', judgments).map((r) => [r.id, r])),
+    }),
+    [messages, judgments],
+  );
   return (
     <>
       <section className="verdict" id="verdict">
@@ -29,7 +51,7 @@ export function VerdictSection({
         <p className="muted small">{ID_LEGEND}</p>
         <div className="judges">
           {judgments.map((j, i) => (
-            <JudgeCard key={j.modelId + i} judgment={j} index={i} positions={positions} sources={sources} />
+            <JudgeCard key={j.modelId + i} judgment={j} index={i} positions={positions} sources={sources} items={items} />
           ))}
         </div>
       </section>
@@ -39,7 +61,19 @@ export function VerdictSection({
 }
 
 /** 審判1人のカード。名前、勝者、合計点を見せ、4項目の点数と理由は「詳しく見る」で開く */
-function JudgeCard({ judgment: j, index, positions, sources }: { judgment: Judgment; index: number; positions: Positions; sources: Map<number, Source> }) {
+function JudgeCard({
+  judgment: j,
+  index,
+  positions,
+  sources,
+  items,
+}: {
+  judgment: Judgment;
+  index: number;
+  positions: Positions;
+  sources: Map<number, Source>;
+  items: ItemLookup;
+}) {
   const [open, setOpen] = useState(false);
   const name = judgeNameParts(index, j.modelId, j.viewpoint);
   return (
@@ -86,13 +120,58 @@ function JudgeCard({ judgment: j, index, positions, sources }: { judgment: Judgm
                 ))}
               </div>
               <p className="reason">
-                <TextWithCitations text={j[role].reason} sources={sources} positions={positions} />
+                <TextWithCitations
+                  text={j[role].reason}
+                  sources={sources}
+                  positions={positions}
+                  renderText={(t) => <TextWithItemRefs text={t} items={items} positions={positions} />}
+                />
               </p>
             </div>
           ))}
         </div>
       )}
     </article>
+  );
+}
+
+/** 文の中の項目のID(「先攻C1」など)を押せるようにし、押すと窓で項目の中身を出す。項目の表にないIDは文字のまま */
+function TextWithItemRefs({ text, items, positions }: { text: string; items: ItemLookup; positions: Positions }) {
+  const [open, setOpen] = useState<ItemRef | null>(null);
+  const opened = open && items[open.role].get(open.id);
+  return (
+    <>
+      {splitItemRefs(text).map((p, i) =>
+        typeof p === 'string' || !items[p.role].has(p.id) ? (
+          <span key={i}>{typeof p === 'string' ? p : p.text}</span>
+        ) : (
+          <button key={i} type="button" className="cite inline" onClick={() => setOpen(p)}>
+            {p.text}
+          </button>
+        ),
+      )}
+      {open && opened && (
+        <Modal onClose={() => setOpen(null)}>
+          <ItemBody role={open.role} row={opened} positions={positions} />
+        </Modal>
+      )}
+    </>
+  );
+}
+
+/** 項目1件の中身(見出し、内容、反論の対象、討論者と審判の点数) */
+function ItemBody({ role, row, positions }: { role: DebaterRole; row: ItemRow; positions: Positions }) {
+  return (
+    <div className="item-modal">
+      <h3 className={`item-modal-head ${role}`}>
+        {positions[role]}({role === 'pro' ? '先攻' : '後攻'})の{row.kind === 'claim' ? '主張' : '反論'} {row.id}
+      </h3>
+      <p className="item-modal-text">{row.text}</p>
+      {row.target && <p className="muted small">対象: {row.target}</p>}
+      <p className="item-modal-scores small">
+        討論者 {row.score} / 審判 {row.judgeScores.join('・')}
+      </p>
+    </div>
   );
 }
 
