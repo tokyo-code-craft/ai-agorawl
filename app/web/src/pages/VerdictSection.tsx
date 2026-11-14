@@ -1,9 +1,9 @@
 // 判定の節(判定の内訳の節: 多数決の結果と審判ごとのカード。項目ごとの点数の節)。仕様: docs/04-app/README.md「判定の節」
-import { useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import { CRITERIA, type DebaterRole, type Message, type Positions, type Source, type Verdict } from '@agorawl/contract';
 
 type Judgment = Verdict['judgments'][number];
-import { Modal, TextWithCitations } from './Sources';
+import { CitationContext, Modal, TextWithCitations } from './Sources';
 import {
   CRITERION_LABELS,
   ID_LEGEND,
@@ -159,15 +159,17 @@ function TextWithItemRefs({ text, items, positions }: { text: string; items: Ite
   );
 }
 
-/** 項目1件の中身(見出し、内容、反論の対象、討論者と審判の点数) */
+/** 項目1件の中身(見出し、内容、反論の対象、討論者と審判の点数)。内容の資料の番号も押せるようにする */
 function ItemBody({ role, row, positions }: { role: DebaterRole; row: ItemRow; positions: Positions }) {
+  const cite = useContext(CitationContext);
+  const withCitations = (text: string) => (cite ? <TextWithCitations text={text} sources={cite.sources} positions={cite.positions} /> : text);
   return (
     <div className="item-modal">
       <h3 className={`item-modal-head ${role}`}>
         {positions[role]}({role === 'pro' ? '先攻' : '後攻'})の{row.kind === 'claim' ? '主張' : '反論'} {row.id}
       </h3>
-      <p className="item-modal-text">{row.text}</p>
-      {row.target && <p className="muted small">対象: {row.target}</p>}
+      <p className="item-modal-text">{withCitations(row.text)}</p>
+      {row.target && <p className="muted small">対象: {withCitations(row.target)}</p>}
       <p className="item-modal-scores small">
         討論者 {row.score} / 審判 {row.judgeScores.join('・')}
       </p>
@@ -251,12 +253,31 @@ function ItemTable({ role, positions, messages, verdict }: { role: DebaterRole; 
   );
 }
 
-/** 長い内容は2行で切り、押すと全文を開く */
+/**
+ * 長い内容は2行で切り、押すと全文を開く。資料の番号([3]など)は押せるようにし、押すと資料の窓を出す
+ * (番号を押したときは全文を開け閉めしない)。番号のボタンを中に置くため、全体は button ではなく、ボタンの役割の div にする
+ */
 export function Clamp({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
+  const cite = useContext(CitationContext);
+  const toggle = () => setOpen((o) => !o);
   return (
-    <button type="button" className={`clamp ${open ? 'open' : ''}`} onClick={() => setOpen((o) => !o)} title={open ? '閉じる' : '全文を開く'}>
-      {text}
-    </button>
+    <div
+      role="button"
+      tabIndex={0}
+      aria-expanded={open}
+      className={`clamp ${open ? 'open' : ''}`}
+      onClick={toggle}
+      onKeyDown={(e) => {
+        // 中の番号のボタンで押したキーは、番号のボタンに任せる
+        if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          toggle();
+        }
+      }}
+      title={open ? '閉じる' : '全文を開く'}
+    >
+      {cite ? <TextWithCitations text={text} sources={cite.sources} positions={cite.positions} /> : text}
+    </div>
   );
 }

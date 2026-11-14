@@ -11,7 +11,7 @@ import { NewTurnNotice, turnElementId, useNewTurns } from '../components/NewTurn
 import { collectSources, formatDateTime, participantModel, positionsOf, speakerLabel, stageLabel, statusLabel } from '../logic';
 import { useDebateStream } from '../useDebateStream';
 import { claimStatusLabel, ID_LEGEND, rebuttalStatusLabel } from '../verdict';
-import { Citations, SourcesSection, TextWithCitations } from './Sources';
+import { CitationContext, Citations, SourcesSection, TextWithCitations } from './Sources';
 import { ResultSection } from './ResultSection';
 import { Clamp, VerdictSection } from './VerdictSection';
 
@@ -61,6 +61,8 @@ export function DebateView() {
   const positions = positionsOf(debate);
 
   return (
+    // 項目の内容(作戦メモ、項目ごとの点数、項目の窓)の資料の番号も押せるように、資料一覧を画面の全体に渡す
+    <CitationContext.Provider value={{ sources: sourceById, positions }}>
     <main className="page">
       <Link to="/" className="back">
         <Arrow direction="left" />
@@ -148,6 +150,7 @@ export function DebateView() {
       <NewTurnNotice range={newTurns} />
       {cutInView}
     </main>
+    </CitationContext.Provider>
   );
 }
 

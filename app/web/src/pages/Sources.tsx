@@ -1,7 +1,13 @@
 // 引用の番号から資料の中身を開く部品と、資料一覧の節。仕様: docs/04-app/README.md「議論の画面」「資料一覧の節」
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Positions, Source } from '@agorawl/contract';
 import { speakerLabel, splitCitations } from '../logic';
+
+/**
+ * 議論の画面の資料一覧。項目の内容(項目ごとの点数、作戦メモ、項目の窓)の資料の番号を押せるようにするために、
+ * 議論の画面の全体に渡す。ないところでは、番号はただの文字のまま
+ */
+export const CitationContext = createContext<{ sources: Map<number, Source>; positions: Positions } | null>(null);
 
 /** 資料1件の中身(検索語、どちらがどのターンで調べたか、要約、出典のURL) */
 function SourceBody({ source, positions }: { source: Source; positions: Positions }) {
@@ -54,6 +60,8 @@ export function Modal({ children, onClose }: { children: ReactNode; onClose: () 
       className="source-modal"
       onClose={onClose}
       onClick={(e) => {
+        // 窓の中で押したことを、窓を置いた外側の部品(全文を開く項目の内容など)に伝えない
+        e.stopPropagation();
         // 窓の外(背景)を押したら閉じる
         if (e.target === e.currentTarget) onClose();
       }}
@@ -124,7 +132,16 @@ export function TextWithCitations({
         ) : !sources.has(p) ? (
           <span key={i}>{`[${p}]`}</span>
         ) : (
-          <button key={i} type="button" className="cite inline" onClick={() => setOpen(p)}>
+          <button
+            key={i}
+            type="button"
+            className="cite inline"
+            onClick={(e) => {
+              // 番号を押したときは、外側の部品(全文を開く項目の内容など)を動かさない
+              e.stopPropagation();
+              setOpen(p);
+            }}
+          >
             [{p}]
           </button>
         ),
