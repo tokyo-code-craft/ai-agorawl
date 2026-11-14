@@ -148,6 +148,29 @@ h2 {
   gap: 0.75rem;
 }
 
+/* 管理者の「削除」ボタンは、カードの右上に重ねる(docs/04-app/README.md「議論を消す」) */
+.debate-list > li {
+  position: relative;
+}
+
+.debate-delete {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.debate-delete:hover {
+  background: var(--danger);
+  color: #fff;
+}
+
+/* テーマの文字が「削除」ボタンの下に入り込まないようにする */
+.deletable .debate-card-theme {
+  padding-right: 3.5rem;
+}
+
 .debate-card {
   display: block;
   padding: 0.9rem 1rem;

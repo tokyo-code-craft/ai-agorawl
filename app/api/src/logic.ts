@@ -17,6 +17,23 @@ export interface DebateDefaults {
 const ROLES: DebaterRole[] = ['pro', 'con'];
 
 /** 本文の誤り(400で返す) */
+/** 管理者のグループ名(docs/04-app/README.md「認証」の「管理者」) */
+export const ADMIN_GROUP = 'admin';
+
+/**
+ * トークンのクレームの cognito:groups に管理者のグループがあるか。
+ * HTTP API の JWT オーソライザーは、配列のクレームを "[admin other]" の形の文字列で渡すため、配列と文字列の両方を読む
+ */
+export function isAdmin(claims: Record<string, unknown> | undefined): boolean {
+  const groups = claims?.['cognito:groups'];
+  const list = Array.isArray(groups)
+    ? groups.map(String)
+    : typeof groups === 'string'
+      ? groups.replace(/^\[|\]$/g, '').split(/[\s,]+/)
+      : [];
+  return list.includes(ADMIN_GROUP);
+}
+
 export class BadRequestError extends Error {
   constructor(
     message: string,

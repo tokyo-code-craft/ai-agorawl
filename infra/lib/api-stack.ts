@@ -54,7 +54,8 @@ export class ApiStack extends Stack {
     });
     props.notify.topic.grantPublish(fn);
     debates.grantReadWriteData(fn);
-    messages.grantReadData(fn);
+    // 発言を読む(GET)、議論を消すときに発言を消す(DELETE)
+    messages.grantReadWriteData(fn);
     stateMachine.grantStartExecution(fn);
     // 実行中の議論を数える(同時に実行できる議論は全体で1件)
     stateMachine.grant(fn, 'states:ListExecutions');
@@ -68,7 +69,7 @@ export class ApiStack extends Stack {
       corsPreflight: {
         allowOrigins: [DEV_WEB_ORIGIN, props.hosting.webOrigin],
         allowHeaders: ['Authorization', 'Content-Type'],
-        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST],
+        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST, CorsHttpMethod.DELETE],
         maxAge: Duration.hours(1),
       },
     });
@@ -77,6 +78,7 @@ export class ApiStack extends Stack {
       [HttpMethod.POST, '/debates'],
       [HttpMethod.GET, '/debates'],
       [HttpMethod.GET, '/debates/{debateId}'],
+      [HttpMethod.DELETE, '/debates/{debateId}'],
       [HttpMethod.GET, '/models'],
     ];
     for (const [method, routePath] of routes) {

@@ -1,7 +1,15 @@
-// HTTP API用Lambda。4つのルートを1つのLambdaで受ける。仕様: docs/04-app/README.md「HTTP API」
+// HTTP API用Lambda。5つのルートを1つのLambdaで受ける。仕様: docs/04-app/README.md「HTTP API」
 import { randomUUID } from 'node:crypto';
-import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { ConditionalCheckFailedException, DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import {
+  BatchWriteCommand,
+  DeleteCommand,
+  DynamoDBDocumentClient,
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+  UpdateCommand,
+} from '@aws-sdk/lib-dynamodb';
 import { ListExecutionsCommand, SFNClient, StartExecutionCommand } from '@aws-sdk/client-sfn';
 import { PublishCommand, SNSClient } from '@aws-sdk/client-sns';
 import { INDEX_NAMES, LIST_KEY, type Debate, type EngineStartInput, type Message } from '@agorawl/contract';
@@ -11,6 +19,7 @@ import {
   buildStartNotice,
   decodeCursor,
   encodeCursor,
+  isAdmin,
   parseDefaults,
   listModels,
   parseLimit,
@@ -69,6 +78,8 @@ export async function handler(event: HttpEvent): Promise<HttpResult> {
         return await listDebates(event);
       case 'GET /debates/{debateId}':
         return await getDebate(event);
+      case 'DELETE /debates/{debateId}':
+        return await deleteDebate(event);
       case 'GET /models':
         return json(200, listModels(DEFAULTS));
       default:
@@ -154,6 +165,71 @@ async function listDebates(event: HttpEvent): Promise<HttpResult> {
     ...(nextCursor ? { nextCursor } : {}),
   };
   return json(200, body);
+}
+
+/** 1回の BatchWriteItem で消せる件数の上限(DynamoDB の決まり) */
+const BATCH_SIZE = 25;
+/** BatchWriteItem で消しきれなかった分を、やり直す回数 */
+const BATCH_RETRIES = 5;
+
+/**
+ * 管理者が、終わった議論を消す。発言をすべて消してから、議論の行を消す(docs/04-app/README.md「DELETE /debates/{debateId}」)。
+ * 途中で失敗しても、もう一度呼べば続きから消せる
+ */
+async function deleteDebate(event: HttpEvent): Promise<HttpResult> {
+  const claims = event.requestContext.authorizer?.jwt?.claims;
+  if (!isAdmin(claims)) return error(403, '議論を消せるのは管理者だけです');
+  const debateId = event.pathParameters?.debateId ?? '';
+  const res = await ddb.send(new GetCommand({ TableName: DEBATES_TABLE, Key: { debateId } }));
+  const debate = res.Item as Debate | undefined;
+  if (!debate) return error(404, '議論が見つかりません');
+  if (debate.status === 'running') return error(409, '議論中の議論は消せません。終わってから消してください');
+
+  let deleted = 0;
+  let startKey: Record<string, unknown> | undefined;
+  do {
+    const page = await ddb.send(
+      new QueryCommand({
+        TableName: MESSAGES_TABLE,
+        KeyConditionExpression: 'debateId = :id',
+        ExpressionAttributeValues: { ':id': debateId },
+        ProjectionExpression: 'debateId, #turn',
+        ExpressionAttributeNames: { '#turn': 'turn' },
+        ExclusiveStartKey: startKey,
+      }),
+    );
+    const keys = (page.Items ?? []).map((i) => ({ debateId, turn: i.turn as number }));
+    for (let i = 0; i < keys.length; i += BATCH_SIZE) {
+      let requests = keys.slice(i, i + BATCH_SIZE).map((Key) => ({ DeleteRequest: { Key } }));
+      const count = requests.length;
+      for (let attempt = 0; requests.length > 0; attempt++) {
+        if (attempt >= BATCH_RETRIES) throw new Error(`発言を消しきれませんでした: ${debateId}`);
+        if (attempt > 0) await new Promise((r) => setTimeout(r, 100 * 2 ** attempt));
+        const out = await ddb.send(new BatchWriteCommand({ RequestItems: { [MESSAGES_TABLE]: requests } }));
+        requests = (out.UnprocessedItems?.[MESSAGES_TABLE] ?? []) as typeof requests;
+      }
+      deleted += count;
+    }
+    startKey = page.LastEvaluatedKey;
+  } while (startKey);
+
+  try {
+    await ddb.send(
+      new DeleteCommand({
+        TableName: DEBATES_TABLE,
+        Key: { debateId },
+        // 読んでから消すまでの間に、動き出した議論は消さない
+        ConditionExpression: '#status <> :running',
+        ExpressionAttributeNames: { '#status': 'status' },
+        ExpressionAttributeValues: { ':running': 'running' },
+      }),
+    );
+  } catch (err) {
+    if (err instanceof ConditionalCheckFailedException) return error(409, '議論中の議論は消せません。終わってから消してください');
+    throw err;
+  }
+  console.log(JSON.stringify({ deleted: debateId, by: claims?.sub, messages: deleted }));
+  return { statusCode: 204, headers: {}, body: '' };
 }
 
 async function getDebate(event: HttpEvent): Promise<HttpResult> {

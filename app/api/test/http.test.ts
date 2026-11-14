@@ -2,7 +2,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { ListExecutionsCommand, SFNClient, StartExecutionCommand } from '@aws-sdk/client-sfn';
 import { PublishCommand, SNSClient } from '@aws-sdk/client-sns';
-import { DynamoDBDocumentClient, PutCommand } from '@aws-sdk/lib-dynamodb';
+import { BatchWriteCommand, DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 
 type Handler = (typeof import('../src/http'))['handler'];
 let handler: Handler;
@@ -110,5 +110,54 @@ describe('POST /debates: 議論の開始の通知', () => {
     const res = await handler({ ...event, body: JSON.stringify({ theme: 't', positions: { pro: 'a', con: 'b' }, maxTurns: 12 }) });
     expect(res.statusCode).toBe(400);
     expect(snsSend).not.toHaveBeenCalled();
+  });
+});
+
+describe('DELETE /debates/{debateId}', () => {
+  const del = (groups?: string) => ({
+    routeKey: 'DELETE /debates/{debateId}',
+    pathParameters: { debateId: 'd-1' },
+    requestContext: { authorizer: { jwt: { claims: { sub: 'admin-1', ...(groups ? { 'cognito:groups': groups } : {}) } } } },
+  });
+  /** 議論の状態と発言の件数を決めて、DynamoDB の応答を作る */
+  function mockTable(status: string | null, turns: number) {
+    ddbSend.mockImplementation(async (cmd: unknown) => {
+      if (cmd instanceof GetCommand) return status ? { Item: { debateId: 'd-1', status } } : {};
+      if (cmd instanceof QueryCommand) return { Items: Array.from({ length: turns }, (_, i) => ({ debateId: 'd-1', turn: i + 1 })) };
+      return {};
+    });
+  }
+  const sent = (type: unknown) => ddbSend.mock.calls.filter(([c]) => c instanceof (type as new (...a: never[]) => unknown));
+
+  it('管理者でなければ403で、何も読まない', async () => {
+    mockTable('done', 3);
+    const res = await handler(del());
+    expect(res.statusCode).toBe(403);
+    expect(ddbSend).not.toHaveBeenCalled();
+  });
+
+  it('議論がなければ404', async () => {
+    mockTable(null, 0);
+    expect((await handler(del('[admin]'))).statusCode).toBe(404);
+  });
+
+  it('議論中なら409で、何も消さない', async () => {
+    mockTable('running', 3);
+    const res = await handler(del('[admin]'));
+    expect(res.statusCode).toBe(409);
+    expect(sent(BatchWriteCommand)).toHaveLength(0);
+    expect(sent(DeleteCommand)).toHaveLength(0);
+  });
+
+  it('終わった議論は、発言を25件ずつ消してから議論を消し、204を返す', async () => {
+    mockTable('done', 30);
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const res = await handler(del('[admin]'));
+    expect(res.statusCode).toBe(204);
+    const batches = sent(BatchWriteCommand).map(([c]) => (c as BatchWriteCommand).input.RequestItems!.Messages!.length);
+    expect(batches).toEqual([25, 5]);
+    const last = ddbSend.mock.calls.at(-1)![0];
+    expect(last).toBeInstanceOf(DeleteCommand);
+    expect((last as DeleteCommand).input.Key).toEqual({ debateId: 'd-1' });
   });
 });

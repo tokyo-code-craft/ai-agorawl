@@ -5,11 +5,26 @@ import type { DebateSummary } from '@agorawl/api/types';
 import { useServices } from '../context';
 import { Avatar } from '../components/Avatar';
 import { JumpButtons } from '../components/JumpButtons';
-import { formatDateTime, participantModel, positionsOf, statusLabel } from '../logic';
+import { formatDateTime, isAdminProfile, participantModel, positionsOf, statusLabel } from '../logic';
 
 export function DebateList() {
-  const { api } = useServices();
+  const { api, auth } = useServices();
   const [items, setItems] = useState<DebateSummary[]>([]);
+  // 管理者には、終わった議論のカードに「削除」を出す(docs/04-app/README.md「議論を消す」)
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    void auth.getUser().then((u) => setAdmin(isAdminProfile(u?.profile)));
+  }, [auth]);
+  const remove = async (d: DebateSummary) => {
+    if (!window.confirm(`「${d.theme}」を削除します。発言と判定も消え、元に戻せません。本当に削除しますか?`)) return;
+    try {
+      await api.deleteDebate(d.debateId);
+      setItems((cur) => cur.filter((c) => c.debateId !== d.debateId));
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
   const [cursor, setCursor] = useState<string | undefined>();
   const [hasMore, setHasMore] = useState(true);
   const [loading, setLoading] = useState(false);
@@ -48,8 +63,10 @@ export function DebateList() {
       </div>
       {error && <p className="error">{error}</p>}
       <ul className="debate-list">
-        {items.map((d) => (
-          <li key={d.debateId}>
+        {items.map((d) => {
+          const deletable = admin && d.status !== 'running';
+          return (
+          <li key={d.debateId} className={deletable ? 'deletable' : undefined}>
             <Link to={`/debates/${d.debateId}`} className="debate-card">
               <div className="debate-card-theme">{d.theme}</div>
               <div className="matchup compact">
@@ -74,8 +91,15 @@ export function DebateList() {
                 <span className="chip">{formatDateTime(d.createdAt)}</span>
               </div>
             </Link>
+            {/* カードの右上に置く。カード(リンク)の外の要素にして、押しても議論の画面へは移らない */}
+            {deletable && (
+              <button type="button" className="button small debate-delete" onClick={() => void remove(d)}>
+                削除
+              </button>
+            )}
           </li>
-        ))}
+          );
+        })}
       </ul>
       {!loading && items.length === 0 && !error && <p className="muted">まだ議論がありません。</p>}
       {hasMore && (

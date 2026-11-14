@@ -33,7 +33,7 @@
 | スタック | 内容 | 依存 |
 |---|---|---|
 | HostingStack | SPAを配信する入れ物。S3(非公開)+ CloudFront。中身は置かない | なし |
-| AuthStack | Cognito(セルフサインアップ無効、ユーザーは手動作成)。コールバックのURLにCloudFrontのドメインを使う。ログインのロック(事前認証・事後認証のLambdaと、テーブル LoginAttempts → `04-app`「ログインのロック」) | Hosting、Notify |
+| AuthStack | Cognito(セルフサインアップ無効、ユーザーは手動作成)。管理者のグループ `admin`(→ `04-app`「認証」)。コールバックのURLにCloudFrontのドメインを使う。ログインのロック(事前認証・事後認証のLambdaと、テーブル LoginAttempts → `04-app`「ログインのロック」) | Hosting、Notify |
 | DataStack | Debates、Messages、Connections | なし |
 | EngineStack | Step Functions、発言生成Lambda、判定Lambda、Bedrock呼び出し権限(Web検索用に `us-east-1` のモデルも含む) | Data |
 | ApiStack | HTTP API、Cognito JWT認可。CORSでCloudFrontのドメインを許可する | Hosting、Auth、Data、Engine |
