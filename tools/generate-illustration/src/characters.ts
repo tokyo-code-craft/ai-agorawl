@@ -12,6 +12,8 @@ export interface Character {
 
 export const CHARACTERS: Character[] = [
   { id: 'claude', name: 'Claude', askModelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
+  { id: 'openai', name: 'OpenAI', askModelId: 'openai.gpt-oss-120b-1:0' },
+  { id: 'mistral', name: 'Mistral', askModelId: 'mistral.mistral-large-3-675b-instruct' },
 ];
 
 /** 全員で固定する画風の指示(コミカルで、ゆるキャラ風の2D)。画風を効かせるため、2Dの指示を先頭に置く */

@@ -249,12 +249,9 @@ export function validateDebateSettings(input: {
     if (input.judges.length > LIMITS.maxJudges) {
       errors.push(`judges は0〜${LIMITS.maxJudges}要素にしてください`);
     }
-    const debaterModels = new Set(ps.map((p) => p.modelId));
+    // 審判は先攻・後攻と同じモデルでもよい
     for (const j of input.judges) {
       if (!isValidModelId(j.modelId)) errors.push(`modelId が不正です: ${j.modelId}`);
-      if (debaterModels.has(j.modelId)) {
-        errors.push(`審判には pro と con と異なるモデルを指定してください: ${j.modelId}`);
-      }
     }
   }
 

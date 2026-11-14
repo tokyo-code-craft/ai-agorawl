@@ -1446,6 +1446,31 @@ html {
   color: var(--con);
 }
 
+/* グループ(キャラクター)ごとのまとまり。カードの列と、そのすぐ下のキャラクターの説明 */
+.picker-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  /* 説明の枠の幅を、そのグループのカードの列にそろえる */
+  width: fit-content;
+  max-width: min(100%, 1040px);
+  margin: 0 auto;
+}
+
+/* グループのまとまりを、画面の上下の真ん中に置く */
+.picker-head + .picker-group {
+  margin-top: auto;
+}
+
+.picker-group:last-child {
+  margin-bottom: auto;
+}
+
+/* グループの間は、グループの中より広く空ける */
+.picker-group + .picker-group {
+  margin-top: 1rem;
+}
+
 .picker-cards {
   display: flex;
   flex-wrap: wrap;
@@ -1453,8 +1478,7 @@ html {
   align-items: stretch;
   gap: 1rem;
   width: 100%;
-  max-width: 1040px;
-  margin: auto auto 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -1537,9 +1561,7 @@ html {
 /* キャラクターの説明。カードの列の下に、グループごとに1つ */
 .picker-profile {
   width: 100%;
-  /* カード3枚分(300px×3と間)にそろえる */
-  max-width: 932px;
-  margin: 0 auto;
+  margin: 0;
   padding: 1rem 1.25rem;
   border-radius: var(--radius);
   background: var(--surface);
@@ -1554,11 +1576,6 @@ html {
 
 .picker-profile p {
   margin: 0;
-}
-
-/* カードと説明のまとまりを、画面の上下の真ん中に置く */
-.picker-profile:last-child {
-  margin-bottom: auto;
 }
 
 .picker-card .button {
@@ -1595,6 +1612,10 @@ html {
 @media (max-width: 600px) {
   .model-slot-figure {
     height: 120px;
+  }
+
+  .picker-group {
+    width: 100%;
   }
 
   .picker-cards {
