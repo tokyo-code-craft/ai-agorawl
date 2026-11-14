@@ -26,7 +26,7 @@ const PARTICIPANTS: Participant[] = [
   { role: 'con', modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
 ];
 
-// 審判は3人。先攻・後攻とも互いとも別の提供元(docs/03-engine/README.md「動作確認用のモデルの組み合わせ」)
+// 審判は Claude Opus 4.6 の3人。観点(論理、根拠、反論・応答)を分ける(docs/03-engine/README.md「動作確認用のモデルの組み合わせ」)
 const JUDGES: Judge[] = [
   { modelId: 'global.anthropic.claude-opus-4-6-v1', viewpoint: 'logic' },
   { modelId: 'global.anthropic.claude-opus-4-6-v1', viewpoint: 'evidence' },
