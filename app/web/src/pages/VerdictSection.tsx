@@ -4,7 +4,8 @@ import { CRITERIA, type DebaterRole, type Message, type Positions, type Source, 
 
 type Judgment = Verdict['judgments'][number];
 import { TextWithCitations } from './Sources';
-import { CRITERION_LABELS, ID_LEGEND, itemRows, judgeName, sideWinner, verdictSummary, VIEWPOINTS } from '../verdict';
+import { CRITERION_LABELS, ID_LEGEND, itemRows, JUDGE_FIGURE, judgeNameParts, sideWinner, verdictSummary, VIEWPOINTS } from '../verdict';
+import { ViewpointMark } from '../components/ViewpointMark';
 
 export function VerdictSection({
   verdict,
@@ -38,11 +39,24 @@ export function VerdictSection({
 /** 審判1人のカード。名前、勝者、合計点を見せ、4項目の点数と理由は「詳しく見る」で開く */
 function JudgeCard({ judgment: j, index, positions, sources }: { judgment: Judgment; index: number; positions: Positions; sources: Map<number, Source> }) {
   const [open, setOpen] = useState(false);
+  const name = judgeNameParts(index, j.modelId, j.viewpoint);
   return (
     <article className="judge-card">
-      <h3>{judgeName(index, j.modelId, j.viewpoint)}</h3>
-      {j.viewpoint && <p className="judge-viewpoint muted small">{VIEWPOINTS[j.viewpoint].description}</p>}
-      <p className="judge-winner">{sideWinner(j.winner, positions)}</p>
+      <div className="judge-head">
+        {/* 審判の絵と観点の印は飾り。名前と観点の説明で伝わるため読み上げない */}
+        <div className="judge-figure" aria-hidden="true">
+          <img className="judge-figure-img" src={JUDGE_FIGURE} alt="" />
+          {j.viewpoint && <ViewpointMark viewpoint={j.viewpoint} />}
+        </div>
+        <div className="judge-head-text">
+          <h3>
+            <span className="judge-label">{name.label}</span>
+            <span className="judge-model">{name.model}</span>
+          </h3>
+          {j.viewpoint && <p className="judge-viewpoint muted small">{VIEWPOINTS[j.viewpoint].description}</p>}
+          <p className="judge-winner">{sideWinner(j.winner, positions)}</p>
+        </div>
+      </div>
       {(['pro', 'con'] as const).map((role) => (
         <div key={role} className={`judge-side ${role}`}>
           <div className="judge-side-head">

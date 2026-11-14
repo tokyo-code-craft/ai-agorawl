@@ -474,6 +474,58 @@ h2 {
   margin: 0;
 }
 
+/* 審判の絵と、名前・観点・勝者を横に並べる(docs/04-app/README.md「判定の節」) */
+.judge-head {
+  display: flex;
+  gap: 1.25rem;
+  align-items: flex-start;
+}
+
+.judge-head-text {
+  min-width: 0;
+}
+
+/* 審判の名前は、番号と観点の行と、モデル名の行に分ける(モデル名の途中で改行しないため) */
+.judge-label,
+.judge-model {
+  display: block;
+}
+
+.judge-figure {
+  position: relative;
+  flex: none;
+  height: 96px;
+}
+
+.judge-figure-img {
+  display: block;
+  height: 100%;
+  width: auto;
+}
+
+/* 観点の持ち物の印。絵の右上に少しはみ出して重ねる(討論者の星と同じ置き方) */
+.viewpoint-mark {
+  position: absolute;
+  top: -8px;
+  right: -14px;
+  width: 36px;
+  height: 36px;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3));
+}
+
+@media (max-width: 600px) {
+  .judge-figure {
+    height: 72px;
+  }
+
+  .viewpoint-mark {
+    width: 28px;
+    height: 28px;
+    top: -6px;
+    right: -10px;
+  }
+}
+
 .judge-viewpoint {
   margin: 0.2rem 0 0;
 }

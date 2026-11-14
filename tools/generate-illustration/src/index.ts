@@ -10,7 +10,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { BedrockRuntimeClient, ConverseCommand, InvokeModelCommand } from '@aws-sdk/client-bedrock-runtime';
-import { buildImagePrompt, parseAnswer, QUESTION, type Answer } from './answer';
+import { buildImagePrompt, JUDGE_QUESTION, parseAnswer, parseJudgeAnswer, QUESTION, type Answer, type JudgeAnswer } from './answer';
 import { CHARACTERS, NEGATIVE, POSES, type Character, type PoseId } from './characters';
 import sharp from 'sharp';
 import { ICON_SIZE, iconCrop, opaqueBounds, trimBox } from './icon';
@@ -58,22 +58,24 @@ async function ask(c: Character) {
   const path = answerPath(c);
   if (existsSync(path)) throw new Error(`答えがあります。聞き直すときは、先に消してください: ${path}`);
   console.log(`${c.name} に見た目を聞きます(${c.askModelId}、${ASK_REGION})`);
+  // 審判は別の文面で聞き、持ち物を観点ごとに答えさせる(仕様: 「審判に聞く」)
+  const question = c.judge ? JUDGE_QUESTION : QUESTION;
   const res = await new BedrockRuntimeClient({ region: ASK_REGION }).send(
     new ConverseCommand({
       modelId: c.askModelId,
-      messages: [{ role: 'user', content: [{ text: QUESTION }] }],
+      messages: [{ role: 'user', content: [{ text: question }] }],
       inferenceConfig: { maxTokens: 1500 },
     }),
   );
   const raw = (res.output?.message?.content ?? []).map((b) => b.text ?? '').join('');
   if (res.stopReason === 'max_tokens') throw new Error(`応答が途中で切れました:\n${raw}`);
-  let answer: Answer;
+  let answer: Answer | JudgeAnswer;
   try {
-    answer = parseAnswer(raw);
+    answer = c.judge ? parseJudgeAnswer(raw) : parseAnswer(raw);
   } catch (err) {
     throw new Error(`${err instanceof Error ? err.message : err}\n応答:\n${raw}`);
   }
-  const saved: SavedAnswer = { question: QUESTION, modelId: c.askModelId, answeredAt: new Date().toISOString(), answer, raw };
+  const saved: SavedAnswer<Answer | JudgeAnswer> = { question, modelId: c.askModelId, answeredAt: new Date().toISOString(), answer, raw };
   mkdirSync(ANSWERS_DIR, { recursive: true });
   writeFileSync(path, JSON.stringify(saved, null, 2) + '\n');
   console.log(JSON.stringify(answer, null, 2));
@@ -81,6 +83,8 @@ async function ask(c: Character) {
 }
 
 function loadAnswer(c: Character): SavedAnswer {
+  // 審判の正面の絵(観点ごとの持ち物)を作る手順は、ツールにまだ組み込んでいない
+  if (c.judge) throw new Error('審判の絵の候補を出す手順は、まだツールにありません(Issue #71)');
   const path = answerPath(c);
   if (!existsSync(path)) throw new Error(`答えがありません。先に聞いてください: npm run generate-illustration -- ask ${c.id}`);
   return JSON.parse(readFileSync(path, 'utf8')) as SavedAnswer;
