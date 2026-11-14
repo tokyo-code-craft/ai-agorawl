@@ -67,8 +67,12 @@ export function DebateList() {
           const deletable = admin && d.status !== 'running';
           return (
           <li key={d.debateId} className={deletable ? 'deletable' : undefined}>
-            <Link to={`/debates/${d.debateId}`} className="debate-card">
-              <div className="debate-card-theme">{d.theme}</div>
+            {/* テーマのリンクがカード全体を覆う(CSS)。カードのどこを押しても議論の画面へ移り、
+                「この設定で作る」と「削除」は、その上に重ねて別に押せる(docs/04-app/README.md「画面の一覧」) */}
+            <div className="debate-card">
+              <Link to={`/debates/${d.debateId}`} className="debate-card-theme">
+                {d.theme}
+              </Link>
               <div className="matchup compact">
                 <div className="matchup-slot pro">
                   <Avatar modelId={participantModel(d, 'pro')} role="pro" />
@@ -88,15 +92,20 @@ export function DebateList() {
               </div>
               <div className="head-chips">
                 <span className={`chip status ${d.status}`}>{statusLabel(d.status)}</span>
+                {/* 終了した議論だけ(議論中・失敗には出さない) */}
+                {d.status === 'done' && (
+                  <Link to={`/new?from=${encodeURIComponent(d.debateId)}`} className="chip chip-action">
+                    この設定で作る
+                  </Link>
+                )}
                 <span className="chip">{formatDateTime(d.createdAt)}</span>
               </div>
-            </Link>
-            {/* カードの右上に置く。カード(リンク)の外の要素にして、押しても議論の画面へは移らない */}
-            {deletable && (
-              <button type="button" className="button small debate-delete" onClick={() => void remove(d)}>
-                削除
-              </button>
-            )}
+              {deletable && (
+                <button type="button" className="button small debate-delete" onClick={() => void remove(d)}>
+                  削除
+                </button>
+              )}
+            </div>
           </li>
           );
         })}

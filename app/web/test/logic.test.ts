@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '@agorawl/contract';
-import { isAdminProfile, characterIcon, characterPose, groupByCharacter, modelStars, sideOutcomes, collectSources, participantModel, mergeMessages, positionsOf, splitCitations, stageLabel, reconnectDelay, speakerLabel, TURN_OPTIONS, winnerLabel } from '../src/logic';
+import { copySettings, isAdminProfile, characterIcon, characterPose, groupByCharacter, modelStars, sideOutcomes, collectSources, participantModel, mergeMessages, positionsOf, splitCitations, stageLabel, reconnectDelay, speakerLabel, TURN_OPTIONS, winnerLabel } from '../src/logic';
 
 const m = (turn: number, content = `発言${turn}`): Message => ({
   debateId: 'd1',
@@ -200,5 +200,51 @@ describe('isAdminProfile', () => {
     expect(isAdminProfile({ 'cognito:groups': ['other'] })).toBe(false);
     expect(isAdminProfile({})).toBe(false);
     expect(isAdminProfile(undefined)).toBe(false);
+  });
+});
+
+describe('copySettings', () => {
+  const catalog = {
+    models: [
+      { modelId: 'haiku', name: 'Haiku', feature: '' },
+      { modelId: 'mistral', name: 'Mistral', feature: '' },
+    ],
+    judgeModels: [{ modelId: 'opus', name: 'Opus', feature: '' }],
+  };
+  const debate = {
+    theme: '虎と熊はどちらが強いか',
+    positions: { pro: '虎派', con: '熊派' },
+    participants: [
+      { role: 'pro' as const, modelId: 'haiku' },
+      { role: 'con' as const, modelId: 'mistral' },
+    ],
+    judges: [{ modelId: 'opus' }, { modelId: 'opus' }],
+    maxTurns: 8,
+  };
+
+  it('テーマ、立場、討論者と審判のAI、ターン数を写す', () => {
+    expect(copySettings(debate, catalog)).toEqual({
+      theme: '虎と熊はどちらが強いか',
+      pro: '虎派',
+      con: '熊派',
+      maxTurns: 8,
+      models: { pro: 'haiku', con: 'mistral', judge: 'opus' },
+      notes: [],
+    });
+  });
+
+  it('今は選べないAIと、選べないターン数は既定のままにし、案内を残す', () => {
+    const s = copySettings({ ...debate, participants: [{ role: 'pro', modelId: 'old' }, debate.participants[1]], maxTurns: 11 }, catalog);
+    expect(s.models).toEqual({ con: 'mistral', judge: 'opus' });
+    expect(s.maxTurns).toBe(10);
+    expect(s.notes).toEqual(['元の先攻のAI(old)は今は選べないため、既定のAIにしました', '元のターン数(11ターン)は選べないため、10ターンにしました']);
+  });
+
+  it('立場の名前を持たない古い議論は「賛成」「反対」にする。AIの一覧がなければAIは写さない', () => {
+    const { positions: _, ...old } = debate;
+    const s = copySettings(old, null);
+    expect([s.pro, s.con]).toEqual(['賛成', '反対']);
+    expect(s.models).toEqual({});
+    expect(s.notes).toEqual(['AIの一覧を読み込めなかったため、討論者と審判のAIは既定のAIにしました']);
   });
 });
