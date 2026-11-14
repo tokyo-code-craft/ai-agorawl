@@ -1,6 +1,6 @@
 // 画面の処理のうち、ブラウザや通信に触れない部分(発言のまとめ方、再接続の間隔、表示の言葉)。
 // 仕様: docs/04-app/README.md「画面(SPA)」「WebSocket API」
-import { API_MAX_TURNS, type ModelRole } from '@agorawl/api/types';
+import { API_MAX_TURNS, type ListModelsResponse, type ModelRole } from '@agorawl/api/types';
 import type { Debate, DebaterRole, Message, Positions, Source } from '@agorawl/contract';
 
 /** 発言を turn で重複を除き、turn の順に並べる。同じ turn は後から来たほうで置き換える */
@@ -249,3 +249,52 @@ export function positionsOf(d: { positions?: Positions }): Positions {
 export function scrollBehavior(): ScrollBehavior {
   return prefersReducedMotion() ? 'auto' : 'smooth';
 }
+
+/** 設定を写して作るときに、作成の画面に入れる値(docs/04-app/README.md「設定を写して作る」) */
+export interface CopiedSettings {
+  theme: string;
+  pro: string;
+  con: string;
+  maxTurns: number;
+  /** 写せたAI。写せなかった役割は含めない(既定のAIのまま) */
+  models: Partial<Record<ModelRole, string>>;
+  /** 写せなかったことの案内 */
+  notes: string[];
+}
+
+/**
+ * 元の議論から、作成の画面に入れる値を決める。今は選べないAIと、選べないターン数は既定のままにし、案内を残す。
+ * AIの一覧(catalog)を読み込めなかったときは、AIは写さない(作成の画面は既定のAIで作る)
+ */
+export function copySettings(
+  debate: Pick<Debate, 'theme' | 'participants' | 'judges' | 'maxTurns'> & { positions?: Positions },
+  catalog: Pick<ListModelsResponse, 'models' | 'judgeModels'> | null,
+): CopiedSettings {
+  const positions = positionsOf(debate);
+  const notes: string[] = [];
+  const models: Partial<Record<ModelRole, string>> = {};
+  const original: Record<ModelRole, string | undefined> = {
+    pro: debate.participants?.find((p) => p.role === 'pro')?.modelId,
+    con: debate.participants?.find((p) => p.role === 'con')?.modelId,
+    judge: debate.judges?.[0]?.modelId,
+  };
+  if (catalog) {
+    for (const role of ['pro', 'con', 'judge'] as const) {
+      const id = original[role];
+      if (!id) continue;
+      const options = role === 'judge' ? catalog.judgeModels : catalog.models;
+      if (options.some((m) => m.modelId === id)) models[role] = id;
+      else notes.push(`元の${MODEL_ROLE_NAMES[role]}のAI(${id})は今は選べないため、既定のAIにしました`);
+    }
+  } else {
+    notes.push('AIの一覧を読み込めなかったため、討論者と審判のAIは既定のAIにしました');
+  }
+  let maxTurns = debate.maxTurns;
+  if (!TURN_OPTIONS.includes(maxTurns)) {
+    notes.push(`元のターン数(${debate.maxTurns}ターン)は選べないため、${DEFAULT_TURNS}ターンにしました`);
+    maxTurns = DEFAULT_TURNS;
+  }
+  return { theme: debate.theme, pro: positions.pro, con: positions.con, maxTurns, models, notes };
+}
+
+const MODEL_ROLE_NAMES: Record<ModelRole, string> = { pro: '先攻', con: '後攻', judge: '審判' };

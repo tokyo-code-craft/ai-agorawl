@@ -1,11 +1,11 @@
-// 議論の作成。仕様: docs/04-app/README.md「画面の一覧」「AIを選ぶ」
+// 議論の作成。仕様: docs/04-app/README.md「画面の一覧」「AIを選ぶ」「設定を写して作る」
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
-import type { ListModelsResponse, ModelRole } from '@agorawl/api/types';
+import { useNavigate, useSearchParams } from 'react-router';
+import type { GetDebateResponse, ListModelsResponse, ModelRole } from '@agorawl/api/types';
 import { ApiError } from '../api';
 import { ModelPicker, ModelSlot } from '../components/ModelPicker';
 import { useServices } from '../context';
-import { DEFAULT_TURNS, TURN_OPTIONS } from '../logic';
+import { copySettings, DEFAULT_TURNS, TURN_OPTIONS } from '../logic';
 
 export function NewDebate() {
   const { api } = useServices();
@@ -24,6 +24,24 @@ export function NewDebate() {
   const [picking, setPicking] = useState<ModelRole | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
 
+  // 設定を写して作るときの元の議論(/new?from=<議論ID>)
+  const [searchParams] = useSearchParams();
+  const from = searchParams.get('from');
+  const [source, setSource] = useState<GetDebateResponse['debate'] | null>(null);
+  const [copied, setCopied] = useState<{ theme: string; notes: string[] } | null>(null);
+  const [sourceError, setSourceError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!from) return;
+    let cancelled = false;
+    api.getDebate(from).then(
+      (res) => !cancelled && setSource(res.debate),
+      (err: Error) => !cancelled && setSourceError(`元の議論を読み込めませんでした: ${err.message}`),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [api, from]);
+
   useEffect(() => {
     let cancelled = false;
     api.listModels().then(
@@ -38,6 +56,18 @@ export function NewDebate() {
       cancelled = true;
     };
   }, [api]);
+
+  // 元の議論とAIの一覧がそろったら、1回だけ設定を入れる(AIの一覧を読み込めなかったときは、AIは写さない)
+  useEffect(() => {
+    if (!source || copied || (!catalog && !catalogFailed)) return;
+    const s = copySettings(source, catalog);
+    setTheme(s.theme);
+    setPro(s.pro);
+    setCon(s.con);
+    setMaxTurns(s.maxTurns);
+    setChosen((c) => (c ? { ...c, ...s.models } : c));
+    setCopied({ theme: s.theme, notes: s.notes });
+  }, [source, copied, catalog, catalogFailed]);
 
   // 審判は、討論者とは別の一覧から選ぶ
   const optionsOf = (role: ModelRole) => (role === 'judge' ? (catalog?.judgeModels ?? []) : (catalog?.models ?? []));
@@ -79,6 +109,20 @@ export function NewDebate() {
   return (
     <main className="page narrow">
       <h1>議論を始める</h1>
+      {copied && (
+        <div className="copied-note">
+          <p>「{copied.theme}」の設定を写しました。変えてから「議論を始める」を押してください</p>
+          {copied.notes.length > 0 && (
+            <ul className="muted small">
+              {copied.notes.map((n) => (
+                <li key={n}>{n}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {from && !copied && !sourceError && <p className="muted">元の議論の設定を読み込んでいます…</p>}
+      {sourceError && <p className="error">{sourceError}</p>}
       <form className="form" onSubmit={(e) => void submit(e)}>
         <label>
           テーマ

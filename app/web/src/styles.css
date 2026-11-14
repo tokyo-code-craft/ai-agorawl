@@ -149,12 +149,9 @@ h2 {
 }
 
 /* 管理者の「削除」ボタンは、カードの右上に重ねる(docs/04-app/README.md「議論を消す」) */
-.debate-list > li {
-  position: relative;
-}
-
 .debate-delete {
   position: absolute;
+  z-index: 1;
   top: 0.6rem;
   right: 0.6rem;
   border-color: var(--danger);
@@ -172,6 +169,7 @@ h2 {
 }
 
 .debate-card {
+  position: relative;
   display: block;
   padding: 0.9rem 1rem;
   background: var(--surface);
@@ -180,13 +178,65 @@ h2 {
   color: var(--text);
 }
 
-.debate-card:hover {
+.debate-card:hover,
+.debate-card:focus-within {
   border-color: var(--accent);
 }
 
+/* テーマのリンク。見えない覆いでカード全体を押せるようにする */
 .debate-card-theme {
+  display: block;
   font-weight: 700;
   margin-bottom: 0.3rem;
+  color: var(--text);
+}
+
+.debate-card-theme::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius);
+}
+
+.debate-card-theme:focus-visible {
+  outline: none;
+}
+
+.debate-card:has(.debate-card-theme:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* 覆いの上に重ねて、別に押せるようにする */
+.chip.chip-action {
+  position: relative;
+  z-index: 1;
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.chip.chip-action:hover {
+  background: var(--accent);
+  color: #fff;
+}
+
+/* 作成の画面の上の、設定を写したことの案内 */
+.copied-note {
+  margin-bottom: 1rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.copied-note p {
+  margin: 0;
+}
+
+.copied-note ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
 }
 
 .debate-card-positions {
@@ -2122,6 +2172,13 @@ html {
   }
 }
 
+@keyframes picker-rise {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+}
+
 @keyframes picker-from-bottom {
   from {
     transform: translateY(100vh);
@@ -2155,10 +2212,15 @@ html {
     padding-bottom: 0.5rem;
   }
 
-  .picker-card {
+  /* 横にめくる枠の中では、カードを横に動かさない(スマートフォンのブラウザで、めくる位置がずれてカードが左に隠れるため)。
+     下から少し浮き上がって出す */
+  .picker-card,
+  .picker-card.con,
+  .picker-card.judge {
     flex: none;
     width: min(300px, calc(100vw - 64px));
     scroll-snap-align: center;
+    animation-name: picker-rise;
   }
 
   .picker-figure {
