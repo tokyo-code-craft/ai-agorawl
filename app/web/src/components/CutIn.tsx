@@ -139,7 +139,8 @@ export function CutIn({
 function Side({ role, picture, name }: { role: DebaterRole; picture: Picture | null; name: string }) {
   return (
     <div className={`cutin-side ${role}`}>
-      {picture && <img className="cutin-img" src={picture.src} alt="" />}
+      {/* 絵がなくても枠は置き、名前の札の行を相手の側とそろえる */}
+      {picture ? <img className="cutin-img" src={picture.src} alt="" /> : <span className="cutin-img-empty" />}
       <span className="cutin-name">{name}</span>
     </div>
   );

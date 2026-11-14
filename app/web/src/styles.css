@@ -468,25 +468,67 @@ h2 {
   line-height: 1.8;
 }
 
+/* 審判のカード(docs/04-app/README.md「判定の節」)。800px以下の幅では縦に1列に並べる */
 .judges {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: 1fr;
   gap: 0.75rem;
   margin-bottom: 1.5rem;
 }
 
-/* カードの中の5つの部分(見出し、勝者、先攻、後攻、「詳しく見る」)の行の高さを、横に並んだカードどうしで共有し、
-   勝者と点数の行を横にそろえる(docs/04-app/README.md「判定の節」) */
 .judge-card {
   display: grid;
-  grid-row: span 5;
-  grid-template-rows: subgrid;
   row-gap: 0;
   align-content: start;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 0.9rem 1rem;
+}
+
+/* 横に並べる幅では、カードの中の5つの部分(見出し、勝者、先攻、後攻、「詳しく見る」)の行の高さを、
+   カードどうしで共有し(CSSの subgrid)、勝者と点数の行を横にそろえる。
+   開いた中身は6つめの行に置き、開いたカードだけがその行まで伸びる(閉じたカードは5つめの行で終わる) */
+@media (min-width: 801px) {
+  .judges {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+  }
+
+  .judge-card {
+    grid-row: 1 / span 5;
+    grid-template-rows: subgrid;
+  }
+
+  .judge-card.open {
+    grid-row: 1 / span 6;
+  }
+}
+
+/* 開いた中身(4項目の点数と理由)。先攻、後攻の順 */
+.judge-details {
+  margin-top: 0.1rem;
+}
+
+.judge-detail {
+  border-top: 1px solid var(--border);
+  padding-top: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.judge-detail .speaker {
+  display: block;
+  margin-bottom: 0.2rem;
+  font-weight: 700;
+}
+
+.judge-detail.pro .speaker {
+  color: var(--pro);
+}
+
+.judge-detail.con .speaker {
+  color: var(--con);
 }
 
 .judge-card h3 {
@@ -1377,22 +1419,35 @@ html {
   border-radius: var(--radius);
 }
 
+/* 絵の行と名前の札の行を、2人で共有する(CSSの subgrid)。名前の長さで札が2行になっても、絵の位置はそろう。
+   「VS」は絵の行の上下の真ん中に置く */
 .cutin-stage {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(0.25rem, 3vw, 2rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  column-gap: clamp(0.25rem, 3vw, 2rem);
+  row-gap: 0.6rem;
+  box-sizing: border-box;
   width: 100%;
+  max-width: 56rem;
   padding: 0 16px;
 }
 
 .cutin-side {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.6rem;
+  display: grid;
+  grid-row: 1 / span 2;
+  grid-template-rows: subgrid;
+  justify-items: center;
   min-width: 0;
   max-width: 38vw;
+}
+
+.cutin-side .cutin-img {
+  align-self: end;
+}
+
+.cutin-side .cutin-name {
+  align-self: start;
 }
 
 /* 0〜0.3秒: 先攻は左の外から、後攻は右の外から滑り込む */
@@ -1441,7 +1496,8 @@ html {
 
 /* 0.3〜0.5秒: 真ん中に「VS」が弾むように出る */
 .cutin-vs {
-  flex: none;
+  grid-row: 1;
+  align-self: center;
   font-size: clamp(1.8rem, 8vw, 4.5rem);
   font-weight: 900;
   font-style: italic;

@@ -25,6 +25,8 @@ export function VerdictSection({
       <section className="verdict" id="verdict">
         <h2>判定の内訳</h2>
         <p className="verdict-summary">{verdictSummary(verdict, positions)}</p>
+        {/* 審判の理由の文に出てくる C1・R1 などの説明(項目ごとの点数の節と同じ文と見た目) */}
+        <p className="muted small">{ID_LEGEND}</p>
         <div className="judges">
           {judgments.map((j, i) => (
             <JudgeCard key={j.modelId + i} judgment={j} index={i} positions={positions} sources={sources} />
@@ -41,7 +43,7 @@ function JudgeCard({ judgment: j, index, positions, sources }: { judgment: Judgm
   const [open, setOpen] = useState(false);
   const name = judgeNameParts(index, j.modelId, j.viewpoint);
   return (
-    <article className="judge-card">
+    <article className={`judge-card ${open ? 'open' : ''}`}>
       <div className="judge-head">
         {/* 審判の絵と観点の印は飾り。名前と観点の説明で伝わるため読み上げない */}
         <div className="judge-figure" aria-hidden="true">
@@ -64,8 +66,17 @@ function JudgeCard({ judgment: j, index, positions, sources }: { judgment: Judgm
             <span className="speaker">{positions[role]}</span>
             <span className="total">{j[role].total}点</span>
           </div>
-          {open && (
-            <>
+        </div>
+      ))}
+      <button type="button" className="button small judge-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        {open ? '閉じる' : '詳しく見る'}
+      </button>
+      {/* 開いた中身は、横にそろえる行の外(カードのいちばん下)に出し、押したカードだけを伸ばす */}
+      {open && (
+        <div className="judge-details">
+          {(['pro', 'con'] as const).map((role) => (
+            <div key={role} className={`judge-detail ${role}`}>
+              <span className="speaker">{positions[role]}</span>
               <div className="criteria">
                 {CRITERIA.map((c) => (
                   <span key={c}>
@@ -77,13 +88,10 @@ function JudgeCard({ judgment: j, index, positions, sources }: { judgment: Judgm
               <p className="reason">
                 <TextWithCitations text={j[role].reason} sources={sources} positions={positions} />
               </p>
-            </>
-          )}
+            </div>
+          ))}
         </div>
-      ))}
-      <button type="button" className="button small judge-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        {open ? '閉じる' : '詳しく見る'}
-      </button>
+      )}
     </article>
   );
 }
