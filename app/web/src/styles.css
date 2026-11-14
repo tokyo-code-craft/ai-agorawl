@@ -12,6 +12,9 @@
   --pro-bg: #fff4ec;
   --con: #1d4ed8;
   --con-bg: #eef3ff;
+  /* 審判の色(ハリネズミに合わせた茶色。docs/04-app/README.md「AIを選ぶ」) */
+  --judge: #7c4a1e;
+  --judge-bg: #fbf3e8;
   --danger: #b42318;
   --radius: 10px;
   font-family: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
@@ -1407,6 +1410,23 @@ html {
   border: 2px solid var(--con);
 }
 
+/* 審判の欄は、先攻と後攻の下に横幅いっぱいで置く */
+.model-slot.judge {
+  grid-column: 1 / -1;
+  background: var(--judge-bg);
+  border: 2px solid var(--judge);
+}
+
+.model-slot.judge .model-slot-role {
+  background: var(--judge);
+}
+
+.model-slot-note {
+  font-size: 0.85rem;
+  color: var(--text-sub);
+  text-align: center;
+}
+
 .model-slot-role {
   align-self: flex-start;
   padding: 0 0.6rem;
@@ -1502,6 +1522,12 @@ html {
   color: var(--con);
 }
 
+.picker-title.judge {
+  background: var(--judge-bg);
+  border: 2px solid var(--judge);
+  color: var(--judge);
+}
+
 /* グループ(キャラクター)ごとのまとまり。カードの列と、そのすぐ下のキャラクターの説明 */
 .picker-group {
   display: flex;
@@ -1558,6 +1584,30 @@ html {
 /* 先攻は左の外から、後攻は右の外から滑り込む */
 .picker-card.con {
   animation-name: picker-from-right;
+}
+
+/* 審判は下から滑り込む */
+.picker-card.judge {
+  animation-name: picker-from-bottom;
+}
+
+.picker-card.current.judge {
+  border-color: var(--judge);
+}
+
+.picker-card.judge .picker-current {
+  background: var(--judge);
+}
+
+/* 作成の画面の審判の欄で、立ち姿の上に並べる観点の印 */
+.model-slot-marks {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: center;
+}
+
+.model-slot-marks .viewpoint-mark {
+  position: static;
 }
 
 .picker-card.current.pro {
@@ -1653,6 +1703,12 @@ html {
 @keyframes picker-from-right {
   from {
     transform: translateX(100vw);
+  }
+}
+
+@keyframes picker-from-bottom {
+  from {
+    transform: translateY(100vh);
   }
 }
 

@@ -1,8 +1,7 @@
 // 議論の作成。仕様: docs/04-app/README.md「画面の一覧」「AIを選ぶ」
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
-import type { DebaterRole } from '@agorawl/contract';
-import type { ListModelsResponse } from '@agorawl/api/types';
+import type { ListModelsResponse, ModelRole } from '@agorawl/api/types';
 import { ApiError } from '../api';
 import { ModelPicker, ModelSlot } from '../components/ModelPicker';
 import { useServices } from '../context';
@@ -21,8 +20,8 @@ export function NewDebate() {
   // 選べるAIの一覧。読み込めなければ models を送らず、既定のAIで作る
   const [catalog, setCatalog] = useState<ListModelsResponse | null>(null);
   const [catalogFailed, setCatalogFailed] = useState(false);
-  const [chosen, setChosen] = useState<Record<DebaterRole, string> | null>(null);
-  const [picking, setPicking] = useState<DebaterRole | null>(null);
+  const [chosen, setChosen] = useState<Record<ModelRole, string> | null>(null);
+  const [picking, setPicking] = useState<ModelRole | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
@@ -40,9 +39,11 @@ export function NewDebate() {
     };
   }, [api]);
 
-  const modelOf = (role: DebaterRole) => catalog?.models.find((m) => m.modelId === chosen?.[role]) ?? null;
+  // 審判は、討論者とは別の一覧から選ぶ
+  const optionsOf = (role: ModelRole) => (role === 'judge' ? (catalog?.judgeModels ?? []) : (catalog?.models ?? []));
+  const modelOf = (role: ModelRole) => optionsOf(role).find((m) => m.modelId === chosen?.[role]) ?? null;
 
-  const open = (role: DebaterRole) => (button: HTMLButtonElement) => {
+  const open = (role: ModelRole) => (button: HTMLButtonElement) => {
     opener.current = button;
     setPicking(role);
   };
@@ -94,10 +95,11 @@ export function NewDebate() {
           </label>
         </div>
         <fieldset className="model-slots">
-          <legend>討論者のAI</legend>
+          <legend>討論者と審判のAI</legend>
           {(['pro', 'con'] as const).map((role) => (
             <ModelSlot key={role} role={role} model={modelOf(role)} onOpen={open(role)} disabled={!catalog} />
           ))}
+          <ModelSlot role="judge" model={modelOf('judge')} onOpen={open('judge')} disabled={!catalog} />
           {!catalog && !catalogFailed && <p className="muted model-slots-note">AIの一覧を読み込んでいます…</p>}
           {catalogFailed && <p className="muted model-slots-note">AIの一覧を読み込めませんでした。既定のAIで始めます</p>}
         </fieldset>
@@ -123,7 +125,7 @@ export function NewDebate() {
         </button>
       </form>
       {picking && catalog && chosen && (
-        <ModelPicker role={picking} models={catalog.models} selected={chosen[picking]} onSelect={select} onClose={close} />
+        <ModelPicker role={picking} models={optionsOf(picking)} selected={chosen[picking]} onSelect={select} onClose={close} />
       )}
     </main>
   );

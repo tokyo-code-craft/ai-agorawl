@@ -6,11 +6,12 @@ import { API_MAX_TURNS, DEFAULT_MAX_TURNS, LIST_LIMIT, type DebateSummary, type 
 /** SNSの件名の上限(文字数) */
 const SUBJECT_MAX = 100;
 
-/** 議論の作成の既定値(既定のモデルと審判)と、選べる討論者のモデル。ApiStackが環境変数 DEBATE_DEFAULTS で渡す */
+/** 議論の作成の既定値(既定のモデルと審判)と、選べる討論者と審判のモデル。ApiStackが環境変数 DEBATE_DEFAULTS で渡す */
 export interface DebateDefaults {
   participants: Participant[];
   judges: Judge[];
   models: ModelOption[];
+  judgeModels: ModelOption[];
 }
 
 const ROLES: DebaterRole[] = ['pro', 'con'];
@@ -30,8 +31,8 @@ export class BadRequestError extends Error {
 export function parseDefaults(json: string | undefined): DebateDefaults {
   if (!json) throw new Error('DEBATE_DEFAULTS が設定されていません');
   const v = JSON.parse(json) as Partial<DebateDefaults>;
-  if (!Array.isArray(v.participants) || !Array.isArray(v.judges) || !Array.isArray(v.models)) {
-    throw new Error('DEBATE_DEFAULTS は participants、judges、models の配列を持つJSONにしてください');
+  if (!Array.isArray(v.participants) || !Array.isArray(v.judges) || !Array.isArray(v.models) || !Array.isArray(v.judgeModels)) {
+    throw new Error('DEBATE_DEFAULTS は participants、judges、models、judgeModels の配列を持つJSONにしてください');
   }
   // 既定のモデルは、選べるモデルの中から選ぶ
   for (const role of ROLES) {
@@ -40,19 +41,33 @@ export function parseDefaults(json: string | undefined): DebateDefaults {
       throw new Error(`DEBATE_DEFAULTS の ${role} の既定のモデルが、models にありません`);
     }
   }
-  return { participants: v.participants, judges: v.judges, models: v.models };
+  // 既定の審判は1人以上で、全員が同じモデル。そのモデルは審判で選べるモデルの中から選ぶ
+  const judgeModel = v.judges[0]?.modelId;
+  if (!judgeModel || v.judges.some((j) => j.modelId !== judgeModel) || !v.judgeModels.some((m) => m.modelId === judgeModel)) {
+    throw new Error('DEBATE_DEFAULTS の judges は、judgeModels にある同じモデルの1人以上にしてください');
+  }
+  return { participants: v.participants, judges: v.judges, models: v.models, judgeModels: v.judgeModels };
 }
 
 /** GET /models の応答 */
 export function listModels(defaults: DebateDefaults): ListModelsResponse {
   const modelOf = (role: DebaterRole) => defaults.participants.find((p) => p.role === role)?.modelId ?? '';
-  return { models: defaults.models, defaults: { pro: modelOf('pro'), con: modelOf('con') } };
+  return {
+    models: defaults.models,
+    judgeModels: defaults.judgeModels,
+    defaults: { pro: modelOf('pro'), con: modelOf('con'), judge: defaults.judges[0]?.modelId ?? '' },
+  };
 }
 
-/** 本文の models から participants を作る。省略した側は既定のモデル。選べるモデルにないものは違反に積む */
-function chooseParticipants(raw: unknown, defaults: DebateDefaults, errors: string[]): Participant[] {
+/** 本文の models を読む。オブジェクトでなければ違反に積み、何も選んでいないものとして扱う */
+function readChosenModels(raw: unknown, errors: string[]): Record<string, unknown> {
   const chosen = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
   if (raw !== undefined && chosen !== raw) errors.push('models はオブジェクトにしてください');
+  return chosen;
+}
+
+/** models から participants を作る。省略した側は既定のモデル。選べるモデルにないものは違反に積む */
+function chooseParticipants(chosen: Record<string, unknown>, defaults: DebateDefaults, errors: string[]): Participant[] {
   return defaults.participants.map((p) => {
     const modelId = chosen[p.role];
     if (modelId === undefined) return p;
@@ -62,6 +77,17 @@ function chooseParticipants(raw: unknown, defaults: DebateDefaults, errors: stri
     }
     return { ...p, modelId };
   });
+}
+
+/** models.judge から judges を作る。省略すれば既定の審判。指定すれば全員のモデルを替える(人数と観点はそのまま) */
+function chooseJudges(chosen: Record<string, unknown>, defaults: DebateDefaults, errors: string[]): Judge[] {
+  const modelId = chosen.judge;
+  if (modelId === undefined) return defaults.judges;
+  if (typeof modelId !== 'string' || !defaults.judgeModels.some((m) => m.modelId === modelId)) {
+    errors.push('models.judge は審判で選べるモデルのIDにしてください');
+    return defaults.judges;
+  }
+  return defaults.judges.map((j) => ({ ...j, modelId }));
 }
 
 /**
@@ -85,6 +111,7 @@ export function buildDebate(
   const r = raw as Record<string, unknown>;
   const positions = typeof r.positions === 'object' && r.positions !== null ? (r.positions as Record<string, unknown>) : {};
   const modelErrors: string[] = [];
+  const chosen = readChosenModels(r.models, modelErrors);
   const settings = {
     theme: typeof r.theme === 'string' ? r.theme : '',
     positions: {
@@ -92,8 +119,8 @@ export function buildDebate(
       con: typeof positions.con === 'string' ? positions.con : '',
     },
     maxTurns: r.maxTurns === undefined ? DEFAULT_MAX_TURNS : (r.maxTurns as number),
-    participants: chooseParticipants(r.models, defaults, modelErrors),
-    judges: defaults.judges,
+    participants: chooseParticipants(chosen, defaults, modelErrors),
+    judges: chooseJudges(chosen, defaults, modelErrors),
   };
   const errors = [...validateDebateSettings(settings), ...modelErrors];
   if (errors.length === 0 && settings.maxTurns > API_MAX_TURNS) {
