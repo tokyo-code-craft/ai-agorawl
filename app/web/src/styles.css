@@ -1109,6 +1109,92 @@ html {
   opacity: 0.08;
 }
 
+/* 表紙(docs/04-app/README.md「表紙」)。
+   文字のフォントは「AI言い合いバトル」の8字だけを切り出したもの(public/fonts。権利は OFL.txt) */
+@font-face {
+  font-family: 'Dela Gothic One Title';
+  src: url('/fonts/dela-gothic-one-title.woff2') format('woff2');
+  font-display: block;
+}
+
+.cover {
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8vh;
+  padding: 16px;
+  container-type: inline-size;
+}
+
+/* 左下から右上へ傾ける。傾けると左右の端が上下にはみ出すため、その分を上下に空ける */
+.cover-title {
+  margin: 7cqw 0;
+  display: flex;
+  align-items: baseline;
+  transform: rotate(-16deg);
+  white-space: nowrap;
+  font-family: 'Dela Gothic One Title', sans-serif;
+  font-weight: 400;
+  font-size: min(11cqw, 16vh);
+  line-height: 1.2;
+}
+
+/* 1字ずつ、左下の外から飛び込み、少し行き過ぎて止まる(遅らせ方は Cover.tsx) */
+.cover-char {
+  display: inline-block;
+  opacity: 0;
+  -webkit-text-stroke: 0.06em #fff;
+  paint-order: stroke fill;
+  text-shadow: 0.05em 0.05em 0 rgba(0, 0, 0, 0.18);
+  animation: cover-slam 0.32s cubic-bezier(0.2, 1.6, 0.4, 1) forwards;
+}
+
+.cover-char.pro {
+  color: var(--pro);
+}
+
+.cover-char.con {
+  color: var(--con);
+}
+
+.cover-login {
+  padding: 0.7rem 2.5rem;
+  border-radius: 999px;
+  font-size: 1.1rem;
+  font-weight: 700;
+  opacity: 0;
+  animation: cover-fade 0.6s ease 1.9s forwards;
+}
+
+@keyframes cover-slam {
+  from {
+    opacity: 0;
+    transform: translate(-120%, 120%) scale(2.4) rotate(-20deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cover-fade {
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cover-char,
+  .cover-login {
+    animation: none;
+    opacity: 1;
+  }
+}
+
 /* カットイン(docs/04-app/README.md「カットイン」)。再生の長さ(1.6秒)は CutIn.tsx の PLAY_MS と合わせる */
 .cutin {
   position: fixed;
