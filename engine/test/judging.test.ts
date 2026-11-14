@@ -19,6 +19,24 @@ describe('parseJudgeOutput', () => {
     expect(j.modelId).toBe('m');
   });
 
+  it('観点があれば、観点の基準の点を2倍にして合計し、観点と重みを残す。重みで勝者が変わりうる', () => {
+    const out = JSON.stringify({ pro: side(8, 4, 8, 8), con: side(6, 9, 6, 6) });
+    expect(parseJudgeOutput(out, 'm', 't', NO_CLAIMS).winner).toBe('pro'); // 28 対 27
+    const ev = parseJudgeOutput(out, 'm', 't', NO_CLAIMS, 'evidence');
+    expect(ev.pro.total).toBe(32);
+    expect(ev.con.total).toBe(36);
+    expect(ev.winner).toBe('con');
+    expect(ev.viewpoint).toBe('evidence');
+    expect(ev.weights).toEqual({ logic: 1, evidence: 2, rebuttal: 1, response: 1 });
+    const ex = parseJudgeOutput(out, 'm', 't', NO_CLAIMS, 'exchange');
+    expect(ex.weights).toEqual({ logic: 1, evidence: 1, rebuttal: 2, response: 2 });
+    expect(ex.pro.total).toBe(44);
+    // 観点がなければ、観点と重みを持たない
+    const none = parseJudgeOutput(out, 'm', 't', NO_CLAIMS);
+    expect(none).not.toHaveProperty('viewpoint');
+    expect(none).not.toHaveProperty('weights');
+  });
+
   it('同点は引き分け。前置きやコードブロックの記号があっても読み、点数は丸める', () => {
     const json = JSON.stringify({ pro: side(5, 5, 5, 5.4), con: side(5, 5, 5, 5) });
     const j = parseJudgeOutput(`採点結果です。\n\`\`\`json\n${json}\n\`\`\``, 'm', 't', NO_CLAIMS);

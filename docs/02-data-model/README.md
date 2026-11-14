@@ -59,7 +59,8 @@
 | `participants[].role` | 役割(`pro`: 先攻 / `con`: 後攻) | 確定 |
 | `participants[].modelId` | BedrockのモデルID。コードに固定しない | 確定 |
 | `participants[].personaId` | 人格の参照(→ `05-persona-illustration`)。人格定義は別に管理する | 確定 |
-| `judges` | 審判の配列。要素は `modelId`。人数を設定で増減できる(→ `03-engine`) | 確定 |
+| `judges` | 審判の配列。要素は `modelId` と `viewpoint`(観点。省略可)。人数を設定で増減できる(→ `03-engine`) | 確定 |
+| `judges[].viewpoint` | 審判の観点。`logic`(論理)/ `evidence`(根拠)/ `exchange`(反論・応答)。省略すると観点を持たない(→ `03-engine`「優劣判定」) | 確定 |
 
 ```json
 {
@@ -70,7 +71,7 @@
     { "role": "pro", "modelId": "…", "personaId": "…" },
     { "role": "con", "modelId": "…", "personaId": "…" }
   ],
-  "judges": [ { "modelId": "…" } ]
+  "judges": [ { "modelId": "…", "viewpoint": "logic" } ]
 }
 ```
 
@@ -106,9 +107,11 @@
 |---|---|---|
 | `judgments` | リスト(マップの配列) | 審判ごとの結果。`judges` と同じ順 |
 | `judgments[].modelId` | 文字列 | 審判のモデルID |
+| `judgments[].viewpoint` | 文字列 | 審判の観点。`judges` の `viewpoint` を写す。観点のない審判と、この項目を加える前に判定した議論は持たない |
+| `judgments[].weights` | マップ | 合計に使った基準ごとの重み(`logic`、`evidence`、`rebuttal`、`response`。1か2)。観点がある審判のみ持つ。持たない判定の合計は、重みなしの合計 |
 | `judgments[].pro` / `con` | マップ | 側ごとの採点 |
 | `….scores` | マップ | 基準ごとの点数(`logic`、`evidence`、`rebuttal`、`response`)。0〜10の整数 |
-| `….total` | 数値 | 4つの基準の合計(0〜40)。エンジンが計算する |
+| `….total` | 数値 | 4つの基準の合計。エンジンが計算する。観点がない審判は0〜40。観点がある審判は、観点の基準の点を2倍にして足す(`logic`・`evidence` は0〜50、`exchange` は0〜60。→ `03-engine`「優劣判定」) |
 | `….reason` | 文字列 | 採点の理由 |
 | `….claims` | リスト(マップの配列) | 主張ごとの点数(→ `03-engine`「主張ごとの採点」)。要素は `id`(作戦メモの主張のID)と `score`(0〜10の整数)。その側の最終の主張一覧のすべての主張について持つ。この項目を加える前に判定した議論は持たない |
 | `….rebuttals` | リスト(マップの配列) | 反論ごとの点数(→ `03-engine`「項目ごとの採点」)。要素は `id`(作戦メモの反論のID)と `score`(0〜10の整数)。その側の最終の反論一覧の反論(議論の最後の発言で初めて足した反論を除く)について持つ。この項目を加える前に判定した議論は持たない |
@@ -128,7 +131,7 @@
 | Debates | `positions` | マップ | `pro`(文字列)と `con`(文字列)。立場の名前 |
 | Debates | `status` | 文字列 | `running` / `done` / `failed`。HTTP APIが `running` で作成する |
 | Debates | `participants` | リスト(マップの配列) | 要素は `role`(文字列)、`modelId`(文字列)、`personaId`(文字列、省略可) |
-| Debates | `judges` | リスト(マップの配列) | 要素は `modelId`(文字列)。省略可 |
+| Debates | `judges` | リスト(マップの配列) | 要素は `modelId`(文字列)と `viewpoint`(文字列、省略可)。省略可 |
 | Debates | `maxTurns` | 数値 | |
 | Debates | `createdAt` | 文字列 | ISO 8601、UTC、ミリ秒まで(例: `2026-11-08T12:34:56.789Z`)。文字列の並びが時刻順になる |
 | Debates | `listKey` | 文字列 | 常に `"ALL"` |
@@ -205,7 +208,7 @@
 | `participants` の `modelId` | `pro` と `con` は同じモデルでもよい(→ `03-engine`「モデルの割当」) |
 | `modelId` | 1〜200文字。英数字と `. _ : / -` のみ(推論プロファイルのIDやARNを含む)。モデルが実在するかは検証しない(Bedrock呼び出しの失敗で `failed` になる) |
 | `personaId` | 省略可。1〜64文字。英小文字・数字・`-` のみ |
-| `judges` | 省略可。0〜5要素。審判の `modelId` は、`pro` や `con` と同じモデルでもよい |
+| `judges` | 省略可。0〜5要素。審判の `modelId` は、`pro` や `con` と同じモデルでもよい。`viewpoint` は省略するか、`logic` / `evidence` / `exchange` のいずれか |
 
 ## 未決
 

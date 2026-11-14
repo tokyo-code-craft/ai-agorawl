@@ -28,9 +28,9 @@ const PARTICIPANTS: Participant[] = [
 
 // 審判は3人。先攻・後攻とも互いとも別の提供元(docs/03-engine/README.md「動作確認用のモデルの組み合わせ」)
 const JUDGES: Judge[] = [
-  { modelId: 'openai.gpt-oss-120b-1:0' },
-  { modelId: 'qwen.qwen3-235b-a22b-2507-v1:0' },
-  { modelId: 'deepseek.v3.2' },
+  { modelId: 'global.anthropic.claude-opus-4-6-v1', viewpoint: 'logic' },
+  { modelId: 'global.anthropic.claude-opus-4-6-v1', viewpoint: 'evidence' },
+  { modelId: 'global.anthropic.claude-opus-4-6-v1', viewpoint: 'exchange' },
 ];
 
 const POLL_INTERVAL_MS = 3000;

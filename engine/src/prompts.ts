@@ -1,5 +1,5 @@
 // プロンプトの組み立て。仕様: docs/03-engine/prompts.md
-import type { Claim, Debate, DebaterNotes, DebaterRole, Message, Positions, Rebuttal, Source } from '@agorawl/contract';
+import type { Claim, Debate, DebaterNotes, DebaterRole, JudgeViewpoint, Message, Positions, Rebuttal, Source } from '@agorawl/contract';
 import { sideLabel, sourceLines } from './sources';
 import { isFirstExchangeTurn, isOpeningTurn, STAGE_LABELS, type Stage } from './turn-plan';
 
@@ -208,12 +208,23 @@ function stageOfMessage(m: HistoryItem): Stage | 'concession' {
   return isOpeningTurn(m.turn) ? 'opening' : 'exchange';
 }
 
-export function buildJudgeSystemPrompt(setting: DebateSetting): string {
+/** 審判の観点の文(仕様: docs/03-engine/prompts.md「審判」の観点の文) */
+const VIEWPOINT_FOCUS: Record<JudgeViewpoint, string> = {
+  logic: 'あなたは「論理の審判」。主張と理由の筋道に飛躍がないか、発言が自分の前の発言と矛盾していないかを、特に注意して読む。',
+  evidence: 'あなたは「根拠の審判」。発言の引用が資料の内容と合っているか、根拠の出どころが確かかを、特に注意して読む。',
+  exchange: 'あなたは「反論・応答の審判」。反論が相手の主張を崩しているか、受けた反論に正面から答えているかを、特に注意して読む。',
+};
+
+export function buildJudgeSystemPrompt(setting: DebateSetting, viewpoint?: JudgeViewpoint): string {
   const { pro, con } = setting.positions;
+  const focus = viewpoint
+    ? [`観点: ${VIEWPOINT_FOCUS[viewpoint]}4項目とも下の「評価の基準」どおりに採点し、理由は、この観点から見た評価を中心に書く。`]
+    : [];
   return [
     'あなたはディベートの中立な審判です。',
     `テーマ:「${setting.theme}」`,
     `立場: 先に話す側(先攻)は「${pro}」、後に話す側(後攻)は「${con}」`,
+    ...focus,
     '',
     '守ること:',
     '- 先に、下の「主張一覧」にある両者の主張を、1件ずつ0〜10の整数で採点する。点数は、その主張が議論の流れの中で相手の反論を受けてもどれだけ持ちこたえたか。相手の反論に根拠付きで答えられていれば高く、答えられていない反論(答える機会のない反論は除く)が残っていれば低くする。8点以上は持ちこたえた主張、3点以下は崩された主張とみなす。',

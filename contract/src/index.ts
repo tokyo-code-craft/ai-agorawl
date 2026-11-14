@@ -24,9 +24,15 @@ export interface Participant {
   personaId?: string;
 }
 
+/** 審判の観点(議論を読むときに特に注意するところ)。仕様: docs/03-engine/README.md「優劣判定」 */
+export const JUDGE_VIEWPOINTS = ['logic', 'evidence', 'exchange'] as const;
+export type JudgeViewpoint = (typeof JUDGE_VIEWPOINTS)[number];
+
 /** 審判。省略すると判定しない */
 export interface Judge {
   modelId: string;
+  /** 観点。省略すると観点を持たない */
+  viewpoint?: JudgeViewpoint;
 }
 
 /** Debatesテーブルの項目 */
@@ -58,6 +64,23 @@ export interface Debate {
 export const CRITERIA = ['logic', 'evidence', 'rebuttal', 'response'] as const;
 export type Criterion = (typeof CRITERIA)[number];
 
+/** 観点ごとに、合計で重くする基準(docs/03-engine/README.md「優劣判定」の「観点」) */
+export const VIEWPOINT_CRITERIA: Record<JudgeViewpoint, Criterion[]> = {
+  logic: ['logic'],
+  evidence: ['evidence'],
+  exchange: ['rebuttal', 'response'],
+};
+
+/** 観点の基準の重み */
+export const VIEWPOINT_WEIGHT = 2;
+
+/** 観点から、合計に使う基準ごとの重みを作る */
+export function criterionWeights(viewpoint: JudgeViewpoint): Record<Criterion, number> {
+  return Object.fromEntries(
+    CRITERIA.map((c) => [c, VIEWPOINT_CRITERIA[viewpoint].includes(c) ? VIEWPOINT_WEIGHT : 1]),
+  ) as Record<Criterion, number>;
+}
+
 /** 審判による、作戦メモの項目(主張または反論)1件の点数 */
 export interface ClaimJudgment {
   /** 作戦メモの主張・反論のID */
@@ -70,7 +93,7 @@ export interface ClaimJudgment {
 export interface SideJudgment {
   /** 基準ごとの点数(0〜10の整数) */
   scores: Record<Criterion, number>;
-  /** 4つの基準の合計(0〜40)。エンジンが計算する */
+  /** 4つの基準の合計。観点がある審判は、観点の基準の点を重くして足す(judgments[].weights)。エンジンが計算する */
   total: number;
   reason: string;
   /** 主張ごとの点数。その側の最終の主張一覧のすべての主張について持つ。この項目を加える前に判定した議論は持たない */
@@ -82,6 +105,10 @@ export interface SideJudgment {
 /** 審判1人の判定結果 */
 export interface Judgment {
   modelId: string;
+  /** 審判の観点(judges の viewpoint を写す)。観点のない審判と、この項目を加える前に判定した議論は持たない */
+  viewpoint?: JudgeViewpoint;
+  /** 合計に使った基準ごとの重み。観点がある審判のみ。持たない判定の合計は、重みなしの合計 */
+  weights?: Record<Criterion, number>;
   pro: SideJudgment;
   con: SideJudgment;
   /** 合計点から、エンジンが決める */
@@ -252,6 +279,9 @@ export function validateDebateSettings(input: {
     // 審判は先攻・後攻と同じモデルでもよい
     for (const j of input.judges) {
       if (!isValidModelId(j.modelId)) errors.push(`modelId が不正です: ${j.modelId}`);
+      if (j.viewpoint !== undefined && !(JUDGE_VIEWPOINTS as readonly string[]).includes(j.viewpoint)) {
+        errors.push(`viewpoint は ${JUDGE_VIEWPOINTS.join(' / ')} のいずれかにしてください: ${j.viewpoint}`);
+      }
     }
   }
 

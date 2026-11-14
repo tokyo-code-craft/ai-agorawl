@@ -199,6 +199,21 @@ describe('評価の基準', () => {
 });
 
 describe('審判', () => {
+  it('観点があれば、立場の次の行に観点の文を入れる。なければ入れない', () => {
+    const p = buildJudgeSystemPrompt(SETTING, 'evidence');
+    expect(p).toContain(
+      [
+        '後に話す側(後攻)は「週休2日制」',
+        '観点: あなたは「根拠の審判」。発言の引用が資料の内容と合っているか、根拠の出どころが確かかを、特に注意して読む。4項目とも下の「評価の基準」どおりに採点し、理由は、この観点から見た評価を中心に書く。',
+        '',
+        '守ること:',
+      ].join('\n'),
+    );
+    expect(buildJudgeSystemPrompt(SETTING, 'logic')).toContain('あなたは「論理の審判」');
+    expect(buildJudgeSystemPrompt(SETTING, 'exchange')).toContain('あなたは「反論・応答の審判」');
+    expect(buildJudgeSystemPrompt(SETTING)).not.toContain('観点:');
+  });
+
   it('4つの基準と、立場と出力のキーの対応を含む。履歴は立場の名前のラベルで、作戦メモを含まない', () => {
     const p = buildJudgeSystemPrompt(SETTING);
     for (const k of ['logic', 'evidence', 'rebuttal', 'response']) expect(p).toContain(k);

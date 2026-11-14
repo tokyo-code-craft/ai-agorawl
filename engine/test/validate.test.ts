@@ -54,6 +54,18 @@ describe('validateDebateSettings', () => {
     expect(validateDebateSettings({ ...base, judges: same })).toEqual([]);
   });
 
+  it('審判の観点は logic / evidence / exchange のいずれか。省略してもよい', () => {
+    const ok = [
+      { modelId: 'global.anthropic.claude-opus-4-6-v1', viewpoint: 'logic' as const },
+      { modelId: 'global.anthropic.claude-opus-4-6-v1', viewpoint: 'evidence' as const },
+      { modelId: 'global.anthropic.claude-opus-4-6-v1', viewpoint: 'exchange' as const },
+      { modelId: 'global.anthropic.claude-opus-4-6-v1' },
+    ];
+    expect(validateDebateSettings({ ...base, judges: ok })).toEqual([]);
+    const bad = [{ modelId: 'global.anthropic.claude-opus-4-6-v1', viewpoint: 'style' as never }];
+    expect(validateDebateSettings({ ...base, judges: bad })).toHaveLength(1);
+  });
+
   it('役割が欠けている、または重なっているとエラー', () => {
     expect(validateDebateSettings({ ...base, participants: participants.slice(0, 1) })).toHaveLength(1);
     const twoPros = [participants[0]!, { ...participants[1]!, role: 'pro' as const }];

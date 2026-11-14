@@ -9,9 +9,9 @@ export const DEBATE_DEFAULTS: { participants: Participant[]; judges: Judge[]; mo
     { role: 'con', modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
   ],
   judges: [
-    { modelId: 'openai.gpt-oss-120b-1:0' },
-    { modelId: 'qwen.qwen3-235b-a22b-2507-v1:0' },
-    { modelId: 'deepseek.v3.2' },
+    { modelId: 'global.anthropic.claude-opus-4-6-v1', viewpoint: 'logic' },
+    { modelId: 'global.anthropic.claude-opus-4-6-v1', viewpoint: 'evidence' },
+    { modelId: 'global.anthropic.claude-opus-4-6-v1', viewpoint: 'exchange' },
   ],
   models: [
     { modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0', name: 'Claude Haiku 4.5', feature: '速くて安い。いつもの討論者' },

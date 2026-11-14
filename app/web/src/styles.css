@@ -474,6 +474,10 @@ h2 {
   margin: 0;
 }
 
+.judge-viewpoint {
+  margin: 0.2rem 0 0;
+}
+
 .judge-winner {
   font-weight: 700;
   margin: 0.2rem 0 0.6rem;
