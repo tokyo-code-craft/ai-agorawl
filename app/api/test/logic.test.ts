@@ -19,9 +19,16 @@ const DEFAULTS = {
     { role: 'pro' as const, modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
     { role: 'con' as const, modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
   ],
-  judges: [{ modelId: 'openai.gpt-oss-120b-1:0' }],
+  judges: [
+    { modelId: 'global.anthropic.claude-opus-4-6-v1', viewpoint: 'logic' as const },
+    { modelId: 'global.anthropic.claude-opus-4-6-v1', viewpoint: 'evidence' as const },
+  ],
   models: [
     { modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0', name: 'Claude Haiku 4.5', feature: '速い' },
+    { modelId: 'jp.anthropic.claude-sonnet-4-6', name: 'Claude Sonnet 4.6', feature: 'バランス' },
+  ],
+  judgeModels: [
+    { modelId: 'global.anthropic.claude-opus-4-6-v1', name: 'Claude Opus 4.6', feature: '深く読む' },
     { modelId: 'jp.anthropic.claude-sonnet-4-6', name: 'Claude Sonnet 4.6', feature: 'バランス' },
   ],
 };
@@ -86,6 +93,30 @@ describe('buildDebate', () => {
   });
 });
 
+describe('buildDebate の models.judge', () => {
+  const base = { theme: 't', positions: { pro: 'a', con: 'b' } };
+
+  it('省略すれば既定の審判。指定すれば全員のモデルを替え、人数と観点はそのまま', () => {
+    expect(buildDebate(body(base), DEFAULTS, CTX).judges).toEqual(DEFAULTS.judges);
+    expect(buildDebate(body({ ...base, models: { judge: 'jp.anthropic.claude-sonnet-4-6' } }), DEFAULTS, CTX).judges).toEqual([
+      { modelId: 'jp.anthropic.claude-sonnet-4-6', viewpoint: 'logic' },
+      { modelId: 'jp.anthropic.claude-sonnet-4-6', viewpoint: 'evidence' },
+    ]);
+  });
+
+  it('審判で選べるモデルにないものは400(討論者で選べるモデルでも)', () => {
+    for (const judge of ['jp.anthropic.claude-haiku-4-5-20251001-v1:0', 1]) {
+      let caught: unknown;
+      try {
+        buildDebate(body({ ...base, models: { judge } }), DEFAULTS, CTX);
+      } catch (e) {
+        caught = e;
+      }
+      expect((caught as BadRequestError).errors).toEqual(['models.judge は審判で選べるモデルのIDにしてください']);
+    }
+  });
+});
+
 describe('buildDebate の models', () => {
   const base = { theme: 't', positions: { pro: 'a', con: 'b' } };
   const SONNET = 'jp.anthropic.claude-sonnet-4-6';
@@ -120,10 +151,15 @@ describe('buildDebate の models', () => {
 });
 
 describe('listModels', () => {
-  it('選べるモデルと、先攻と後攻の既定のモデルを返す', () => {
+  it('討論者と審判で選べるモデルと、先攻・後攻・審判の既定のモデルを返す', () => {
     expect(listModels(DEFAULTS)).toEqual({
       models: DEFAULTS.models,
-      defaults: { pro: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0', con: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
+      judgeModels: DEFAULTS.judgeModels,
+      defaults: {
+        pro: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0',
+        con: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0',
+        judge: 'global.anthropic.claude-opus-4-6-v1',
+      },
     });
   });
 });
@@ -153,12 +189,18 @@ describe('buildStartNotice', () => {
 });
 
 describe('parseDefaults', () => {
-  it('participants、judges、models の配列を持つJSONを読む', () => {
+  it('participants、judges、models、judgeModels の配列を持つJSONを読む', () => {
     expect(parseDefaults(JSON.stringify(DEFAULTS))).toEqual(DEFAULTS);
     expect(() => parseDefaults(undefined)).toThrow();
     expect(() => parseDefaults('{"participants":[]}')).toThrow();
     // 既定のモデルが選べるモデルにない
     expect(() => parseDefaults(JSON.stringify({ ...DEFAULTS, models: DEFAULTS.models.slice(1) }))).toThrow();
+    // 審判で選べるモデルがない、既定の審判が審判で選べるモデルにない、既定の審判のモデルがそろっていない
+    const { judgeModels: _omit, ...noJudgeModels } = DEFAULTS;
+    expect(() => parseDefaults(JSON.stringify(noJudgeModels))).toThrow();
+    expect(() => parseDefaults(JSON.stringify({ ...DEFAULTS, judgeModels: DEFAULTS.judgeModels.slice(1) }))).toThrow();
+    expect(() => parseDefaults(JSON.stringify({ ...DEFAULTS, judges: [...DEFAULTS.judges, { modelId: 'jp.anthropic.claude-sonnet-4-6' }] }))).toThrow();
+    expect(() => parseDefaults(JSON.stringify({ ...DEFAULTS, judges: [] }))).toThrow();
   });
 });
 

@@ -1,6 +1,6 @@
 // 画面の処理のうち、ブラウザや通信に触れない部分(発言のまとめ方、再接続の間隔、表示の言葉)。
 // 仕様: docs/04-app/README.md「画面(SPA)」「WebSocket API」
-import { API_MAX_TURNS } from '@agorawl/api/types';
+import { API_MAX_TURNS, type ModelRole } from '@agorawl/api/types';
 import type { Debate, DebaterRole, Message, Positions, Source } from '@agorawl/contract';
 
 /** 発言を turn で重複を除き、turn の順に並べる。同じ turn は後から来たほうで置き換える */
@@ -21,6 +21,9 @@ export const DEFAULT_TURNS = 10;
 
 /** 先攻・後攻の呼び名 */
 export const ROLE_LABELS: Record<DebaterRole, string> = { pro: '先攻', con: '後攻' };
+
+/** AIを選ぶ役割の呼び名(先攻、後攻、審判) */
+export const MODEL_ROLE_LABELS: Record<ModelRole, string> = { ...ROLE_LABELS, judge: '審判' };
 
 /**
  * 見た目をAIに聞いた答えのうち、AIを選ぶ画面に出すもの(tools/generate-illustration/answers/<ID>.json から写す)。
@@ -84,6 +87,20 @@ const CHARACTERS: {
     tiers: [['large', 1]],
   },
 ];
+
+/**
+ * 審判のキャラクター。モデルによらず1つ(docs/05-persona-illustration/README.md「立ち絵」)。
+ * 答えは tools/generate-illustration/answers/judge.json から写し、理由は画面用に短くした(docs/04-app/README.md「AIを選ぶ」)
+ */
+export const JUDGE_CHARACTER: { id: string; name: string; profile: CharacterProfile } = {
+  id: 'judge',
+  name: '審判',
+  profile: {
+    motif: 'ハリネズミ',
+    personality: ['公正', '辛口', '愛嬌がある'],
+    reason: '針で鋭く論点を突く審判で、丸くてコミカルな体型',
+  },
+};
 
 /** モデルの性能を表す星の数。決まりにないモデルは0(星を出さない) */
 export function modelStars(modelId: string): number {

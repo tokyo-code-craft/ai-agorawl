@@ -7,11 +7,17 @@ export interface CreateDebateRequest {
   positions: Positions;
   /** 省略時は DEFAULT_MAX_TURNS */
   maxTurns?: number;
-  /** 先攻と後攻の討論者のモデルID。省略した側は既定のモデル。選べるモデル(GET /models)にないものは400 */
-  models?: Partial<Record<DebaterRole, string>>;
+  /**
+   * 先攻と後攻の討論者のモデルIDと、審判(judge)のモデルID。省略したものは既定のモデル。
+   * 選べるモデル(GET /models)にないものは400。審判は、既定の審判の全員のモデルを替える(人数と観点はそのまま)
+   */
+  models?: Partial<Record<ModelRole, string>>;
 }
 
-/** 議論の作成で選べる討論者のモデル */
+/** モデルを選ぶ役割(先攻、後攻、審判) */
+export type ModelRole = DebaterRole | 'judge';
+
+/** 議論の作成で選べるモデル(討論者と審判で同じ形) */
 export interface ModelOption {
   modelId: string;
   /** 表示用の名前 */
@@ -22,9 +28,12 @@ export interface ModelOption {
 
 /** GET /models の応答 */
 export interface ListModelsResponse {
+  /** 討論者で選べるモデル */
   models: ModelOption[];
-  /** 先攻と後攻の既定のモデルID */
-  defaults: Record<DebaterRole, string>;
+  /** 審判で選べるモデル */
+  judgeModels: ModelOption[];
+  /** 先攻、後攻、審判の既定のモデルID */
+  defaults: Record<ModelRole, string>;
 }
 
 /** POST /debates の応答(201) */

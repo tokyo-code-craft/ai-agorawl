@@ -18,8 +18,9 @@ beforeAll(async () => {
       { role: 'pro', modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
       { role: 'con', modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
     ],
-    judges: [{ modelId: 'openai.gpt-oss-120b-1:0' }],
+    judges: [{ modelId: 'global.anthropic.claude-opus-4-6-v1' }],
     models: [{ modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0', name: 'Claude Haiku 4.5', feature: '速い' }],
+    judgeModels: [{ modelId: 'global.anthropic.claude-opus-4-6-v1', name: 'Claude Opus 4.6', feature: '深く読む' }],
   });
   ({ handler } = await import('../src/http'));
 });
