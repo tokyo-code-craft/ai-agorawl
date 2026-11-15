@@ -1,6 +1,6 @@
 // 画面の処理のうち、ブラウザや通信に触れない部分(発言のまとめ方、再接続の間隔、表示の言葉)。
 // 仕様: docs/04-app/README.md「画面(SPA)」「WebSocket API」
-import { API_MAX_TURNS, type ListModelsResponse, type ModelRole } from '@agorawl/api/types';
+import { API_MAX_TURNS, type AccountType, type ListModelsResponse, type ModelRole } from '@agorawl/api/types';
 import type { Debate, DebaterRole, Message, Positions, Source } from '@agorawl/contract';
 
 /** 発言を turn で重複を除き、turn の順に並べる。同じ turn は後から来たほうで置き換える */
@@ -212,6 +212,15 @@ export function speakerLabel(role: string, positions: Positions): string {
 export function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', dateStyle: 'short', timeStyle: 'short' });
 }
+
+/** 年月日(日本時間)。アカウントの一覧の「作った日」 */
+export function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' });
+}
+
+/** アカウントの種類の呼び名(docs/04-app/README.md「アカウントの種類」) */
+const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = { admin: '管理者', general: '一般', demo: 'デモ' };
+export const accountTypeLabel = (t: AccountType) => ACCOUNT_TYPE_LABELS[t];
 
 /** 資料一覧: 各発言の sources を、資料の番号の順に並べたもの(docs/04-app/README.md「資料一覧の節」) */
 export function collectSources(messages: Message[]): Source[] {

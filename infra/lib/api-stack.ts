@@ -1,9 +1,11 @@
 // HTTP API。仕様: docs/04-app/README.md「HTTP API」
 import * as path from 'node:path';
-import { CfnOutput, Duration, Stack, type StackProps } from 'aws-cdk-lib';
+import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
 import { CorsHttpMethod, HttpApi, HttpMethod } from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpJwtAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import { AttributeType, BillingMode, Table } from 'aws-cdk-lib/aws-dynamodb';
+import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { Runtime } from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import type { Construct } from 'constructs';
@@ -33,6 +35,15 @@ export class ApiStack extends Stack {
     const { debates, messages } = props.data;
     const { stateMachine } = props.engine;
 
+    // デモのアカウントが1日に作った議論の数(docs/04-app/README.md「デモのアカウントが1日に作れる議論」)
+    const dailyCreates = new Table(this, 'DailyCreates', {
+      partitionKey: { name: 'counterKey', type: AttributeType.STRING },
+      billingMode: BillingMode.PAY_PER_REQUEST,
+      timeToLiveAttribute: 'expiresAt',
+      // 開発初期はDESTROY。本番運用の前にRETAINへ戻す(docs/01-architecture/README.md)
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+
     const fn = new NodejsFunction(this, 'Http', {
       entry: path.join(REPO_ROOT, 'app/api/src/http.ts'),
       handler: 'handler',
@@ -50,8 +61,18 @@ export class ApiStack extends Stack {
         // 議論の開始の通知(管理者へのメール)。本文に議論の画面のURLを書く
         NOTIFY_TOPIC_ARN: props.notify.topic.topicArn,
         WEB_ORIGIN: props.hosting.webOrigin,
+        DAILY_CREATES_TABLE: dailyCreates.tableName,
+        // アカウントの一覧(GET /accounts)
+        USER_POOL_ID: props.auth.userPool.userPoolId,
       },
     });
+    dailyCreates.grantReadWriteData(fn);
+    fn.addToRolePolicy(
+      new PolicyStatement({
+        actions: ['cognito-idp:ListUsers', 'cognito-idp:ListUsersInGroup'],
+        resources: [props.auth.userPool.userPoolArn],
+      }),
+    );
     props.notify.topic.grantPublish(fn);
     debates.grantReadWriteData(fn);
     // 発言を読む(GET)、議論を消すときに発言を消す(DELETE)
@@ -69,7 +90,7 @@ export class ApiStack extends Stack {
       corsPreflight: {
         allowOrigins: [DEV_WEB_ORIGIN, props.hosting.webOrigin],
         allowHeaders: ['Authorization', 'Content-Type'],
-        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST, CorsHttpMethod.DELETE],
+        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST, CorsHttpMethod.PATCH, CorsHttpMethod.DELETE],
         maxAge: Duration.hours(1),
       },
     });
@@ -78,8 +99,10 @@ export class ApiStack extends Stack {
       [HttpMethod.POST, '/debates'],
       [HttpMethod.GET, '/debates'],
       [HttpMethod.GET, '/debates/{debateId}'],
+      [HttpMethod.PATCH, '/debates/{debateId}'],
       [HttpMethod.DELETE, '/debates/{debateId}'],
       [HttpMethod.GET, '/models'],
+      [HttpMethod.GET, '/accounts'],
     ];
     for (const [method, routePath] of routes) {
       api.addRoutes({ path: routePath, methods: [method], integration, authorizer });

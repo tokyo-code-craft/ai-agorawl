@@ -148,14 +148,33 @@ h2 {
   gap: 0.75rem;
 }
 
-/* 管理者の「削除」ボタンは、カードの右上に重ねる(docs/04-app/README.md「議論を消す」) */
-.debate-delete {
+/* 管理者のボタン(「隠す」「見せる」と「削除」)。カードの右上に重ねる(docs/04-app/README.md「議論を隠す」「議論を消す」) */
+.debate-admin {
   position: absolute;
   z-index: 1;
   top: 0.6rem;
   right: 0.6rem;
+  display: flex;
+  gap: 0.4rem;
+}
+
+.debate-delete {
   border-color: var(--danger);
   color: var(--danger);
+}
+
+.debate-hide:hover {
+  background: var(--muted);
+  border-color: var(--muted);
+  color: #fff;
+}
+
+/* 管理者の一覧で、隠している議論の札 */
+.chip.chip-hidden {
+  background: #e5e7eb;
+  border-color: #9ca3af;
+  color: #374151;
+  font-weight: 700;
 }
 
 .debate-delete:hover {
@@ -163,9 +182,13 @@ h2 {
   color: #fff;
 }
 
-/* テーマの文字が「削除」ボタンの下に入り込まないようにする */
-.deletable .debate-card-theme {
+/* テーマの文字が、管理者のボタンの下に入り込まないようにする */
+.admin-actions .debate-card-theme {
   padding-right: 3.5rem;
+}
+
+.admin-actions.deletable .debate-card-theme {
+  padding-right: 7rem;
 }
 
 .debate-card {
@@ -2228,4 +2251,20 @@ html {
   .picker-figure {
     height: 180px;
   }
+}
+
+/* アカウントの一覧(docs/04-app/README.md「アカウントの一覧」) */
+.account-table th,
+.account-table td {
+  text-align: left;
+  white-space: nowrap;
+}
+
+.account-table .account-email {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.account-table .account-locked {
+  color: var(--danger);
 }

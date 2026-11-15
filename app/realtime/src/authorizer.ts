@@ -1,6 +1,7 @@
 // WebSocketの $connect のLambdaオーソライザー。クエリの token(Cognitoのアクセストークン)を検証する。
 // 仕様: docs/04-app/README.md「認証」(WebSocketのオーソライザー)
 import { CognitoJwtVerifier } from 'aws-jwt-verify';
+import { adminContext } from './logic';
 
 interface AuthorizerEvent {
   methodArn: string;
@@ -24,8 +25,11 @@ export async function handler(event: AuthorizerEvent) {
   const token = event.queryStringParameters?.token;
   if (!token) throw new Error('Unauthorized');
   let sub: string;
+  let admin: 'true' | 'false';
   try {
-    sub = (await verifier.verify(token)).sub;
+    const payload = await verifier.verify(token);
+    sub = payload.sub;
+    admin = adminContext(payload['cognito:groups']);
   } catch {
     // オーソライザーが Unauthorized を投げると、API Gatewayは接続を401で拒む
     throw new Error('Unauthorized');
@@ -36,6 +40,7 @@ export async function handler(event: AuthorizerEvent) {
       Version: '2012-10-17',
       Statement: [{ Action: 'execute-api:Invoke', Effect: 'Allow', Resource: event.methodArn }],
     },
-    context: { sub },
+    // 管理者かどうかは、各ルート(subscribe など)の requestContext.authorizer に渡る(docs/04-app/README.md「認証」)
+    context: { sub, admin },
   };
 }

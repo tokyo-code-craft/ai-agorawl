@@ -2,7 +2,9 @@
 import { beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { ListExecutionsCommand, SFNClient, StartExecutionCommand } from '@aws-sdk/client-sfn';
 import { PublishCommand, SNSClient } from '@aws-sdk/client-sns';
-import { BatchWriteCommand, DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { BatchWriteCommand, DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
+import { CognitoIdentityProviderClient, ListUsersCommand, ListUsersInGroupCommand } from '@aws-sdk/client-cognito-identity-provider';
 
 type Handler = (typeof import('../src/http'))['handler'];
 let handler: Handler;
@@ -13,6 +15,8 @@ beforeAll(async () => {
   process.env.STATE_MACHINE_ARN = 'arn:aws:states:ap-northeast-1:000000000000:stateMachine:Debate';
   process.env.NOTIFY_TOPIC_ARN = 'arn:aws:sns:ap-northeast-1:000000000000:Admin';
   process.env.WEB_ORIGIN = 'https://example.cloudfront.net';
+  process.env.DAILY_CREATES_TABLE = 'DailyCreates';
+  process.env.USER_POOL_ID = 'ap-northeast-1_test';
   process.env.DEBATE_DEFAULTS = JSON.stringify({
     participants: [
       { role: 'pro', modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
@@ -159,5 +163,174 @@ describe('DELETE /debates/{debateId}', () => {
     const last = ddbSend.mock.calls.at(-1)![0];
     expect(last).toBeInstanceOf(DeleteCommand);
     expect((last as DeleteCommand).input.Key).toEqual({ debateId: 'd-1' });
+  });
+});
+
+describe('議論を隠す(docs/04-app/README.md「議論を隠す」)', () => {
+  const claims = (groups?: string) => ({ authorizer: { jwt: { claims: { sub: 'u-1', ...(groups ? { 'cognito:groups': groups } : {}) } } } });
+  const patch = (body: unknown, groups?: string) => ({
+    routeKey: 'PATCH /debates/{debateId}',
+    pathParameters: { debateId: 'd-1' },
+    body: JSON.stringify(body),
+    requestContext: claims(groups),
+  });
+
+  it('PATCH: 管理者でなければ403で、何も書かない', async () => {
+    const res = await handler(patch({ hidden: true }));
+    expect(res.statusCode).toBe(403);
+    expect(ddbSend).not.toHaveBeenCalled();
+  });
+
+  it('PATCH: hidden が真偽値でなければ400', async () => {
+    expect((await handler(patch({ hidden: 'yes' }, '[admin]'))).statusCode).toBe(400);
+    expect((await handler(patch({}, '[admin]'))).statusCode).toBe(400);
+  });
+
+  it('PATCH: 隠すときは hidden を true にし、見せるときは属性を消して、204を返す', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    expect((await handler(patch({ hidden: true }, '[admin]'))).statusCode).toBe(204);
+    expect((await handler(patch({ hidden: false }, '[admin]'))).statusCode).toBe(204);
+    const updates = ddbSend.mock.calls.map(([c]) => (c as UpdateCommand).input);
+    expect(updates[0].UpdateExpression).toBe('SET #hidden = :t');
+    expect(updates[0].ExpressionAttributeNames).toEqual({ '#hidden': 'hidden' });
+    expect(updates[0].ExpressionAttributeValues).toEqual({ ':t': true });
+    expect(updates[1].UpdateExpression).toBe('REMOVE #hidden');
+    expect(updates.every((u) => u.ConditionExpression === 'attribute_exists(debateId)')).toBe(true);
+  });
+
+  it('PATCH: 議論がなければ404', async () => {
+    ddbSend.mockRejectedValue(new ConditionalCheckFailedException({ message: 'x', $metadata: {} }));
+    expect((await handler(patch({ hidden: true }, '[admin]'))).statusCode).toBe(404);
+  });
+
+  const debate = (id: string, hidden?: boolean) => ({
+    debateId: id, theme: 't', positions: { pro: 'a', con: 'b' }, participants: [], status: 'done', maxTurns: 10,
+    createdAt: '2026-11-15T00:00:00.000Z', listKey: 'ALL', ...(hidden ? { hidden: true } : {}),
+  });
+
+  it('GET /debates/{debateId}: 隠した議論は、一般のユーザーには404、管理者には200', async () => {
+    ddbSend.mockImplementation(async (cmd: unknown) => (cmd instanceof GetCommand ? { Item: debate('d-1', true) } : { Items: [] }));
+    const get = (groups?: string) => ({ routeKey: 'GET /debates/{debateId}', pathParameters: { debateId: 'd-1' }, requestContext: claims(groups) });
+    expect((await handler(get())).statusCode).toBe(404);
+    const res = await handler(get('[admin]'));
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body).debate.hidden).toBe(true);
+  });
+
+  it('GET /debates: 一般のユーザーには隠した議論を除き、limit 件たまるまで続きを読む', async () => {
+    // 1回目: d1(隠す)、d2 / 2回目: d3、続きあり
+    const pages = [
+      { Items: [debate('d1', true), debate('d2')], LastEvaluatedKey: { debateId: 'd2' } },
+      { Items: [debate('d3')], LastEvaluatedKey: { debateId: 'd3' } },
+    ];
+    ddbSend.mockImplementation(async () => pages.shift() ?? { Items: [] });
+    const res = await handler({ routeKey: 'GET /debates', queryStringParameters: { limit: '2' }, requestContext: claims() });
+    const body = JSON.parse(res.body);
+    expect(body.items.map((i: { debateId: string }) => i.debateId)).toEqual(['d2', 'd3']);
+    expect(body.nextCursor).toBeTruthy();
+    const limits = ddbSend.mock.calls.map(([c]) => (c as QueryCommand).input.Limit);
+    expect(limits).toEqual([2, 1]);
+  });
+
+  it('GET /debates: 管理者には隠した議論も返し、hidden: true を付ける', async () => {
+    ddbSend.mockResolvedValue({ Items: [debate('d1', true), debate('d2')] });
+    const res = await handler({ routeKey: 'GET /debates', queryStringParameters: { limit: '2' }, requestContext: claims('[admin]') });
+    const items = JSON.parse(res.body).items as { debateId: string; hidden?: boolean }[];
+    expect(items.map((i) => [i.debateId, i.hidden])).toEqual([['d1', true], ['d2', undefined]]);
+  });
+});
+
+describe('POST /debates: デモのアカウントが1日に作れる議論', () => {
+  const demoEvent = {
+    ...event,
+    requestContext: { authorizer: { jwt: { claims: { sub: 'demo-1', 'cognito:groups': '[demo]' } } } },
+  };
+  const counterCalls = () =>
+    ddbSend.mock.calls.filter(([c]) => c instanceof UpdateCommand && (c as UpdateCommand).input.TableName === 'DailyCreates');
+
+  it('デモなら数を1つ足してから作る', async () => {
+    mockRunning(0);
+    const res = await handler(demoEvent);
+    expect(res.statusCode).toBe(201);
+    const [call] = counterCalls();
+    expect((call?.[0] as UpdateCommand).input).toMatchObject({
+      ConditionExpression: 'attribute_not_exists(created) OR created < :max',
+      ExpressionAttributeValues: { ':one': 1, ':max': 10 },
+    });
+    expect((call?.[0] as UpdateCommand).input.Key?.counterKey).toMatch(/^demo-1#\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('上限に達していたら429を返し、保存も起動もしない', async () => {
+    mockRunning(0);
+    ddbSend.mockImplementation(async (cmd: unknown) => {
+      if (cmd instanceof UpdateCommand && cmd.input.TableName === 'DailyCreates') {
+        throw new ConditionalCheckFailedException({ message: 'failed', $metadata: {} });
+      }
+      return {};
+    });
+    const res = await handler(demoEvent);
+    expect(res.statusCode).toBe(429);
+    expect(JSON.parse(res.body).message).toBe('今日作れる議論の数(10件)に達しました。明日また作ってください');
+    expect(ddbSend.mock.calls.some(([c]) => c instanceof PutCommand)).toBe(false);
+    expect(sfnSend.mock.calls.some(([c]) => c instanceof StartExecutionCommand)).toBe(false);
+  });
+
+  it('実行中の議論があって断ったときは数えない', async () => {
+    mockRunning(1);
+    const res = await handler(demoEvent);
+    expect(res.statusCode).toBe(409);
+    expect(counterCalls()).toHaveLength(0);
+  });
+
+  it('管理者と一般のアカウントは数えない', async () => {
+    mockRunning(0);
+    expect((await handler(event)).statusCode).toBe(201);
+    const admin = { ...event, requestContext: { authorizer: { jwt: { claims: { sub: 'a-1', 'cognito:groups': '[admin]' } } } } };
+    expect((await handler(admin)).statusCode).toBe(201);
+    expect(counterCalls()).toHaveLength(0);
+  });
+});
+
+describe('GET /accounts(docs/04-app/README.md「GET /accounts」)', () => {
+  const claims = (groups?: string) => ({ authorizer: { jwt: { claims: { sub: 'u-1', ...(groups ? { 'cognito:groups': groups } : {}) } } } });
+  let cognitoSend: Send;
+  beforeEach(() => {
+    cognitoSend = vi.spyOn(CognitoIdentityProviderClient.prototype, 'send') as unknown as Send;
+  });
+
+  it('管理者でなければ403で、Cognito を読まない', async () => {
+    for (const groups of [undefined, '[demo]']) {
+      const res = await handler({ routeKey: 'GET /accounts', requestContext: claims(groups) });
+      expect(res.statusCode).toBe(403);
+      expect(JSON.parse(res.body).message).toBe('アカウントの一覧を見られるのは管理者だけです');
+    }
+    expect(cognitoSend).not.toHaveBeenCalled();
+  });
+
+  it('管理者には、すべてのページのユーザーを種類付きで返す', async () => {
+    const user = (name: string, created: string) => ({
+      Username: name,
+      Attributes: [{ Name: 'email', Value: `${name}@example.com` }],
+      Enabled: true,
+      UserCreateDate: new Date(created),
+    });
+    cognitoSend.mockImplementation(async (cmd: unknown) => {
+      if (cmd instanceof ListUsersCommand) {
+        return cmd.input.PaginationToken
+          ? { Users: [user('demo', '2026-11-15T00:00:00.000Z')] }
+          : { Users: [user('dev', '2026-11-01T00:00:00.000Z')], PaginationToken: 'p2' };
+      }
+      if (cmd instanceof ListUsersInGroupCommand) {
+        return { Users: [{ Username: cmd.input.GroupName === 'admin' ? 'dev' : 'demo' }] };
+      }
+      return {};
+    });
+    const res = await handler({ routeKey: 'GET /accounts', requestContext: claims('[admin]') });
+    expect(res.statusCode).toBe(200);
+    const items = JSON.parse(res.body).items as { email: string; type: string }[];
+    expect(items.map((i) => [i.email, i.type])).toEqual([
+      ['dev@example.com', 'admin'],
+      ['demo@example.com', 'demo'],
+    ]);
   });
 });

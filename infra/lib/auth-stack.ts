@@ -53,6 +53,12 @@ export class AuthStack extends Stack {
       groupName: 'admin',
       description: '管理者(議論を消せる)',
     });
+    // デモのアカウントのグループ。動画の視聴者が使う(docs/04-app/README.md「アカウントの種類」)
+    new CfnUserPoolGroup(this, 'DemoGroup', {
+      userPoolId: this.userPool.userPoolId,
+      groupName: 'demo',
+      description: 'デモ(議論を1日10件まで作れる)',
+    });
 
     // ログインのロック。続けて間違えた回数を数える(docs/04-app/README.md「ログインのロック」)
     const loginAttempts = new Table(this, 'LoginAttempts', {
@@ -83,7 +89,8 @@ export class AuthStack extends Stack {
     // プールのARNを直接使うと、プール → トリガー → 権限 → プールの輪になるため、このアカウントとリージョンのプールに限る
     preAuth.addToRolePolicy(
       new PolicyStatement({
-        actions: ['cognito-idp:AdminDisableUser'],
+        // ロックは管理者だけに効かせるため、グループも読む(docs/04-app/README.md「ログインのロック」)
+        actions: ['cognito-idp:AdminDisableUser', 'cognito-idp:AdminListGroupsForUser'],
         resources: [
           this.formatArn({ service: 'cognito-idp', resource: 'userpool', resourceName: '*', arnFormat: ArnFormat.SLASH_RESOURCE_NAME }),
         ],

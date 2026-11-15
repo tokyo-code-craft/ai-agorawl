@@ -1,5 +1,8 @@
 // ログインのロックの処理のうち、AWSに触れない部分。仕様: docs/04-app/README.md「ログインのロック」
 
+/** ロックの対象のグループ(管理者)。ほかのアカウントは止めない */
+export const LOCK_GROUP = 'admin';
+
 /** 続けて間違えてよい回数。これを超えてログインしようとしたら止める */
 export const MAX_FAILURES = 3;
 
