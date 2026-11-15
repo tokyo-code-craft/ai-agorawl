@@ -17,3 +17,8 @@ app/web/public/config.json
 infra/local.json
 # 立ち絵の候補(採用した画像だけ app/web/public/characters/ に置く)
 tools/generate-illustration/out/
+
+# 解説動画の素材と生成物(docs/06-explainer-video「素材の置き場所」)。コミットしない
+video/assets/
+video/out/
+video/public/

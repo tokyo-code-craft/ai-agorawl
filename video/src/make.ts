@@ -1,0 +1,95 @@
+// 台本から mp4 を作る(立ち絵の PNG → 音声 → 映像)。docs/06-explainer-video/README.md「工程」
+// 使い方: npm run make -- scripts/<台本>.json   → out/<台本>.mp4
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { basename, resolve } from 'node:path';
+import { bundle } from '@remotion/bundler';
+import { renderMedia, selectComposition } from '@remotion/renderer';
+import { PNG } from 'pngjs';
+import { CHARACTERS, tachiePath, type SpeakerId } from './characters.ts';
+import { BGM_VOLUME, readScript } from './script.ts';
+import { layout } from './timeline.ts';
+import { buildVoices } from './voice/build.ts';
+import type { ExplainerProps } from './remotion/Explainer.tsx';
+
+const file = process.argv[2];
+if (!file) {
+  console.error('使い方: npm run make -- scripts/<台本>.json');
+  process.exit(1);
+}
+const script = readScript(file);
+
+// 立ち絵の PNG がそろっている話し手(ないときは npm run psd -- build で作る。PSD がなければ仮の絵)
+// PSD ごとに絵の大きさと余白が違うため、大きさと頭のてっぺんの位置も渡す(頭の位置を2人でそろえる)
+const tachie: ExplainerProps['tachie'] = {};
+for (const id of Object.keys(CHARACTERS) as SpeakerId[]) {
+  const files = Object.keys(CHARACTERS[id].expressions).map((e) => `public/${tachiePath(id, e, 'closed')}`);
+  if (files.every((f) => existsSync(f))) {
+    const png = PNG.sync.read(readFileSync(files[0]));
+    tachie[id] = { width: png.width, height: png.height, headTop: headTop(png) };
+  } else {
+    console.log(`${CHARACTERS[id].name}: 立ち絵の PNG がないため、仮の絵にします`);
+  }
+}
+
+/**
+ * 素材を、Remotion が読めるように public/<dir>/ に写し、public/ からの道のりを返す。
+ * 素材はコミットしないため、手元にないこともある。そのときは使わずに作る
+ */
+function publish(file: string, dir: string, what: string): string | undefined {
+  if (!existsSync(file)) {
+    console.log(`${what} ${file} がないため、使わずに作ります(video/README.md の手順で置く)`);
+    return undefined;
+  }
+  mkdirSync(`public/${dir}`, { recursive: true });
+  copyFileSync(file, `public/${dir}/${basename(file)}`);
+  return `${dir}/${basename(file)}`;
+}
+
+const bgmFile = script.bgm && publish(script.bgm.file, 'bgm', 'BGM の曲');
+const bgm: ExplainerProps['bgm'] = bgmFile ? { file: bgmFile, volume: script.bgm?.volume ?? BGM_VOLUME } : undefined;
+const background = script.background ? publish(script.background, 'backgrounds', '背景の画像') : undefined;
+
+console.log('音声を作ります');
+const voices = await buildVoices(script);
+const { lines, totalFrames } = layout(script.lines, voices);
+const inputProps: ExplainerProps = { title: script.title, lines, totalFrames, tachie, bgm, background };
+
+console.log('映像を作ります');
+const serveUrl = await bundle({ entryPoint: resolve('src/remotion/index.ts'), publicDir: resolve('public') });
+const composition = await selectComposition({ serveUrl, id: 'Explainer', inputProps });
+const out = nextOutput(basename(file, '.json'));
+let last = -1;
+await renderMedia({
+  composition,
+  serveUrl,
+  codec: 'h264',
+  outputLocation: out,
+  inputProps,
+  onProgress: ({ progress }) => {
+    const p = Math.floor(progress * 10);
+    if (p !== last) console.log(`  ${p * 10}%`);
+    last = p;
+  },
+});
+console.log(`${out}(${(totalFrames / composition.fps).toFixed(1)}秒)`);
+
+/** 透けていない画素のいちばん上の行 */
+function headTop(png: PNG): number {
+  for (let y = 0; y < png.height; y++) {
+    for (let x = 0; x < png.width; x++) if (png.data[(y * png.width + x) * 4 + 3] > 20) return y;
+  }
+  return 0;
+}
+
+/** 作るたびに連番を付ける(out/<台本>-001.mp4、-002.mp4 …)。前に作った動画は消さない */
+function nextOutput(name: string): string {
+  mkdirSync('out', { recursive: true });
+  const prefix = `${name}-`;
+  const used = readdirSync('out')
+    .filter((f) => f.startsWith(prefix) && f.endsWith('.mp4'))
+    .map((f) => f.slice(prefix.length, -'.mp4'.length))
+    .filter((n) => /^\d+$/.test(n))
+    .map(Number);
+  const next = (used.length ? Math.max(...used) : 0) + 1;
+  return `out/${name}-${String(next).padStart(3, '0')}.mp4`;
+}
