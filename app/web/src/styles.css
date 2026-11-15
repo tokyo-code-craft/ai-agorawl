@@ -170,6 +170,8 @@ h2 {
 
 .debate-card {
   position: relative;
+  /* 中のボタンの z-index をカードの中だけで効かせ、固定された見出しより上に出さない */
+  isolation: isolate;
   display: block;
   padding: 0.9rem 1rem;
   background: var(--surface);
