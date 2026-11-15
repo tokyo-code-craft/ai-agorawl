@@ -59,6 +59,27 @@ export interface DebateSummary {
   hidden?: boolean;
 }
 
+/** アカウントの種類(docs/04-app/README.md「アカウントの種類」) */
+export type AccountType = 'admin' | 'general' | 'demo';
+
+/** GET /accounts の一覧の1件 */
+export interface AccountSummary {
+  email: string;
+  type: AccountType;
+  /** 使えるか(ログインのロックで止めたユーザーは false) */
+  enabled: boolean;
+  /** ユーザーを作った時刻 */
+  createdAt: string;
+}
+
+/** GET /accounts の応答 */
+export interface ListAccountsResponse {
+  items: AccountSummary[];
+}
+
+/** デモのアカウントが1日に作れる議論の数(docs/04-app/README.md「デモのアカウントが1日に作れる議論」) */
+export const DEMO_DAILY_LIMIT = 10;
+
 /** PATCH /debates/{debateId} の本文 */
 export interface UpdateDebateRequest {
   hidden: boolean;

@@ -1,7 +1,16 @@
 // HTTP APIの処理のうち、AWSに触れない部分(入力の検証、一覧の要約、カーソル、作戦メモの除去)。
 // 仕様: docs/04-app/README.md「HTTP API」
 import { LIST_KEY, validateDebateSettings, type Debate, type DebaterRole, type Judge, type Message, type Participant } from '@agorawl/contract';
-import { API_MAX_TURNS, DEFAULT_MAX_TURNS, LIST_LIMIT, type DebateSummary, type ListModelsResponse, type ModelOption } from './types';
+import {
+  API_MAX_TURNS,
+  DEFAULT_MAX_TURNS,
+  LIST_LIMIT,
+  type AccountSummary,
+  type AccountType,
+  type DebateSummary,
+  type ListModelsResponse,
+  type ModelOption,
+} from './types';
 
 /** SNSの件名の上限(文字数) */
 const SUBJECT_MAX = 100;
@@ -16,23 +25,72 @@ export interface DebateDefaults {
 
 const ROLES: DebaterRole[] = ['pro', 'con'];
 
-/** 本文の誤り(400で返す) */
 /** 管理者のグループ名(docs/04-app/README.md「認証」の「管理者」) */
 export const ADMIN_GROUP = 'admin';
+/** デモのアカウントのグループ名(docs/04-app/README.md「アカウントの種類」) */
+export const DEMO_GROUP = 'demo';
 
 /**
- * トークンのクレームの cognito:groups に管理者のグループがあるか。
+ * トークンのクレームの cognito:groups を読む。
  * HTTP API の JWT オーソライザーは、配列のクレームを "[admin other]" の形の文字列で渡すため、配列と文字列の両方を読む
  */
-export function isAdmin(claims: Record<string, unknown> | undefined): boolean {
+function groupsOf(claims: Record<string, unknown> | undefined): string[] {
   const groups = claims?.['cognito:groups'];
-  const list = Array.isArray(groups)
+  return Array.isArray(groups)
     ? groups.map(String)
     : typeof groups === 'string'
       ? groups.replace(/^\[|\]$/g, '').split(/[\s,]+/)
       : [];
-  return list.includes(ADMIN_GROUP);
 }
+
+/** 入っているグループから、アカウントの種類を決める。両方に入っていれば管理者 */
+export function typeOfGroups(groups: string[]): AccountType {
+  if (groups.includes(ADMIN_GROUP)) return 'admin';
+  if (groups.includes(DEMO_GROUP)) return 'demo';
+  return 'general';
+}
+
+/** トークンのクレームから、アカウントの種類を決める */
+export const accountType = (claims: Record<string, unknown> | undefined): AccountType => typeOfGroups(groupsOf(claims));
+
+/** トークンのクレームの cognito:groups に管理者のグループがあるか */
+export const isAdmin = (claims: Record<string, unknown> | undefined): boolean => accountType(claims) === 'admin';
+
+/**
+ * デモのアカウントが作った数を数える行のキーと、行を消す時刻(UNIX秒)。
+ * 1日は日本時間の0時で区切り、行は2日後に消す(docs/04-app/README.md「デモのアカウントが1日に作れる議論」)
+ */
+export function dailyCounter(sub: string, now: Date): { counterKey: string; expiresAt: number } {
+  const jst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
+  const day = jst.toISOString().slice(0, 10);
+  return { counterKey: `${sub}#${day}`, expiresAt: Math.floor(now.getTime() / 1000) + 2 * 24 * 60 * 60 };
+}
+
+/** Cognito の ListUsers の1件のうち、使う部分 */
+export interface CognitoUser {
+  Username?: string;
+  Attributes?: { Name?: string; Value?: string }[];
+  Enabled?: boolean;
+  UserCreateDate?: Date;
+}
+
+/** GET /accounts の一覧を作る。groups はグループ名ごとの、入っているユーザー名(Username)。作った時刻の古い順 */
+export function toAccounts(users: CognitoUser[], groups: Record<string, Set<string>>): AccountSummary[] {
+  return users
+    .map((u) => {
+      const name = u.Username ?? '';
+      const inGroups = Object.keys(groups).filter((g) => groups[g]?.has(name));
+      return {
+        email: u.Attributes?.find((a) => a.Name === 'email')?.Value ?? name,
+        type: typeOfGroups(inGroups),
+        enabled: u.Enabled !== false,
+        createdAt: (u.UserCreateDate ?? new Date(0)).toISOString(),
+      };
+    })
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+/** 本文の誤り(400で返す) */
 
 export class BadRequestError extends Error {
   constructor(

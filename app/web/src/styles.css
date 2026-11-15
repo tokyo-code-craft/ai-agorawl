@@ -2252,3 +2252,19 @@ html {
     height: 180px;
   }
 }
+
+/* アカウントの一覧(docs/04-app/README.md「アカウントの一覧」) */
+.account-table th,
+.account-table td {
+  text-align: left;
+  white-space: nowrap;
+}
+
+.account-table .account-email {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.account-table .account-locked {
+  color: var(--danger);
+}

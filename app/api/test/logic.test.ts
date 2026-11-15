@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Debate, Message } from '@agorawl/contract';
 import {
+  accountType,
   BadRequestError,
   buildDebate,
+  dailyCounter,
+  toAccounts,
   buildStartNotice,
   decodeCursor,
   encodeCursor,
@@ -302,5 +305,54 @@ describe('isAdmin', () => {
   it('グループがなければ管理者ではない', () => {
     expect(isAdmin({ sub: 'user-1' })).toBe(false);
     expect(isAdmin(undefined)).toBe(false);
+  });
+});
+
+describe('accountType(docs/04-app/README.md「アカウントの種類」)', () => {
+  it('admin なら管理者、demo ならデモ、どちらもなければ一般', () => {
+    expect(accountType({ 'cognito:groups': '[admin]' })).toBe('admin');
+    expect(accountType({ 'cognito:groups': '[demo]' })).toBe('demo');
+    expect(accountType({ 'cognito:groups': ['demo'] })).toBe('demo');
+    expect(accountType({ sub: 'u-1' })).toBe('general');
+  });
+
+  it('両方に入っていれば管理者', () => {
+    expect(accountType({ 'cognito:groups': '[demo admin]' })).toBe('admin');
+  });
+});
+
+describe('dailyCounter(docs/04-app/README.md「デモのアカウントが1日に作れる議論」)', () => {
+  it('日本時間の0時で日付が変わる', () => {
+    expect(dailyCounter('u-1', new Date('2026-11-15T14:59:59.000Z')).counterKey).toBe('u-1#2026-11-15');
+    expect(dailyCounter('u-1', new Date('2026-11-15T15:00:00.000Z')).counterKey).toBe('u-1#2026-11-16');
+  });
+
+  it('行は2日後に消す', () => {
+    const now = new Date('2026-11-15T00:00:00.000Z');
+    expect(dailyCounter('u-1', now).expiresAt).toBe(now.getTime() / 1000 + 2 * 24 * 60 * 60);
+  });
+});
+
+describe('toAccounts', () => {
+  it('グループから種類を決め、止めたユーザーは enabled: false、作った時刻の古い順に並べる', () => {
+    const user = (name: string, email: string, created: string, enabled = true) => ({
+      Username: name,
+      Attributes: [{ Name: 'email', Value: email }],
+      Enabled: enabled,
+      UserCreateDate: new Date(created),
+    });
+    const items = toAccounts(
+      [
+        user('u-demo', 'demo@example.com', '2026-11-15T00:00:00.000Z'),
+        user('u-admin', 'dev@example.com', '2026-11-01T00:00:00.000Z'),
+        user('u-general', 'general@example.com', '2026-11-10T00:00:00.000Z', false),
+      ],
+      { admin: new Set(['u-admin']), demo: new Set(['u-demo']) },
+    );
+    expect(items).toEqual([
+      { email: 'dev@example.com', type: 'admin', enabled: true, createdAt: '2026-11-01T00:00:00.000Z' },
+      { email: 'general@example.com', type: 'general', enabled: false, createdAt: '2026-11-10T00:00:00.000Z' },
+      { email: 'demo@example.com', type: 'demo', enabled: true, createdAt: '2026-11-15T00:00:00.000Z' },
+    ]);
   });
 });
