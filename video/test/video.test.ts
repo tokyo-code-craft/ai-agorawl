@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseScript } from '../src/script.ts';
+import { layout, isMouthOpen, EDGE_SEC, FPS, GAP_SEC } from '../src/timeline.ts';
+import { mouthSpans, queryDuration, type AudioQuery } from '../src/voice/voicevox.ts';
+
+const mora = (vowel: string, vowel_length: number, consonant_length: number | null = null) => ({ text: '', vowel, vowel_length, consonant_length });
+
+const query: AudioQuery = {
+  speedScale: 1,
+  prePhonemeLength: 0.1,
+  postPhonemeLength: 0.1,
+  accent_phrases: [
+    // 「カン」+ 間
+    { moras: [mora('a', 0.2, 0.05), mora('N', 0.1)], pause_mora: mora('pau', 0.3) },
+    // 「ス」(無声化した母音)
+    { moras: [mora('U', 0.1, 0.08)], pause_mora: null },
+  ],
+};
+
+test('母音の間だけ口を開け、撥音・間・無声化した母音では閉じる', () => {
+  const spans = mouthSpans(query);
+  assert.equal(spans.length, 1);
+  assert.ok(Math.abs(spans[0][0] - 0.15) < 1e-9);
+  assert.ok(Math.abs(spans[0][1] - 0.35) < 1e-9);
+});
+
+test('音声の長さは、前後の無音と間を含む', () => {
+  assert.ok(Math.abs(queryDuration(query) - 1.03) < 1e-9);
+  assert.ok(Math.abs(queryDuration({ ...query, speedScale: 2 }) - 0.515) < 1e-9);
+});
+
+test('セリフを、前の間とセリフの間を空けて並べる', () => {
+  const voice = (duration: number) => ({ file: 'x.wav', duration, mouth: [[0, 0.5]] as [number, number][] });
+  const lines = [
+    { speaker: 'zundamon' as const, text: 'a' },
+    { speaker: 'metan' as const, text: 'b' },
+  ];
+  const r = layout(lines, [voice(1), voice(2)]);
+  assert.equal(r.lines[0].from, EDGE_SEC * FPS);
+  assert.equal(r.lines[0].frames, FPS);
+  assert.equal(r.lines[1].from, EDGE_SEC * FPS + FPS + GAP_SEC * FPS);
+  assert.equal(r.totalFrames, r.lines[1].from + 2 * FPS + EDGE_SEC * FPS);
+  assert.equal(isMouthOpen(r.lines[0].voice, 0.2), true);
+  assert.equal(isMouthOpen(r.lines[0].voice, 0.6), false);
+});
+
+test('台本の話し手と表情を確かめる', () => {
+  assert.throws(() => parseScript('{"title":"t","lines":[]}'), /1行以上/);
+  assert.throws(() => parseScript('{"title":"t","lines":[{"speaker":"x","text":"a"}]}'), /話し手 x/);
+  assert.throws(() => parseScript('{"title":"t","lines":[{"speaker":"zundamon","text":"a","expression":"angry"}]}'), /表情 angry/);
+  assert.equal(parseScript('{"title":"t","lines":[{"speaker":"metan","text":"a"}]}').lines.length, 1);
+  assert.throws(() => parseScript('{"title":"t","bgm":{},"lines":[{"speaker":"metan","text":"a"}]}'), /file/);
+  assert.throws(() => parseScript('{"title":"t","bgm":{"file":"a.mp3","volume":2},"lines":[{"speaker":"metan","text":"a"}]}'), /volume/);
+});
