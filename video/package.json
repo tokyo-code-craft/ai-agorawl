@@ -8,7 +8,8 @@
     "make": "tsx src/make.ts",
     "studio": "remotion studio src/remotion/index.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node --import tsx --test test/*.test.ts"
+    "test": "node --import tsx --test test/*.test.ts",
+    "record": "tsx src/record/cli.ts"
   },
   "dependencies": {
     "@remotion/bundler": "^4.0.543",
@@ -24,6 +25,7 @@
     "@types/node": "^26.6.6",
     "@types/pngjs": "^6.0.5",
     "@types/react": "^19.3.0",
+    "playwright": "^1.65.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }

@@ -49,6 +49,24 @@ npm run make -- scripts/sample.json   # → out/sample-001.mp4(作るたびに -
 - 音声は `public/voice/` に残し、同じ話し手・同じ読みのセリフは作り直さない。
 - 映像を見ながら直すときは `npm run studio`(Remotion Studio。台本は渡らないので、見た目の確認用)。
 
+## 画面を録る
+
+AI言い合いバトルの本番の画面を Playwright で操作し、場面ごとに録る(動画は `public/screens/<場面>.mp4`、写真は `public/screens/<場面>.png`)。
+
+```sh
+npx playwright install chromium        # 初回だけ
+export AGORAWL_WEB_URL=https://<本番の画面の URL>
+export AGORAWL_USER=<メールアドレス> AGORAWL_PASSWORD=<パスワード>   # コミットしない
+npm run record -- list                 # 場面の一覧
+npm run record -- cover login          # 場面を指定して録る
+npm run record -- all                  # 費用のかからない場面を全部録る
+npm run record -- create --cost        # 議論を本当に作って録る(Bedrock の費用がかかる。作った議論の ID は record.json に入る)
+```
+
+- 場面と操作は `src/record/scenes.ts` に書く。
+- ログインした状態(トークン)は `out/auth-state.json` に残す(コミットしない)。ログインし直すときは消す。
+- 台本の行の `screen` に場面を書くと、その画面を大きく出し、2人を左右の下に小さく出す(例: `"screen": { "id": "login" }`。`null` で消す)。
+
 ## 表情を足す
 
 1. `npm run psd -- tree zundamon` でレイヤーの木を見る。

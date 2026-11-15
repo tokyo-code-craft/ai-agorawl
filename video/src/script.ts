@@ -10,6 +10,20 @@ export interface ScriptLine {
   reading?: string;
   /** 表情。省くと normal */
   expression?: string;
+  /** 出す画面の映像。省くと前の行の画面を続ける。null で画面を消す */
+  screen?: ScreenRef | null;
+}
+
+/** 画面の映像の指定(docs/06-explainer-video/README.md「画面の映像」の「台本での指定」) */
+export interface ScreenRef {
+  /** 場面の ID(public/screens/<ID>.mp4 か .png) */
+  id: string;
+  /** 動画の場面: 再生を始める位置(秒)。省くと、前の行から続けて同じ場面を出すときは続きから、そうでなければ最初から */
+  start?: number;
+  /** 写真の場面: 最後に何倍まで拡大するか。省くと 1.06 */
+  zoom?: number;
+  /** 写真の場面: 寄せる場所(画面の幅と高さに対する割合)。省くと真ん中 [0.5, 0.5] */
+  focus?: [number, number];
 }
 
 export interface Bgm {
@@ -49,6 +63,15 @@ export function parseScript(json: string): Script {
     const c = CHARACTERS[l.speaker];
     if (!c) throw new Error(`${i + 1}行目: 話し手 ${l.speaker} がいない`);
     if (!l.text) throw new Error(`${i + 1}行目: text が空`);
+    if (l.screen) {
+      const sc = l.screen;
+      if (typeof sc.id !== 'string' || !sc.id) throw new Error(`${i + 1}行目: screen には id が要る`);
+      if (sc.start !== undefined && !(typeof sc.start === 'number' && sc.start >= 0)) throw new Error(`${i + 1}行目: screen の start は0以上の秒`);
+      if (sc.zoom !== undefined && !(typeof sc.zoom === 'number' && sc.zoom >= 1)) throw new Error(`${i + 1}行目: screen の zoom は1以上`);
+      if (sc.focus !== undefined && !(Array.isArray(sc.focus) && sc.focus.length === 2 && sc.focus.every((v) => typeof v === 'number' && v >= 0 && v <= 1))) {
+        throw new Error(`${i + 1}行目: screen の focus は [0〜1, 0〜1]`);
+      }
+    }
     if (l.expression && !c.expressions[l.expression]) {
       throw new Error(`${i + 1}行目: ${c.name}に表情 ${l.expression} がない(${Object.keys(c.expressions).join('、')})`);
     }
