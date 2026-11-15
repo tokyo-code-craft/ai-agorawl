@@ -89,6 +89,8 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
   | `tools` | 開発用CLI、開発の補助(`tools/`、`.github/` のPRの自動レビューなど) |
   | `video` | 解説動画(`video/`、`docs/06-explainer-video`) |
 
+- 不具合を表すラベルは `bug`(GitHub に最初からあるもの)。領域のラベルと一緒に付ける。機能の追加などには、種類のラベルは付けない。
+
 - Issueを閉じたら(PRのマージで閉じた場合も、PRなしで閉じた場合も)、そのIssueまでの開発の経緯を、Issue #6(開発の経緯。解説動画のネタ帳)にコメントで書き足す。書き方と目次の更新は、#6 の本文に従う。前回までに書き漏らした分があれば、あわせて書く。
 
 ## コマンド(リポジトリのルートで実行)
