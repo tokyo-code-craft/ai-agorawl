@@ -76,6 +76,7 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
   |---|---|
   | #38 | 画面を作り、議論の一連の流れ(ログイン → 作成 → リアルタイム表示 → 判定と作戦メモ)を完成させる |
   | #43 | 議論エンジンを改良する(#38 の後のバージョンアップ)。子の Issue がすべて閉じたら閉じる |
+  | #83 | このシステムの解説動画を作る(台本・音声・映像を自動で作り、最初の1本の mp4 を作る) |
 
 - 領域のラベル:
 
@@ -86,6 +87,7 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
   | `infra` | CDK、AWSの構成(`infra/`、`docs/01-architecture`) |
   | `docs` | 仕様や文書の整理そのもの(どの領域にも当てはまらないとき) |
   | `tools` | 開発用CLI、開発の補助(`tools/`、`.github/` のPRの自動レビューなど) |
+  | `video` | 解説動画(`video/`、`docs/06-explainer-video`) |
 
 - Issueを閉じたら(PRのマージで閉じた場合も、PRなしで閉じた場合も)、そのIssueまでの開発の経緯を、Issue #6(開発の経緯。解説動画のネタ帳)にコメントで書き足す。書き方と目次の更新は、#6 の本文に従う。前回までに書き漏らした分があれば、あわせて書く。
 
