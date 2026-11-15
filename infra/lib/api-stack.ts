@@ -69,7 +69,7 @@ export class ApiStack extends Stack {
       corsPreflight: {
         allowOrigins: [DEV_WEB_ORIGIN, props.hosting.webOrigin],
         allowHeaders: ['Authorization', 'Content-Type'],
-        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST, CorsHttpMethod.DELETE],
+        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST, CorsHttpMethod.PATCH, CorsHttpMethod.DELETE],
         maxAge: Duration.hours(1),
       },
     });
@@ -78,6 +78,7 @@ export class ApiStack extends Stack {
       [HttpMethod.POST, '/debates'],
       [HttpMethod.GET, '/debates'],
       [HttpMethod.GET, '/debates/{debateId}'],
+      [HttpMethod.PATCH, '/debates/{debateId}'],
       [HttpMethod.DELETE, '/debates/{debateId}'],
       [HttpMethod.GET, '/models'],
     ];

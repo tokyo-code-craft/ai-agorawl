@@ -28,10 +28,12 @@ export interface Api {
   listModels(): Promise<ListModelsResponse>;
   /** 議論を消す(管理者だけ) */
   deleteDebate(debateId: string): Promise<void>;
+  /** 管理者だけ。一般のユーザーに隠すか(docs/04-app/README.md「議論を隠す」) */
+  setHidden(debateId: string, hidden: boolean): Promise<void>;
 }
 
 export function createApi(apiUrl: string, auth: Auth): Api {
-  const call = async <T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> => {
+  const call = async <T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> => {
     const token = await auth.accessToken();
     const res = await fetch(`${apiUrl.replace(/\/$/, '')}${path}`, {
       method,
@@ -55,6 +57,9 @@ export function createApi(apiUrl: string, auth: Auth): Api {
     listModels: () => call('GET', '/models'),
     deleteDebate: async (debateId) => {
       await call('DELETE', `/debates/${encodeURIComponent(debateId)}`);
+    },
+    setHidden: async (debateId, hidden) => {
+      await call('PATCH', `/debates/${encodeURIComponent(debateId)}`, { hidden });
     },
   };
 }

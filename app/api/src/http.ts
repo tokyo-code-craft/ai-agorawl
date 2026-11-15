@@ -16,6 +16,7 @@ import { INDEX_NAMES, LIST_KEY, type Debate, type EngineStartInput, type Message
 import {
   BadRequestError,
   buildDebate,
+  canSee,
   buildStartNotice,
   decodeCursor,
   encodeCursor,
@@ -23,6 +24,7 @@ import {
   parseDefaults,
   listModels,
   parseLimit,
+  parseUpdate,
   toSummary,
   visibleMessages,
   withoutListKey,
@@ -80,6 +82,8 @@ export async function handler(event: HttpEvent): Promise<HttpResult> {
         return await getDebate(event);
       case 'DELETE /debates/{debateId}':
         return await deleteDebate(event);
+      case 'PATCH /debates/{debateId}':
+        return await updateDebate(event);
       case 'GET /models':
         return json(200, listModels(DEFAULTS));
       default:
@@ -145,26 +149,67 @@ async function createDebate(event: HttpEvent): Promise<HttpResult> {
   return json(201, { debateId: debate.debateId } satisfies CreateDebateResponse);
 }
 
+/** 一般のユーザーの一覧で、隠した議論を除いて limit 件を集めるために読む回数の上限 */
+const LIST_PAGES_MAX = 10;
+
 async function listDebates(event: HttpEvent): Promise<HttpResult> {
   const q = event.queryStringParameters ?? {};
   const limit = parseLimit(q.limit);
-  const res = await ddb.send(
-    new QueryCommand({
-      TableName: DEBATES_TABLE,
-      IndexName: INDEX_NAMES.debatesByCreatedAt,
-      KeyConditionExpression: 'listKey = :all',
-      ExpressionAttributeValues: { ':all': LIST_KEY },
-      ScanIndexForward: false,
-      Limit: limit,
-      ExclusiveStartKey: decodeCursor(q.cursor),
-    }),
-  );
-  const nextCursor = encodeCursor(res.LastEvaluatedKey);
+  const admin = isAdmin(event.requestContext.authorizer?.jwt?.claims);
+  // 一般のユーザーには隠した議論を返さない。除いた分を埋めるため、limit 件たまるまで続きを読む
+  const items: Debate[] = [];
+  let startKey = decodeCursor(q.cursor);
+  let lastKey: Record<string, unknown> | undefined;
+  for (let page = 0; page < LIST_PAGES_MAX; page++) {
+    const res = await ddb.send(
+      new QueryCommand({
+        TableName: DEBATES_TABLE,
+        IndexName: INDEX_NAMES.debatesByCreatedAt,
+        KeyConditionExpression: 'listKey = :all',
+        ExpressionAttributeValues: { ':all': LIST_KEY },
+        ScanIndexForward: false,
+        Limit: limit - items.length,
+        ExclusiveStartKey: startKey,
+      }),
+    );
+    items.push(...((res.Items ?? []) as Debate[]).filter((d) => canSee(d, admin)));
+    lastKey = res.LastEvaluatedKey;
+    if (!lastKey || items.length >= limit) break;
+    startKey = lastKey;
+  }
+  const nextCursor = encodeCursor(lastKey);
   const body: ListDebatesResponse = {
-    items: ((res.Items ?? []) as Debate[]).map(toSummary),
+    items: items.map(toSummary),
     ...(nextCursor ? { nextCursor } : {}),
   };
   return json(200, body);
+}
+
+/** 管理者が、議論を一般のユーザーに見せるか隠すかを切り替える(docs/04-app/README.md「PATCH /debates/{debateId}」) */
+async function updateDebate(event: HttpEvent): Promise<HttpResult> {
+  const claims = event.requestContext.authorizer?.jwt?.claims;
+  if (!isAdmin(claims)) return error(403, '議論を隠せるのは管理者だけです');
+  const debateId = event.pathParameters?.debateId ?? '';
+  const body = event.isBase64Encoded && event.body ? Buffer.from(event.body, 'base64').toString('utf8') : event.body;
+  const { hidden } = parseUpdate(body);
+  try {
+    await ddb.send(
+      new UpdateCommand({
+        TableName: DEBATES_TABLE,
+        Key: { debateId },
+        // 見せるときは属性を消す(属性のない議論は見せる。docs/02-data-model/README.md)。hidden は DynamoDB の予約語のため名前で置き換える
+        UpdateExpression: hidden ? 'SET #hidden = :t' : 'REMOVE #hidden',
+        ConditionExpression: 'attribute_exists(debateId)',
+        ExpressionAttributeNames: { '#hidden': 'hidden' },
+        ...(hidden ? { ExpressionAttributeValues: { ':t': true } } : {}),
+      }),
+    );
+  } catch (err) {
+    if (err instanceof ConditionalCheckFailedException) return error(404, '議論が見つかりません');
+    throw err;
+  }
+  console.log(JSON.stringify({ updated: debateId, hidden, by: claims?.sub }));
+  return { statusCode: 204, headers: {}, body: '' };
 }
 
 /** 1回の BatchWriteItem で消せる件数の上限(DynamoDB の決まり) */
@@ -236,7 +281,8 @@ async function getDebate(event: HttpEvent): Promise<HttpResult> {
   const debateId = event.pathParameters?.debateId ?? '';
   const res = await ddb.send(new GetCommand({ TableName: DEBATES_TABLE, Key: { debateId } }));
   const debate = res.Item as Debate | undefined;
-  if (!debate) return error(404, '議論が見つかりません');
+  // 隠した議論は、一般のユーザーには、ない場合と同じに見せる(docs/04-app/README.md「議論を隠す」)
+  if (!debate || !canSee(debate, isAdmin(event.requestContext.authorizer?.jwt?.claims))) return error(404, '議論が見つかりません');
 
   const messages: Message[] = [];
   let startKey: Record<string, unknown> | undefined;

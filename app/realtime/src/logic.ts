@@ -55,3 +55,11 @@ export function toBroadcast(item: Record<string, unknown>): { debateId: string; 
   const { listKey: _listKey, ...debate } = item as unknown as Debate;
   return { debateId: item.debateId, payload: { type: 'debate', debate } };
 }
+
+/** 管理者のグループ(Cognito)。docs/04-app/README.md「認証」の「管理者」 */
+export const ADMIN_GROUP = 'admin';
+
+/** アクセストークンの cognito:groups から、オーソライザーの context に入れる値(文字列しか入れられない)を作る */
+export function adminContext(groups: unknown): 'true' | 'false' {
+  return Array.isArray(groups) && groups.map(String).includes(ADMIN_GROUP) ? 'true' : 'false';
+}

@@ -58,6 +58,8 @@ export interface Debate {
   endReason?: EndReason;
   /** 投了した側。投了で終わったときのみ */
   concededBy?: DebaterRole;
+  /** 管理者が一般のユーザーに隠した議論だけ true。持たない議論は見せる(docs/04-app/README.md「議論を隠す」) */
+  hidden?: boolean;
 }
 
 /** 採点の基準 */
