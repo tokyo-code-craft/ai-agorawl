@@ -5,15 +5,13 @@
 //   npm run record -- all                費用のかからない場面を全部録る
 //   npm run record -- create --cost      費用のかかる場面(議論を本当に作る)を録る
 // 環境変数: AGORAWL_WEB_URL(本番の画面の URL)、AGORAWL_USER、AGORAWL_PASSWORD(ログイン。コミットしない)
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { chromium, type Browser, type BrowserContextOptions } from 'playwright';
-import { SCENES, type Scene, type SceneContext } from './scenes.ts';
+import { SCENES, waitForList, type Scene, type SceneContext } from './scenes.ts';
 import { Screencast } from './screencast.ts';
 
 const OUT = 'public/screens';
 const RECORD_JSON = 'record.json';
-/** ログインした状態(トークンを含む。out/ に置き、コミットしない) */
-const AUTH_STATE = 'out/auth-state.json';
 /** 画面の大きさ(1280×720 の表示を、1.5倍の細かさで録る) */
 const VIEWPORT = { width: 1280, height: 720 };
 const SCALE = 1.5;
@@ -37,6 +35,8 @@ const env = (name: string) => {
   if (!v) throw new Error(`環境変数 ${name} がない(video/README.md「画面を録る」)`);
   return v;
 };
+/** ログインした状態(トークンを含む。out/ に置き、コミットしない)。場面ごとにアカウントを変えるので、アカウントごとに分ける */
+const AUTH_STATE = `out/auth-state-${env('AGORAWL_USER').replace(/[^A-Za-z0-9.-]/g, '_')}.json`;
 const record: RecordJson = existsSync(RECORD_JSON) ? JSON.parse(readFileSync(RECORD_JSON, 'utf-8')) : {};
 const ctx: SceneContext = {
   webUrl: env('AGORAWL_WEB_URL').replace(/\/$/, ''),
@@ -77,7 +77,8 @@ try {
 
 /** ログインした状態を作る(画面からログインし、localStorage のトークンを残す) */
 async function ensureLoggedIn(browser: Browser) {
-  if (existsSync(AUTH_STATE)) return;
+  // トークンは1時間で切れるため、50分より古い状態は作り直す
+  if (existsSync(AUTH_STATE) && Date.now() - statSync(AUTH_STATE).mtimeMs < 50 * 60 * 1000) return;
   const context = await browser.newContext({ viewport: VIEWPORT });
   const page = await context.newPage();
   await page.goto(`${ctx.webUrl}/`);
@@ -87,7 +88,7 @@ async function ensureLoggedIn(browser: Browser) {
   await page.locator('input[name="password"]:visible').fill(ctx.password);
   await page.locator('input[name="signInSubmitButton"]:visible').click();
   await page.waitForURL((u) => u.href.startsWith(ctx.webUrl), { timeout: 15000 });
-  await page.waitForSelector('.debate-card');
+  await waitForList(page);
   mkdirSync('out', { recursive: true });
   await context.storageState({ path: AUTH_STATE });
   await context.close();
@@ -104,6 +105,7 @@ async function recordScene(browser: Browser, s: Scene) {
   const page = await context.newPage();
   const cast = s.kind === 'video' ? new Screencast(page, `out/record-tmp-${s.id}`) : null;
   try {
+    await s.setup?.(page, ctx);
     await cast?.start();
     await s.run(page, ctx);
     if (cast) {

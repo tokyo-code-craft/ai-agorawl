@@ -25,6 +25,8 @@ export interface Scene {
   needsDebate?: boolean;
   /** Bedrock の費用がかかるか(--cost を付けたときだけ録る) */
   costs?: boolean;
+  /** 録り始める前の準備(前の場面で終えた状態にする。録らない) */
+  setup?(page: Page, ctx: SceneContext): Promise<void>;
   run(page: Page, ctx: SceneContext): Promise<void>;
 }
 
@@ -46,17 +48,76 @@ async function scrollTo(page: Page, selector: string, offset = 80) {
   await page.waitForTimeout(500);
 }
 
-const THEME = 'どっちが美味しい!';
+/** 一覧を読み終えるまで待つ(議論のカードか、「まだ議論がありません。」が出るまで) */
+export async function waitForList(page: Page) {
+  await page.locator('.debate-card, p.muted:has-text("まだ議論がありません")').first().waitFor({ timeout: 15000 });
+}
+
+const THEME = 'きのこの山とたけのこの里はどっちが美味い?';
 const PRO = 'きのこの山';
 const CON = 'たけのこの里';
 
-async function fillNewDebate(page: Page) {
+/** 前の場面で入れ終えた状態から始める(打たずに、すぐに入れる) */
+async function fillNewDebateAtOnce(page: Page, { positions }: { positions: boolean }) {
   await page.waitForSelector('input[placeholder^="例: 虎と熊"]');
-  await page.waitForTimeout(800);
-  await typeSlowly(page, 'input[placeholder^="例: 虎と熊"]', THEME);
-  await typeSlowly(page, 'input[placeholder="例: 虎派"]', PRO);
-  await typeSlowly(page, 'input[placeholder="例: 熊派"]', CON);
-  await page.waitForTimeout(600);
+  await page.locator('input[placeholder^="例: 虎と熊"]').fill(THEME);
+  if (positions) {
+    await page.locator('input[placeholder="例: 虎派"]').fill(PRO);
+    await page.locator('input[placeholder="例: 熊派"]').fill(CON);
+  }
+  await page.locator('input[placeholder^="例: 虎と熊"]').blur();
+}
+
+/** 先攻の AI を選ぶ窓を開く */
+async function openProPicker(page: Page) {
+  await openPicker(page, '先攻');
+}
+
+/** 先攻か後攻の AI を選ぶ窓を開く */
+async function openPicker(page: Page, side: '先攻' | '後攻') {
+  await page.getByRole('button', { name: `${side}のAIを選ぶ` }).click();
+  await page.waitForSelector('.picker-card');
+}
+
+const PRO_MODEL = 'Mistral Large 3';
+const CON_MODEL = 'Claude Opus 4.6';
+
+/** 選ぶ窓の中の、名前で探したカード(名前の後ろに星が付くので、先頭で合わせる) */
+const pickerCard = (page: Page, name: string) =>
+  page.locator('.picker-card', { has: page.locator('.picker-name', { hasText: new RegExp(`^${name.replace(/\./g, '\\.')}`) }) });
+
+/** 選ぶ窓を開き、すぐに選んで閉じる(準備用。動きは要らない) */
+async function selectAtOnce(page: Page, side: '先攻' | '後攻', name: string) {
+  await openPicker(page, side);
+  await pickerCard(page, name).getByRole('button', { name: 'このAIにする' }).click();
+  await page.locator('.picker').waitFor({ state: 'detached' });
+}
+
+/** 作成の画面を開き、テーマ・立場・先攻と後攻の AI を入れ終えた状態にする(準備用) */
+async function prepareForm(page: Page, webUrl: string, { con }: { con: boolean }) {
+  await page.goto(`${webUrl}/new`);
+  await fillNewDebateAtOnce(page, { positions: true });
+  await page.waitForSelector('.model-slot.pro button:not([disabled])');
+  await selectAtOnce(page, '先攻', PRO_MODEL);
+  if (con) await selectAtOnce(page, '後攻', CON_MODEL);
+  await waitForImages(page);
+}
+
+/** 画面の画像(立ち絵など)を読み終えるまで待つ(準備用。読み込み途中の絵を録らない) */
+async function waitForImages(page: Page) {
+  await page.waitForFunction(() => [...document.querySelectorAll('img')].every((i) => i.complete));
+}
+
+/** 要素が画面の真ん中に来るまで、なめらかにスクロールする */
+async function scrollIntoCenter(page: Page, selector: string, ms = 2000) {
+  await page.locator(selector).first().evaluate((el) => el.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  await page.waitForTimeout(ms);
+}
+
+/** 要素が画面の真ん中に来るまで、すぐにスクロールする(準備用) */
+async function jumpIntoCenter(page: Page, selector: string) {
+  await page.locator(selector).first().evaluate((el) => el.scrollIntoView({ behavior: 'instant', block: 'center' }));
+  await page.waitForTimeout(300);
 }
 
 export const SCENES: Scene[] = [
@@ -75,9 +136,13 @@ export const SCENES: Scene[] = [
     kind: 'video',
     title: '表紙の「ログイン」→ メールアドレスとパスワードを入れる → 一覧',
     loggedIn: false,
-    async run(page, { webUrl, user, password }) {
+    // 表紙の題が出る動きは cover で見せたので、出し終えてから録る
+    async setup(page, { webUrl }) {
       await page.goto(`${webUrl}/`);
-      await page.waitForTimeout(2500);
+      await page.waitForTimeout(4000);
+    },
+    async run(page, { webUrl, user, password }) {
+      await page.waitForTimeout(1000);
       await page.getByRole('button', { name: 'ログイン' }).click();
       await page.waitForURL((u) => !u.href.startsWith(webUrl), { timeout: 15000 });
       await page.waitForTimeout(800);
@@ -86,56 +151,188 @@ export const SCENES: Scene[] = [
       await page.waitForTimeout(500);
       await page.locator('input[name="signInSubmitButton"]:visible').click();
       await page.waitForURL((u) => u.href.startsWith(webUrl), { timeout: 15000 });
-      await page.waitForSelector('.debate-card');
+      await waitForList(page);
       await page.waitForTimeout(2500);
     },
   },
   {
     id: 'list',
     kind: 'video',
-    title: '議論の一覧(少しスクロール)',
+    title: '議論の一覧(議論があれば少しスクロール)',
     loggedIn: true,
-    async run(page, { webUrl }) {
+    async setup(page, { webUrl }) {
       await page.goto(`${webUrl}/`);
-      await page.waitForSelector('.debate-card');
+      await waitForList(page);
+    },
+    async run(page) {
       await page.waitForTimeout(1500);
-      await scrollSmoothly(page, 500, 2500);
+      if ((await page.locator('.debate-card').count()) > 0) await scrollSmoothly(page, 500, 2500);
       await page.waitForTimeout(1500);
     },
   },
   {
     id: 'new-form',
     kind: 'video',
-    title: '作成の画面: テーマと立場を入れ、先攻の AI を選ぶ窓を開いて閉じる(作らない)',
+    title: '一覧の「議論を始める」を押し、何も入れていない作成の画面を出す',
     loggedIn: true,
-    async run(page, { webUrl }) {
+    async setup(page, { webUrl }) {
+      await page.goto(`${webUrl}/`);
+      await waitForList(page);
+    },
+    async run(page) {
+      await page.waitForTimeout(1200);
+      await page.getByRole('link', { name: '議論を始める' }).click();
+      await page.waitForSelector('input[placeholder^="例: 虎と熊"]');
+      await page.waitForTimeout(3000);
+    },
+  },
+  {
+    id: 'enter-theme',
+    kind: 'video',
+    title: '作成の画面で、テーマだけを入れる(作らない)',
+    loggedIn: true,
+    async setup(page, { webUrl }) {
       await page.goto(`${webUrl}/new`);
-      await fillNewDebate(page);
-      await page.getByRole('button', { name: '先攻のAIを選ぶ' }).click();
+      await page.waitForSelector('input[placeholder^="例: 虎と熊"]');
+    },
+    async run(page) {
+      await page.waitForTimeout(1000);
+      await typeSlowly(page, 'input[placeholder^="例: 虎と熊"]', THEME);
+      await page.waitForTimeout(2000);
+    },
+  },
+  {
+    id: 'enter-positions',
+    kind: 'video',
+    title: '作成の画面: テーマを入れた状態から、先攻と後攻の立場を入れる(作らない)',
+    loggedIn: true,
+    async setup(page, { webUrl }) {
+      await page.goto(`${webUrl}/new`);
+      await fillNewDebateAtOnce(page, { positions: false });
+    },
+    async run(page) {
+      await page.waitForTimeout(1000);
+      await typeSlowly(page, 'input[placeholder="例: 虎派"]', PRO);
+      await page.waitForTimeout(300);
+      await typeSlowly(page, 'input[placeholder="例: 熊派"]', CON);
+      await page.waitForTimeout(2000);
+    },
+  },
+  {
+    id: 'pick-ai',
+    kind: 'video',
+    title: '作成の画面: 先攻の AI を選ぶ窓を開き、選べる AI をゆっくり見せる(閉じない。作らない)',
+    loggedIn: true,
+    async setup(page, { webUrl }) {
+      await page.goto(`${webUrl}/new`);
+      await fillNewDebateAtOnce(page, { positions: true });
+      await waitForImages(page);
+    },
+    async run(page) {
+      await page.waitForTimeout(1200);
+      await openProPicker(page);
       await page.waitForTimeout(2500);
-      await scrollSmoothly(page, 400, 2000);
+      await scrollSmoothly(page, 700, 4000);
+      await page.waitForTimeout(2000);
+    },
+  },
+  {
+    id: 'pick-mistral',
+    kind: 'video',
+    title: '作成の画面: 先攻の AI を選ぶ窓で Mistral Large 3 を選び、先攻の欄に立ち絵が出る(作らない)',
+    loggedIn: true,
+    // 窓を開いてスクロールする動きは pick-ai で見せたので、その終わりの状態から録る
+    async setup(page, { webUrl }) {
+      await page.goto(`${webUrl}/new`);
+      await fillNewDebateAtOnce(page, { positions: true });
+      await openProPicker(page);
+      await page.waitForTimeout(2500);
+      await page.mouse.wheel(0, 700);
+      await page.waitForTimeout(1000);
+      await waitForImages(page);
+    },
+    async run(page) {
+      await page.waitForTimeout(800);
+      const card = page.locator('.picker-card', { has: page.locator('.picker-name', { hasText: 'Mistral Large 3' }) });
+      await card.evaluate((el) => el.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+      await page.waitForTimeout(2500);
+      await card.getByRole('button', { name: 'このAIにする' }).click();
+      await page.waitForTimeout(4000);
+    },
+  },
+  {
+    id: 'pick-opus',
+    kind: 'video',
+    title: '作成の画面: 後攻の AI を選ぶ窓で Claude Opus 4.6 を選び、先攻と後攻の欄を見せる(作らない)',
+    loggedIn: true,
+    async setup(page, { webUrl }) {
+      await prepareForm(page, webUrl, { con: false });
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    },
+    async run(page) {
+      await page.waitForTimeout(800);
+      await openPicker(page, '後攻');
+      await page.waitForTimeout(800);
+      const card = pickerCard(page, CON_MODEL);
+      await card.evaluate((el) => el.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+      await page.waitForTimeout(3000);
+      await card.getByRole('button', { name: 'このAIにする' }).click();
       await page.waitForTimeout(1500);
-      await page.locator('.picker-close').click();
+      await scrollIntoCenter(page, '.model-slot.pro', 2500);
       await page.waitForTimeout(1500);
+    },
+  },
+  {
+    id: 'judge',
+    kind: 'video',
+    title: '作成の画面: 審判の欄までスクロールする(作らない)',
+    loggedIn: true,
+    async setup(page, { webUrl }) {
+      await prepareForm(page, webUrl, { con: true });
+      await jumpIntoCenter(page, '.model-slot.pro');
+    },
+    async run(page) {
+      await page.waitForTimeout(800);
+      await scrollIntoCenter(page, '.model-slot.judge', 2500);
+      await page.waitForTimeout(2000);
+    },
+  },
+  {
+    id: 'turns',
+    kind: 'video',
+    title: '作成の画面: ターン数の欄までスクロールする(作らない)',
+    loggedIn: true,
+    async setup(page, { webUrl }) {
+      await prepareForm(page, webUrl, { con: true });
+      await jumpIntoCenter(page, '.model-slot.judge');
+    },
+    async run(page) {
+      await page.waitForTimeout(800);
+      await scrollIntoCenter(page, 'form select', 2000);
+      await page.locator('form select').focus();
+      await page.waitForTimeout(2500);
     },
   },
   {
     id: 'create',
     kind: 'video',
-    title: '議論を本当に作る: 入力 → 議論を始める → カットイン → 発言が届く(Bedrock の費用がかかる)',
+    title: '議論を本当に作る: 「議論を始める」を押す → カットインの「CLICK TO START」が出るまで(Bedrock の費用がかかる)',
     loggedIn: true,
     costs: true,
+    async setup(page, { webUrl }) {
+      await prepareForm(page, webUrl, { con: true });
+      await jumpIntoCenter(page, 'form select');
+    },
     async run(page, ctx) {
-      await page.goto(`${ctx.webUrl}/new`);
-      await fillNewDebate(page);
-      await page.getByRole('button', { name: '議論を始める' }).click();
+      await page.waitForTimeout(800);
+      await scrollIntoCenter(page, 'form button[type="submit"]', 1500);
+      await page.waitForTimeout(800);
+      await page.locator('form button[type="submit"]').click();
       await page.waitForURL(/\/debates\//, { timeout: 30000 });
       ctx.saveDebateId(decodeURIComponent(page.url().split('/debates/')[1].split(/[?#]/)[0]));
-      await page.waitForTimeout(3500);
-      await page.getByRole('button', { name: '議論を見る' }).click();
-      // 発言が3つ届くまで(長くても4分)録る
-      await page.waitForFunction(() => document.querySelectorAll('ol.speeches > li').length >= 3, null, { timeout: 240000 }).catch(() => {});
-      await page.waitForTimeout(3000);
+      // カットインの「CLICK TO START」が出たら、押さずに少し映して終える(カットインの後は別に録る)
+      await page.locator('.cutin-start').waitFor({ timeout: 30000 });
+      await page.waitForTimeout(6000);
     },
   },
   {

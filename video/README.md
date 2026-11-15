@@ -56,7 +56,7 @@ AI言い合いバトルの本番の画面を Playwright で操作し、場面ご
 ```sh
 npx playwright install chromium        # 初回だけ
 export AGORAWL_WEB_URL=https://<本番の画面の URL>
-export AGORAWL_USER=<メールアドレス> AGORAWL_PASSWORD=<パスワード>   # コミットしない
+export AGORAWL_USER=<メールアドレス> AGORAWL_PASSWORD=<パスワード>   # デモのアカウント(tmp/cognito-demo-user.env)。コミットしない。録る前に、管理者がすべての議論を隠す
 npm run record -- list                 # 場面の一覧
 npm run record -- cover login          # 場面を指定して録る
 npm run record -- all                  # 費用のかからない場面を全部録る
