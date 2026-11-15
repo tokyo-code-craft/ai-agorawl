@@ -12,7 +12,7 @@ interface WebSocketEvent {
     connectionId: string;
     domainName: string;
     stage: string;
-    authorizer?: { sub?: string; principalId?: string };
+    authorizer?: { sub?: string; principalId?: string; admin?: string | boolean };
   };
 }
 
@@ -61,8 +61,10 @@ async function subscribe(event: WebSocketEvent) {
     await send(event, { type: 'error', message: err.message });
     return OK;
   }
-  const debate = await ddb.send(new GetCommand({ TableName: DEBATES_TABLE, Key: { debateId }, ProjectionExpression: 'debateId' }));
-  if (!debate.Item) {
+  const debate = await ddb.send(new GetCommand({ TableName: DEBATES_TABLE, Key: { debateId }, ProjectionExpression: 'debateId, #hidden', ExpressionAttributeNames: { '#hidden': 'hidden' } }));
+  // 隠した議論は、管理者でなければ、ない場合と同じに扱う(docs/04-app/README.md「議論を隠す」)
+  const admin = String(event.requestContext.authorizer?.admin) === 'true';
+  if (!debate.Item || (debate.Item.hidden && !admin)) {
     await send(event, { type: 'error', message: '議論が見つかりません' });
     return OK;
   }

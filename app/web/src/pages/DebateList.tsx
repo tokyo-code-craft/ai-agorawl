@@ -10,7 +10,7 @@ import { formatDateTime, isAdminProfile, participantModel, positionsOf, statusLa
 export function DebateList() {
   const { api, auth } = useServices();
   const [items, setItems] = useState<DebateSummary[]>([]);
-  // 管理者には、終わった議論のカードに「削除」を出す(docs/04-app/README.md「議論を消す」)
+  // 管理者には、カードに「隠す」「見せる」と、終わった議論の「削除」を出す(docs/04-app/README.md「議論を隠す」「議論を消す」)
   const [admin, setAdmin] = useState(false);
   useEffect(() => {
     void auth.getUser().then((u) => setAdmin(isAdminProfile(u?.profile)));
@@ -20,6 +20,17 @@ export function DebateList() {
     try {
       await api.deleteDebate(d.debateId);
       setItems((cur) => cur.filter((c) => c.debateId !== d.debateId));
+      setError(null);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+  // 確かめずに切り替える(元に戻せるため)。一覧からは除かず、ボタンと札を切り替える
+  const toggleHidden = async (d: DebateSummary) => {
+    const hidden = !d.hidden;
+    try {
+      await api.setHidden(d.debateId, hidden);
+      setItems((cur) => cur.map((c) => (c.debateId === d.debateId ? { ...c, hidden } : c)));
       setError(null);
     } catch (err) {
       setError((err as Error).message);
@@ -66,7 +77,7 @@ export function DebateList() {
         {items.map((d) => {
           const deletable = admin && d.status !== 'running';
           return (
-          <li key={d.debateId} className={deletable ? 'deletable' : undefined}>
+          <li key={d.debateId} className={admin ? (deletable ? 'admin-actions deletable' : 'admin-actions') : undefined}>
             {/* テーマのリンクがカード全体を覆う(CSS)。カードのどこを押しても議論の画面へ移り、
                 「この設定で作る」と「削除」は、その上に重ねて別に押せる(docs/04-app/README.md「画面の一覧」) */}
             <div className="debate-card">
@@ -92,6 +103,7 @@ export function DebateList() {
               </div>
               <div className="head-chips">
                 <span className={`chip status ${d.status}`}>{statusLabel(d.status)}</span>
+                {admin && d.hidden && <span className="chip chip-hidden">非公開</span>}
                 {/* 終了した議論だけ(議論中・失敗には出さない) */}
                 {d.status === 'done' && (
                   <Link to={`/new?from=${encodeURIComponent(d.debateId)}`} className="chip chip-action">
@@ -100,10 +112,17 @@ export function DebateList() {
                 )}
                 <span className="chip">{formatDateTime(d.createdAt)}</span>
               </div>
-              {deletable && (
-                <button type="button" className="button small debate-delete" onClick={() => void remove(d)}>
-                  削除
-                </button>
+              {admin && (
+                <div className="debate-admin">
+                  <button type="button" className="button small debate-hide" onClick={() => void toggleHidden(d)}>
+                    {d.hidden ? '見せる' : '隠す'}
+                  </button>
+                  {deletable && (
+                    <button type="button" className="button small debate-delete" onClick={() => void remove(d)}>
+                      削除
+                    </button>
+                  )}
+                </div>
               )}
             </div>
           </li>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ClientError, CONNECTION_TTL_SECONDS, connectionTtl, parseSubscribe, toBroadcast } from '../src/logic';
+import { ClientError, CONNECTION_TTL_SECONDS, connectionTtl, parseSubscribe, toBroadcast, adminContext } from '../src/logic';
 
 describe('connectionTtl', () => {
   it('接続時刻 + 2時間(UNIX秒)', () => {
@@ -48,5 +48,15 @@ describe('toBroadcast', () => {
 
   it('debateId がない項目はエラー', () => {
     expect(() => toBroadcast({ turn: 1 })).toThrow();
+  });
+});
+
+describe('adminContext(管理者かどうかをオーソライザーから各ルートへ渡す)', () => {
+  it('cognito:groups に admin があれば true', () => {
+    expect(adminContext(['admin'])).toBe('true');
+    expect(adminContext(['x', 'admin'])).toBe('true');
+    expect(adminContext(['x'])).toBe('false');
+    expect(adminContext(undefined)).toBe('false');
+    expect(adminContext('admin')).toBe('false');
   });
 });

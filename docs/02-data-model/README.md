@@ -6,7 +6,7 @@
 
 | テーブル | キー | 主な属性 | 備考 |
 |---|---|---|---|
-| Debates | PK: `debateId` | `ownerId`、`theme`、`positions`、`status`(running / done / failed)、`participants`、`judges`、`maxTurns`、`createdAt`、`listKey`、`endReason`、`concededBy`、`verdict` | 議論1件の設定と状態。エンジンが参照する設定の正本。Streams有効(NEW_IMAGE。状態の変化の配信に使う)。GSIは `byCreatedAt` |
+| Debates | PK: `debateId` | `ownerId`、`theme`、`positions`、`status`(running / done / failed)、`participants`、`judges`、`maxTurns`、`createdAt`、`listKey`、`endReason`、`concededBy`、`verdict`、`hidden` | 議論1件の設定と状態。エンジンが参照する設定の正本。Streams有効(NEW_IMAGE。状態の変化の配信に使う)。GSIは `byCreatedAt` |
 | Messages | PK: `debateId`、SK: `turn`(数値) | `role`、`modelId`、`content`、`createdAt`、`notes`、`conceded`、`exhausted`、`sources`、`citations`、`invalidCitations` | Streams有効(NEW_IMAGE)。`turn` が表示順と重複排除のキー。GSIなし |
 | Connections | PK: `connectionId` | `debateId`、`userId`、`ttl` | GSIは `byDebateId`。配信先の検索に使う |
 
@@ -138,6 +138,7 @@
 | Debates | `createdAt` | 文字列 | ISO 8601、UTC、ミリ秒まで(例: `2026-11-08T12:34:56.789Z`)。文字列の並びが時刻順になる |
 | Debates | `listKey` | 文字列 | 常に `"ALL"` |
 | Debates | `verdict` | マップ | 判定結果(上記)。最大ターン数で終わり、`judges` があるときのみ持つ |
+| Debates | `hidden` | 真偽値 | 管理者が一般のユーザーに隠した議論だけ `true` を持つ。持たない議論は見せる(→ `04-app`「議論を隠す」)。HTTP API だけが書き、エンジンは読まない |
 | Debates | `endReason` | 文字列 | 議論の終了理由。`maxTurns`(最大ターン数に達した)/ `conceded`(投了)/ `exhausted`(両者の攻め手が尽きて引き分け)。完了時にエンジンが保存する。実行中は持たない |
 | Debates | `concededBy` | 文字列 | 投了した側(`pro` / `con`)。投了で終わったときのみ持つ |
 | Messages | `debateId` | 文字列 | |

@@ -55,6 +55,13 @@ export interface DebateSummary {
   concededBy?: DebaterRole;
   /** 判定の多数決の勝者(判定があるときのみ) */
   winner?: DebaterRole | 'draw';
+  /** 隠した議論だけ true(管理者の一覧にだけ出る) */
+  hidden?: boolean;
+}
+
+/** PATCH /debates/{debateId} の本文 */
+export interface UpdateDebateRequest {
+  hidden: boolean;
 }
 
 /** GET /debates の応答 */

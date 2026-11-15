@@ -193,7 +193,24 @@ export function toSummary(d: Debate): DebateSummary {
     ...(d.endReason ? { endReason: d.endReason } : {}),
     ...(d.concededBy ? { concededBy: d.concededBy } : {}),
     ...(d.verdict?.winner ? { winner: d.verdict.winner } : {}),
+    ...(d.hidden ? { hidden: true } : {}),
   };
+}
+
+/** その人に議論を見せるか(隠した議論は管理者だけに見せる。docs/04-app/README.md「議論を隠す」) */
+export const canSee = (d: Pick<Debate, 'hidden'>, admin: boolean) => admin || !d.hidden;
+
+/** PATCH /debates/{debateId} の本文を読む。hidden が真偽値でなければ BadRequestError */
+export function parseUpdate(body: string | undefined): { hidden: boolean } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body ?? '');
+  } catch {
+    throw new BadRequestError('本文がJSONではありません');
+  }
+  const hidden = (parsed as { hidden?: unknown } | null)?.hidden;
+  if (typeof hidden !== 'boolean') throw new BadRequestError('hidden を true か false で指定してください');
+  return { hidden };
 }
 
 /** GET /debates の limit を読む(1〜50、省略時20) */
