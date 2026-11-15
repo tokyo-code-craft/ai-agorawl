@@ -4,6 +4,7 @@ import { ListExecutionsCommand, SFNClient, StartExecutionCommand } from '@aws-sd
 import { PublishCommand, SNSClient } from '@aws-sdk/client-sns';
 import { BatchWriteCommand, DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
+import { CognitoIdentityProviderClient, ListUsersCommand, ListUsersInGroupCommand } from '@aws-sdk/client-cognito-identity-provider';
 
 type Handler = (typeof import('../src/http'))['handler'];
 let handler: Handler;
@@ -14,6 +15,8 @@ beforeAll(async () => {
   process.env.STATE_MACHINE_ARN = 'arn:aws:states:ap-northeast-1:000000000000:stateMachine:Debate';
   process.env.NOTIFY_TOPIC_ARN = 'arn:aws:sns:ap-northeast-1:000000000000:Admin';
   process.env.WEB_ORIGIN = 'https://example.cloudfront.net';
+  process.env.DAILY_CREATES_TABLE = 'DailyCreates';
+  process.env.USER_POOL_ID = 'ap-northeast-1_test';
   process.env.DEBATE_DEFAULTS = JSON.stringify({
     participants: [
       { role: 'pro', modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
@@ -234,5 +237,100 @@ describe('議論を隠す(docs/04-app/README.md「議論を隠す」)', () => {
     const res = await handler({ routeKey: 'GET /debates', queryStringParameters: { limit: '2' }, requestContext: claims('[admin]') });
     const items = JSON.parse(res.body).items as { debateId: string; hidden?: boolean }[];
     expect(items.map((i) => [i.debateId, i.hidden])).toEqual([['d1', true], ['d2', undefined]]);
+  });
+});
+
+describe('POST /debates: デモのアカウントが1日に作れる議論', () => {
+  const demoEvent = {
+    ...event,
+    requestContext: { authorizer: { jwt: { claims: { sub: 'demo-1', 'cognito:groups': '[demo]' } } } },
+  };
+  const counterCalls = () =>
+    ddbSend.mock.calls.filter(([c]) => c instanceof UpdateCommand && (c as UpdateCommand).input.TableName === 'DailyCreates');
+
+  it('デモなら数を1つ足してから作る', async () => {
+    mockRunning(0);
+    const res = await handler(demoEvent);
+    expect(res.statusCode).toBe(201);
+    const [call] = counterCalls();
+    expect((call?.[0] as UpdateCommand).input).toMatchObject({
+      ConditionExpression: 'attribute_not_exists(created) OR created < :max',
+      ExpressionAttributeValues: { ':one': 1, ':max': 10 },
+    });
+    expect((call?.[0] as UpdateCommand).input.Key?.counterKey).toMatch(/^demo-1#\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it('上限に達していたら429を返し、保存も起動もしない', async () => {
+    mockRunning(0);
+    ddbSend.mockImplementation(async (cmd: unknown) => {
+      if (cmd instanceof UpdateCommand && cmd.input.TableName === 'DailyCreates') {
+        throw new ConditionalCheckFailedException({ message: 'failed', $metadata: {} });
+      }
+      return {};
+    });
+    const res = await handler(demoEvent);
+    expect(res.statusCode).toBe(429);
+    expect(JSON.parse(res.body).message).toBe('今日作れる議論の数(10件)に達しました。明日また作ってください');
+    expect(ddbSend.mock.calls.some(([c]) => c instanceof PutCommand)).toBe(false);
+    expect(sfnSend.mock.calls.some(([c]) => c instanceof StartExecutionCommand)).toBe(false);
+  });
+
+  it('実行中の議論があって断ったときは数えない', async () => {
+    mockRunning(1);
+    const res = await handler(demoEvent);
+    expect(res.statusCode).toBe(409);
+    expect(counterCalls()).toHaveLength(0);
+  });
+
+  it('管理者と一般のアカウントは数えない', async () => {
+    mockRunning(0);
+    expect((await handler(event)).statusCode).toBe(201);
+    const admin = { ...event, requestContext: { authorizer: { jwt: { claims: { sub: 'a-1', 'cognito:groups': '[admin]' } } } } };
+    expect((await handler(admin)).statusCode).toBe(201);
+    expect(counterCalls()).toHaveLength(0);
+  });
+});
+
+describe('GET /accounts(docs/04-app/README.md「GET /accounts」)', () => {
+  const claims = (groups?: string) => ({ authorizer: { jwt: { claims: { sub: 'u-1', ...(groups ? { 'cognito:groups': groups } : {}) } } } });
+  let cognitoSend: Send;
+  beforeEach(() => {
+    cognitoSend = vi.spyOn(CognitoIdentityProviderClient.prototype, 'send') as unknown as Send;
+  });
+
+  it('管理者でなければ403で、Cognito を読まない', async () => {
+    for (const groups of [undefined, '[demo]']) {
+      const res = await handler({ routeKey: 'GET /accounts', requestContext: claims(groups) });
+      expect(res.statusCode).toBe(403);
+      expect(JSON.parse(res.body).message).toBe('アカウントの一覧を見られるのは管理者だけです');
+    }
+    expect(cognitoSend).not.toHaveBeenCalled();
+  });
+
+  it('管理者には、すべてのページのユーザーを種類付きで返す', async () => {
+    const user = (name: string, created: string) => ({
+      Username: name,
+      Attributes: [{ Name: 'email', Value: `${name}@example.com` }],
+      Enabled: true,
+      UserCreateDate: new Date(created),
+    });
+    cognitoSend.mockImplementation(async (cmd: unknown) => {
+      if (cmd instanceof ListUsersCommand) {
+        return cmd.input.PaginationToken
+          ? { Users: [user('demo', '2026-11-15T00:00:00.000Z')] }
+          : { Users: [user('dev', '2026-11-01T00:00:00.000Z')], PaginationToken: 'p2' };
+      }
+      if (cmd instanceof ListUsersInGroupCommand) {
+        return { Users: [{ Username: cmd.input.GroupName === 'admin' ? 'dev' : 'demo' }] };
+      }
+      return {};
+    });
+    const res = await handler({ routeKey: 'GET /accounts', requestContext: claims('[admin]') });
+    expect(res.statusCode).toBe(200);
+    const items = JSON.parse(res.body).items as { email: string; type: string }[];
+    expect(items.map((i) => [i.email, i.type])).toEqual([
+      ['dev@example.com', 'admin'],
+      ['demo@example.com', 'demo'],
+    ]);
   });
 });

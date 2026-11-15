@@ -4,6 +4,7 @@ import type {
   CreateDebateResponse,
   ErrorResponse,
   GetDebateResponse,
+  ListAccountsResponse,
   ListDebatesResponse,
   ListModelsResponse,
 } from '@agorawl/api/types';
@@ -30,6 +31,8 @@ export interface Api {
   deleteDebate(debateId: string): Promise<void>;
   /** 管理者だけ。一般のユーザーに隠すか(docs/04-app/README.md「議論を隠す」) */
   setHidden(debateId: string, hidden: boolean): Promise<void>;
+  /** 管理者だけ。アカウントの一覧(docs/04-app/README.md「アカウントの一覧」) */
+  listAccounts(): Promise<ListAccountsResponse>;
 }
 
 export function createApi(apiUrl: string, auth: Auth): Api {
@@ -61,5 +64,6 @@ export function createApi(apiUrl: string, auth: Auth): Api {
     setHidden: async (debateId, hidden) => {
       await call('PATCH', `/debates/${encodeURIComponent(debateId)}`, { hidden });
     },
+    listAccounts: () => call('GET', '/accounts'),
   };
 }

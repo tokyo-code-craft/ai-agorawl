@@ -1,10 +1,14 @@
-// 事前認証のLambda(Cognitoのトリガー)。ログインしようとするたびに回数を足し、3回続けて間違えた後なら止める。
+// 事前認証のLambda(Cognitoのトリガー)。管理者のアカウントだけ、ログインしようとするたびに回数を足し、3回続けて間違えた後なら止める。
 // 仕様: docs/04-app/README.md「ログインのロック」
-import { AdminDisableUserCommand, CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
+import {
+  AdminDisableUserCommand,
+  AdminListGroupsForUserCommand,
+  CognitoIdentityProviderClient,
+} from '@aws-sdk/client-cognito-identity-provider';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { PublishCommand, SNSClient } from '@aws-sdk/client-sns';
-import { buildLockNotice, decide, LOCKED_MESSAGE } from './logic';
+import { buildLockNotice, decide, LOCKED_MESSAGE, LOCK_GROUP } from './logic';
 
 /** Cognitoから届くイベントのうち、使う部分 */
 export interface PreAuthEvent {
@@ -28,6 +32,8 @@ const TOPIC_ARN = env('NOTIFY_TOPIC_ARN');
 export async function handler(event: PreAuthEvent): Promise<PreAuthEvent> {
   // 存在しないユーザー名での試みは数えない
   if (event.request.userNotFound) return event;
+  // ロックは管理者のアカウントだけ(docs/04-app/README.md「ログインのロック」の「対象」)
+  if (!(await isLockTarget(event))) return event;
 
   const res = await ddb.send(
     new UpdateCommand({
@@ -65,4 +71,23 @@ export async function handler(event: PreAuthEvent): Promise<PreAuthEvent> {
     }
   }
   throw new Error(LOCKED_MESSAGE);
+}
+
+/** ロックの対象(管理者)か。グループを確かめられなかったときは、守る側に倒して対象とする */
+async function isLockTarget(event: PreAuthEvent): Promise<boolean> {
+  try {
+    const groups: string[] = [];
+    let next: string | undefined;
+    do {
+      const res = await cognito.send(
+        new AdminListGroupsForUserCommand({ UserPoolId: event.userPoolId, Username: event.userName, NextToken: next }),
+      );
+      groups.push(...(res.Groups ?? []).map((g) => g.GroupName ?? ''));
+      next = res.NextToken;
+    } while (next);
+    return groups.includes(LOCK_GROUP);
+  } catch (err) {
+    console.error(JSON.stringify({ groupsFailed: event.userName, error: String(err) }));
+    return true;
+  }
 }
