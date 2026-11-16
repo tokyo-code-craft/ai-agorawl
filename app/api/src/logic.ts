@@ -137,7 +137,7 @@ export function listModels(defaults: DebateDefaults): ListModelsResponse {
 /** 本文の models を読む。オブジェクトでなければ違反に積み、何も選んでいないものとして扱う */
 function readChosenModels(raw: unknown, errors: string[]): Record<string, unknown> {
   const chosen = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-  if (raw !== undefined && chosen !== raw) errors.push('models はオブジェクトにしてください');
+  if (raw !== undefined && chosen !== raw) errors.push('AIの指定の形が正しくありません');
   return chosen;
 }
 
@@ -147,7 +147,7 @@ function chooseParticipants(chosen: Record<string, unknown>, defaults: DebateDef
     const modelId = chosen[p.role];
     if (modelId === undefined) return p;
     if (typeof modelId !== 'string' || !defaults.models.some((m) => m.modelId === modelId)) {
-      errors.push(`models.${p.role} は選べるモデルのIDにしてください`);
+      errors.push(`${p.role === 'pro' ? '先攻' : '後攻'}のAIは、選べるAIから選んでください`);
       return p;
     }
     return { ...p, modelId };
@@ -159,7 +159,7 @@ function chooseJudges(chosen: Record<string, unknown>, defaults: DebateDefaults,
   const modelId = chosen.judge;
   if (modelId === undefined) return defaults.judges;
   if (typeof modelId !== 'string' || !defaults.judgeModels.some((m) => m.modelId === modelId)) {
-    errors.push('models.judge は審判で選べるモデルのIDにしてください');
+    errors.push('審判のAIは、選べるAIから選んでください');
     return defaults.judges;
   }
   return defaults.judges.map((j) => ({ ...j, modelId }));
@@ -199,7 +199,7 @@ export function buildDebate(
   };
   const errors = [...validateDebateSettings(settings), ...modelErrors];
   if (errors.length === 0 && settings.maxTurns > API_MAX_TURNS) {
-    errors.push(`maxTurns は${API_MAX_TURNS}以下にしてください`);
+    errors.push(`ターン数は${API_MAX_TURNS}以下にしてください`);
   }
   if (errors.length > 0) throw new BadRequestError('議論の設定が正しくありません', errors);
 

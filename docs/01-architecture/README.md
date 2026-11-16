@@ -36,7 +36,7 @@
 | AuthStack | Cognito(セルフサインアップ無効、ユーザーは手動作成)。管理者のグループ `admin` とデモのグループ `demo`(→ `04-app`「アカウントの種類」)。コールバックのURLにCloudFrontのドメインを使う。ログインのロック(事前認証・事後認証のLambdaと、テーブル LoginAttempts → `04-app`「ログインのロック」) | Hosting、Notify |
 | DataStack | Debates、Messages、Connections | なし |
 | EngineStack | Step Functions、発言生成Lambda、判定Lambda、Bedrock呼び出し権限(Web検索用に `us-east-1` のモデルも含む) | Data |
-| ApiStack | HTTP API、Cognito JWT認可。CORSでCloudFrontのドメインを許可する。デモのアカウントが1日に作った議論の数を数えるテーブル DailyCreates(→ `04-app`「デモのアカウントが1日に作れる議論」)。アカウントの一覧のため、ユーザープールのユーザーとグループを読む | Hosting、Auth、Data、Engine |
+| ApiStack | HTTP API、Cognito JWT認可。CORSでCloudFrontのドメインを許可する。デモのアカウントが1日に作った議論の数を数えるテーブル DailyCreates(→ `04-app`「デモのアカウントが1日に作れる議論」)。アカウントの一覧のため、ユーザープールのユーザーとグループを読む。議論を作る前の入力の内容の確認のため、Bedrock を呼ぶ(→ `04-app`「入力の内容の確認」) | Hosting、Auth、Data、Engine |
 | RealtimeStack | WebSocket API、接続・購読Lambda、配信Lambda(Streamsトリガー) | Auth、Data |
 | WebStack | 中身。ビルドしたSPA(静的なイラストを含む)と、設定ファイル `config.json`(APIのURLなど)をHostingStackのS3に置き、CloudFrontのキャッシュを消す | Hosting、Auth、Api、Realtime |
 | BudgetStack | 費用の通知(AWS Budgets。下の「費用の通知」) | なし |

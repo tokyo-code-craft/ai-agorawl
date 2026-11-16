@@ -1,6 +1,7 @@
 // 議論の作成。仕様: docs/04-app/README.md「画面の一覧」「AIを選ぶ」「設定を写して作る」
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
+import { validateDebateText } from '@agorawl/contract';
 import type { GetDebateResponse, ListModelsResponse, ModelRole } from '@agorawl/api/types';
 import { ApiError } from '../api';
 import { ModelPicker, ModelSlot } from '../components/ModelPicker';
@@ -89,6 +90,12 @@ export function NewDebate() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    // テーマと立場の文字は、送る前にも確かめる(サーバーと同じ検証)
+    const textErrors = validateDebateText({ theme, positions: { pro, con } });
+    if (textErrors.length > 0) {
+      setErrors(textErrors);
+      return;
+    }
     setSending(true);
     setErrors([]);
     try {

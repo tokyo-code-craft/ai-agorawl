@@ -221,6 +221,7 @@ export const INDEX_NAMES = {
 
 /** 設定の検証ルール */
 export const LIMITS = {
+  themeMinLength: 3,
   themeMaxLength: 200,
   positionMaxLength: 50,
   minTurns: 4,
@@ -230,6 +231,44 @@ export const LIMITS = {
   maxJudges: 5,
 } as const;
 
+/** 使えない文字(制御文字、目に見えない書式の文字、行区切り・段落区切り)。絵文字をつなぐゼロ幅接合子 U+200D は使える */
+const FORBIDDEN_CHAR = /(?!\u200D)[\p{Cc}\p{Cf}\u2028\u2029]/u;
+
+/** 文字数(Unicode の符号位置で数える。サロゲートペアも1文字) */
+const charCount = (s: string) => [...s].length;
+
+/** 先攻と後攻の立場が同じかを比べるための形(全角と半角、大文字と小文字、空白の違いを無視する) */
+const comparable = (s: string) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+
+/** テーマと立場の文字を検証し、違反の一覧を返す(空なら妥当)。画面でも、送る前に使う */
+export function validateDebateText(input: { theme: string; positions: Positions }): string[] {
+  const errors: string[] = [];
+  const theme = (input.theme ?? '').trim();
+  const themeLength = charCount(theme);
+  if (themeLength < LIMITS.themeMinLength || themeLength > LIMITS.themeMaxLength) {
+    errors.push(`テーマは${LIMITS.themeMinLength}〜${LIMITS.themeMaxLength}文字にしてください`);
+  }
+  if (FORBIDDEN_CHAR.test(theme)) {
+    errors.push('テーマに改行・タブ・目に見えない文字は使えません');
+  }
+
+  const pro = (input.positions?.pro ?? '').trim();
+  const con = (input.positions?.con ?? '').trim();
+  for (const [label, value] of [['先攻の立場', pro], ['後攻の立場', con]] as const) {
+    const length = charCount(value);
+    if (length < 1 || length > LIMITS.positionMaxLength) {
+      errors.push(`${label}は1〜${LIMITS.positionMaxLength}文字にしてください`);
+    }
+    if (FORBIDDEN_CHAR.test(value)) {
+      errors.push(`${label}に改行・タブ・目に見えない文字は使えません`);
+    }
+  }
+  if (pro.length > 0 && comparable(pro) === comparable(con)) {
+    errors.push('先攻と後攻の立場は、違う内容にしてください');
+  }
+  return errors;
+}
+
 /** 議論の設定を検証し、違反の一覧を返す(空なら妥当) */
 export function validateDebateSettings(input: {
   theme: string;
@@ -238,51 +277,36 @@ export function validateDebateSettings(input: {
   participants: Participant[];
   judges?: Judge[];
 }): string[] {
-  const errors: string[] = [];
-  const theme = input.theme.trim();
-  if (theme.length < 1 || theme.length > LIMITS.themeMaxLength) {
-    errors.push(`theme は前後の空白を除いて1〜${LIMITS.themeMaxLength}文字にしてください`);
-  }
-
-  const pro = (input.positions?.pro ?? '').trim();
-  const con = (input.positions?.con ?? '').trim();
-  for (const [key, value] of [['pro', pro], ['con', con]] as const) {
-    if (value.length < 1 || value.length > LIMITS.positionMaxLength) {
-      errors.push(`positions.${key} は前後の空白を除いて1〜${LIMITS.positionMaxLength}文字にしてください`);
-    }
-  }
-  if (pro.length > 0 && pro === con) {
-    errors.push('positions の pro と con は異なる文にしてください');
-  }
+  const errors = validateDebateText(input);
 
   const t = input.maxTurns;
   if (!Number.isInteger(t) || t < LIMITS.minTurns || t > LIMITS.maxTurns || t % 2 !== 0) {
-    errors.push(`maxTurns は${LIMITS.minTurns}〜${LIMITS.maxTurns}の偶数にしてください`);
+    errors.push(`ターン数は${LIMITS.minTurns}〜${LIMITS.maxTurns}の偶数にしてください`);
   }
 
   const roles: Role[] = ['pro', 'con'];
   const ps = input.participants;
   const hasEachOnce = ps.length === 2 && roles.every((r) => ps.filter((p) => p.role === r).length === 1);
   if (!hasEachOnce) {
-    errors.push('participants は pro と con を1つずつ持つ2要素にしてください');
+    errors.push('討論者は、先攻と後攻を1人ずつにしてください');
   }
 
   for (const p of ps) {
-    if (!isValidModelId(p.modelId)) errors.push(`modelId が不正です: ${p.modelId}`);
+    if (!isValidModelId(p.modelId)) errors.push(`討論者のAIのIDが正しくありません: ${p.modelId}`);
     if (p.personaId !== undefined && !/^[a-z0-9-]{1,64}$/.test(p.personaId)) {
-      errors.push(`personaId が不正です: ${p.personaId}`);
+      errors.push(`人格のIDが正しくありません: ${p.personaId}`);
     }
   }
 
   if (input.judges !== undefined) {
     if (input.judges.length > LIMITS.maxJudges) {
-      errors.push(`judges は0〜${LIMITS.maxJudges}要素にしてください`);
+      errors.push(`審判は0〜${LIMITS.maxJudges}人にしてください`);
     }
     // 審判は先攻・後攻と同じモデルでもよい
     for (const j of input.judges) {
-      if (!isValidModelId(j.modelId)) errors.push(`modelId が不正です: ${j.modelId}`);
+      if (!isValidModelId(j.modelId)) errors.push(`審判のAIのIDが正しくありません: ${j.modelId}`);
       if (j.viewpoint !== undefined && !(JUDGE_VIEWPOINTS as readonly string[]).includes(j.viewpoint)) {
-        errors.push(`viewpoint は ${JUDGE_VIEWPOINTS.join(' / ')} のいずれかにしてください: ${j.viewpoint}`);
+        errors.push(`審判の観点は ${JUDGE_VIEWPOINTS.join(' / ')} のいずれかにしてください: ${j.viewpoint}`);
       }
     }
   }

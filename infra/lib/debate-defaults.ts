@@ -36,3 +36,6 @@ export const DEBATE_DEFAULTS: { participants: Participant[]; judges: Judge[]; mo
     { modelId: 'global.anthropic.claude-opus-4-6-v1', name: 'Claude Opus 4.6', feature: '議論を深く読み比べる。' },
   ],
 };
+
+/** 議論を作る前に、入力の内容を確かめるモデル(docs/04-app/README.md「入力の内容の確認」) */
+export const CONTENT_CHECK_MODEL_ID = 'jp.anthropic.claude-haiku-4-5-20251001-v1:0';

@@ -5,6 +5,7 @@ import { PublishCommand, SNSClient } from '@aws-sdk/client-sns';
 import { BatchWriteCommand, DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import { CognitoIdentityProviderClient, ListUsersCommand, ListUsersInGroupCommand } from '@aws-sdk/client-cognito-identity-provider';
+import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
 
 type Handler = (typeof import('../src/http'))['handler'];
 let handler: Handler;
@@ -17,6 +18,7 @@ beforeAll(async () => {
   process.env.WEB_ORIGIN = 'https://example.cloudfront.net';
   process.env.DAILY_CREATES_TABLE = 'DailyCreates';
   process.env.USER_POOL_ID = 'ap-northeast-1_test';
+  process.env.CONTENT_CHECK_MODEL_ID = 'jp.anthropic.claude-haiku-4-5-20251001-v1:0';
   process.env.DEBATE_DEFAULTS = JSON.stringify({
     participants: [
       { role: 'pro', modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
@@ -40,6 +42,12 @@ type Send = Mock<(cmd: unknown) => Promise<unknown>>;
 let sfnSend: Send;
 let ddbSend: Send;
 let snsSend: Send;
+let bedrockSend: Send;
+
+/** 入力の内容の確認の答え(ツールの入力の形) */
+const checkAnswer = (input: { theme_ok: boolean; pro_ok: boolean; con_ok: boolean; reason: string }) => ({
+  output: { message: { role: 'assistant', content: [{ toolUse: { toolUseId: 't1', name: 'report_check', input } }] } },
+});
 
 function mockRunning(count: number) {
   sfnSend.mockImplementation(async (cmd: unknown) => {
@@ -57,6 +65,8 @@ beforeEach(() => {
   ddbSend.mockResolvedValue({});
   snsSend = vi.spyOn(SNSClient.prototype, 'send') as unknown as Send;
   snsSend.mockResolvedValue({});
+  bedrockSend = vi.spyOn(BedrockRuntimeClient.prototype, 'send') as unknown as Send;
+  bedrockSend.mockResolvedValue(checkAnswer({ theme_ok: true, pro_ok: true, con_ok: true, reason: '' }));
 });
 
 describe('POST /debates: 同時に実行できる議論', () => {
@@ -111,7 +121,7 @@ describe('POST /debates: 議論の開始の通知', () => {
 
   it('12ターン以上は400で、通知もしない', async () => {
     mockRunning(0);
-    const res = await handler({ ...event, body: JSON.stringify({ theme: 't', positions: { pro: 'a', con: 'b' }, maxTurns: 12 }) });
+    const res = await handler({ ...event, body: JSON.stringify({ theme: 'テーマ', positions: { pro: 'a', con: 'b' }, maxTurns: 12 }) });
     expect(res.statusCode).toBe(400);
     expect(snsSend).not.toHaveBeenCalled();
   });
@@ -204,7 +214,7 @@ describe('議論を隠す(docs/04-app/README.md「議論を隠す」)', () => {
   });
 
   const debate = (id: string, hidden?: boolean) => ({
-    debateId: id, theme: 't', positions: { pro: 'a', con: 'b' }, participants: [], status: 'done', maxTurns: 10,
+    debateId: id, theme: 'テーマ', positions: { pro: 'a', con: 'b' }, participants: [], status: 'done', maxTurns: 10,
     createdAt: '2026-11-15T00:00:00.000Z', listKey: 'ALL', ...(hidden ? { hidden: true } : {}),
   });
 
@@ -237,6 +247,75 @@ describe('議論を隠す(docs/04-app/README.md「議論を隠す」)', () => {
     const res = await handler({ routeKey: 'GET /debates', queryStringParameters: { limit: '2' }, requestContext: claims('[admin]') });
     const items = JSON.parse(res.body).items as { debateId: string; hidden?: boolean }[];
     expect(items.map((i) => [i.debateId, i.hidden])).toEqual([['d1', true], ['d2', undefined]]);
+  });
+});
+
+describe('POST /debates: 入力の内容の確認(docs/04-app/README.md「入力の内容の確認」)', () => {
+  const demoEvent = {
+    ...event,
+    requestContext: { authorizer: { jwt: { claims: { sub: 'demo-1', 'cognito:groups': '[demo]' } } } },
+  };
+  const counterCalls = () =>
+    ddbSend.mock.calls.filter(([c]) => c instanceof UpdateCommand && (c as UpdateCommand).input.TableName === 'DailyCreates');
+
+  it('設定のモデルに、テーマと立場を渡して確かめる', async () => {
+    mockRunning(0);
+    expect((await handler(event)).statusCode).toBe(201);
+    const cmd = bedrockSend.mock.calls[0]?.[0] as ConverseCommand;
+    expect(cmd).toBeInstanceOf(ConverseCommand);
+    expect(cmd.input.modelId).toBe('jp.anthropic.claude-haiku-4-5-20251001-v1:0');
+    const text = cmd.input.messages?.[0]?.content?.[0]?.text ?? '';
+    expect(text).toContain('虎と熊はどちらが強いか');
+    expect(text).toContain('虎派');
+    expect(text).toContain('熊派');
+  });
+
+  it('適切でなければ、不適切な欄ごとの文を errors に入れて400を返し、保存も起動も数えもしない', async () => {
+    mockRunning(0);
+    bedrockSend.mockResolvedValue(checkAnswer({ theme_ok: true, pro_ok: false, con_ok: false, reason: '立場がテーマの答えになっていない' }));
+    const res = await handler(demoEvent);
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body)).toEqual({
+      message: 'このテーマと立場では議論を作れません',
+      errors: ['先攻の立場が不適切です', '後攻の立場が不適切です'],
+    });
+    expect(ddbSend.mock.calls.some(([c]) => c instanceof PutCommand)).toBe(false);
+    expect(sfnSend.mock.calls.some(([c]) => c instanceof StartExecutionCommand)).toBe(false);
+    expect(counterCalls()).toHaveLength(0);
+  });
+
+  it('AI を呼べなければ503で、何も保存しない', async () => {
+    mockRunning(0);
+    bedrockSend.mockRejectedValue(new Error('throttled'));
+    const res = await handler(demoEvent);
+    expect(res.statusCode).toBe(503);
+    expect(ddbSend.mock.calls.some(([c]) => c instanceof PutCommand)).toBe(false);
+    expect(counterCalls()).toHaveLength(0);
+  });
+
+  it('テーマが不適切なら、立場の判断にかかわらず「テーマが不適切です」だけを出す(理由の説明は出さない)', async () => {
+    mockRunning(0);
+    bedrockSend.mockResolvedValue(checkAnswer({ theme_ok: false, pro_ok: false, con_ok: true, reason: '政治的な主張を争う' }));
+    const res = await handler(event);
+    expect(JSON.parse(res.body).errors).toEqual(['テーマが不適切です']);
+  });
+
+  it('答えの形が違えば503', async () => {
+    mockRunning(0);
+    bedrockSend.mockResolvedValue({ output: { message: { role: 'assistant', content: [{ text: 'OK' }] } } });
+    expect((await handler(event)).statusCode).toBe(503);
+  });
+
+  it('実行中の議論があれば、AI を呼ばずに409', async () => {
+    mockRunning(1);
+    expect((await handler(event)).statusCode).toBe(409);
+    expect(bedrockSend).not.toHaveBeenCalled();
+  });
+
+  it('文字の検証に違反していれば、AI を呼ばずに400', async () => {
+    const res = await handler({ ...event, body: JSON.stringify({ theme: 'あい', positions: { pro: 'a', con: 'b' } }) });
+    expect(res.statusCode).toBe(400);
+    expect(bedrockSend).not.toHaveBeenCalled();
   });
 });
 

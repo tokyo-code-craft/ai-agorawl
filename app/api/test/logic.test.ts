@@ -54,30 +54,30 @@ describe('buildDebate', () => {
       createdAt: '2026-11-12T00:00:00.000Z',
       listKey: 'ALL',
     });
-    expect(buildDebate(body({ theme: 't', positions: { pro: 'a', con: 'b' }, maxTurns: 4 }), DEFAULTS, CTX).maxTurns).toBe(4);
+    expect(buildDebate(body({ theme: 'テーマ', positions: { pro: 'a', con: 'b' }, maxTurns: 4 }), DEFAULTS, CTX).maxTurns).toBe(4);
   });
 
   it('HTTP APIで作れるのは10ターンまで。12ターン以上は400', () => {
-    expect(buildDebate(body({ theme: 't', positions: { pro: 'a', con: 'b' }, maxTurns: 10 }), DEFAULTS, CTX).maxTurns).toBe(10);
+    expect(buildDebate(body({ theme: 'テーマ', positions: { pro: 'a', con: 'b' }, maxTurns: 10 }), DEFAULTS, CTX).maxTurns).toBe(10);
     for (const maxTurns of [12, 30, 50]) {
       let caught: unknown;
       try {
-        buildDebate(body({ theme: 't', positions: { pro: 'a', con: 'b' }, maxTurns }), DEFAULTS, CTX);
+        buildDebate(body({ theme: 'テーマ', positions: { pro: 'a', con: 'b' }, maxTurns }), DEFAULTS, CTX);
       } catch (e) {
         caught = e;
       }
       expect(caught).toBeInstanceOf(BadRequestError);
-      expect((caught as BadRequestError).errors).toEqual(['maxTurns は10以下にしてください']);
+      expect((caught as BadRequestError).errors).toEqual(['ターン数は10以下にしてください']);
     }
   });
 
   it('検証の違反は、違反の一覧を持つ BadRequestError', () => {
     const cases = [
       { theme: '', positions: { pro: 'a', con: 'b' } },
-      { theme: 't', positions: { pro: 'a', con: 'a' } },
-      { theme: 't', positions: { pro: 'a', con: 'b' }, maxTurns: 11 },
-      { theme: 't', positions: { pro: 'a', con: 'b' }, maxTurns: '10' },
-      { theme: 't' },
+      { theme: 'テーマ', positions: { pro: 'a', con: 'a' } },
+      { theme: 'テーマ', positions: { pro: 'a', con: 'b' }, maxTurns: 11 },
+      { theme: 'テーマ', positions: { pro: 'a', con: 'b' }, maxTurns: '10' },
+      { theme: 'テーマ' },
     ];
     for (const c of cases) {
       try {
@@ -98,7 +98,7 @@ describe('buildDebate', () => {
 });
 
 describe('buildDebate の models.judge', () => {
-  const base = { theme: 't', positions: { pro: 'a', con: 'b' } };
+  const base = { theme: 'テーマ', positions: { pro: 'a', con: 'b' } };
 
   it('省略すれば既定の審判。指定すれば全員のモデルを替え、人数と観点はそのまま', () => {
     expect(buildDebate(body(base), DEFAULTS, CTX).judges).toEqual(DEFAULTS.judges);
@@ -116,13 +116,13 @@ describe('buildDebate の models.judge', () => {
       } catch (e) {
         caught = e;
       }
-      expect((caught as BadRequestError).errors).toEqual(['models.judge は審判で選べるモデルのIDにしてください']);
+      expect((caught as BadRequestError).errors).toEqual(['審判のAIは、選べるAIから選んでください']);
     }
   });
 });
 
 describe('buildDebate の models', () => {
-  const base = { theme: 't', positions: { pro: 'a', con: 'b' } };
+  const base = { theme: 'テーマ', positions: { pro: 'a', con: 'b' } };
   const SONNET = 'jp.anthropic.claude-sonnet-4-6';
   const HAIKU = 'jp.anthropic.claude-haiku-4-5-20251001-v1:0';
 
@@ -139,9 +139,9 @@ describe('buildDebate の models', () => {
 
   it('選べるモデルにないもの、文字列でないもの、オブジェクトでない models は400', () => {
     for (const [models, message] of [
-      [{ pro: 'global.anthropic.claude-opus-9' }, 'models.pro は選べるモデルのIDにしてください'],
-      [{ con: 1 }, 'models.con は選べるモデルのIDにしてください'],
-      ['x', 'models はオブジェクトにしてください'],
+      [{ pro: 'global.anthropic.claude-opus-9' }, '先攻のAIは、選べるAIから選んでください'],
+      [{ con: 1 }, '後攻のAIは、選べるAIから選んでください'],
+      ['x', 'AIの指定の形が正しくありません'],
     ] as const) {
       try {
         buildDebate(body({ ...base, models }), DEFAULTS, CTX);
@@ -184,7 +184,9 @@ describe('buildStartNotice', () => {
   });
 
   it('件名は100文字までに切り詰め、改行は空白にする', () => {
-    const long = buildDebate(body({ theme: `${'あ'.repeat(50)}\n${'い'.repeat(100)}`, positions: { pro: 'a', con: 'b' } }), DEFAULTS, CTX);
+    // 改行は作成時の検証で断るが、検証を入れる前に作った議論には残りうる
+    const base = buildDebate(body({ theme: 'テーマ', positions: { pro: 'a', con: 'b' } }), DEFAULTS, CTX);
+    const long = { ...base, theme: `${'あ'.repeat(50)}\n${'い'.repeat(100)}` };
     const { subject } = buildStartNotice(long, 'https://example.cloudfront.net');
     expect(subject.length).toBe(100);
     expect(subject.endsWith('…')).toBe(true);
@@ -235,7 +237,7 @@ describe('encodeCursor / decodeCursor', () => {
 const debate: Debate = {
   debateId: 'd1',
   ownerId: 'u1',
-  theme: 't',
+  theme: 'テーマ',
   positions: { pro: '虎派', con: '熊派' },
   status: 'done',
   participants: DEFAULTS.participants,
@@ -251,7 +253,7 @@ describe('toSummary / withoutListKey', () => {
   it('一覧の1件は、判定の詳細を含めず、多数決の勝者だけを持つ。討論者のモデルは持ち、審判は持たない', () => {
     expect(toSummary(debate)).toEqual({
       debateId: 'd1',
-      theme: 't',
+      theme: 'テーマ',
       positions: { pro: '虎派', con: '熊派' },
       participants: DEFAULTS.participants,
       status: 'done',
