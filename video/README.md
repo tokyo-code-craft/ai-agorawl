@@ -43,8 +43,8 @@
 ## 動画を作る
 
 ```sh
-npm run make -- scripts/sample.json   # → out/sample-001.mp4(作るたびに -002、-003 … と連番。前の動画は消さない)
-npm run make -- scripts/sample.json scripts/part2.json   # 段階の台本をつないで1本に作る → out/sample+part2-001.mp4(題・背景・BGM は最初の台本)
+npm run make -- scripts/part1.json   # → out/part1-001.mp4(作るたびに -002、-003 … と連番。前の動画は消さない)
+npm run make -- scripts/part1.json scripts/part2.json scripts/part3.json   # 段階の台本をつないで1本に作る → out/part1+part2+part3-001.mp4(題・背景・BGM は最初の台本)
 ```
 
 - 音声は `public/voice/` に残し、同じ話し手・同じ読みのセリフは作り直さない。
