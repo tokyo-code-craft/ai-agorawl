@@ -104,7 +104,7 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 - デプロイ: `npm run build:web && npm run cdk -- deploy --all`(ユーザーの指示があるときのみ。管理者のメールアドレス(費用の通知と議論の開始の通知の送り先)は `infra/local.json` の `adminEmail` から読む。手元で作る。コミットしない。ないときは、費用の通知のスタック `AgorawlBudget` は作られず、議論の開始の通知も届かない)
 - ログインのロックの解除(デプロイ後): `npm run unlock-user -- <メールアドレス>`
 - 管理者にする(デプロイ後。議論を消せるようになる。入れた後はログインし直す): `aws cognito-idp admin-add-user-to-group --user-pool-id <ID> --username <メールアドレス> --group-name admin`
-- デモのアカウントにする(デプロイ後。議論を1日10件まで作れる。入れた後はログインし直す): `aws cognito-idp admin-add-user-to-group --user-pool-id <ID> --username <メールアドレス> --group-name demo`
+- デモのアカウントにする(デプロイ後。議論を1日5件まで作れる。入れた後はログインし直す): `aws cognito-idp admin-add-user-to-group --user-pool-id <ID> --username <メールアドレス> --group-name demo`
 - 立ち絵の見た目を聞く・候補を出す・採用する: `npm run generate-illustration -- ask <ID>`、`npm run generate-illustration -- generate <ID> [枚数]`、`npm run generate-illustration -- adopt <ID> <候補の番号>`、ポーズの絵(Gemini で作る)を置く: `npm run generate-illustration -- adopt-pose <ID> <ポーズ> <画像のパス>`(Bedrockの画像生成・背景の削除を呼ぶので費用がかかる)
 - 動作確認(デプロイ後): `npm run start-debate -- "テーマ" "先攻の立場" "後攻の立場" [maxTurns]`
 - 議論の分析(デプロイ後): `npm run analyze-debate -- <議論ID> [<議論ID> …]`

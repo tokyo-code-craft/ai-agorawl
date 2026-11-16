@@ -57,7 +57,7 @@ export class AuthStack extends Stack {
     new CfnUserPoolGroup(this, 'DemoGroup', {
       userPoolId: this.userPool.userPoolId,
       groupName: 'demo',
-      description: 'デモ(議論を1日10件まで作れる)',
+      description: 'デモ(議論を1日5件まで作れる)',
     });
 
     // ログインのロック。続けて間違えた回数を数える(docs/04-app/README.md「ログインのロック」)
