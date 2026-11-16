@@ -33,6 +33,8 @@ export interface TachieSize {
 }
 
 /** BGM を大きくしていく時間と、小さくしていく時間(秒) */
+/** 文字の字体。sans-serif だけでは中国語の字体が選ばれ、「判」などが中国語の字形になる(docs/06-explainer-video/README.md「文字の字体」) */
+const JA_FONT = "'Noto Sans JP', 'Yu Gothic', YuGothic, 'Meiryo', sans-serif";
 const BGM_FADE_IN_SEC = 1;
 const BGM_FADE_OUT_SEC = 2;
 
@@ -55,7 +57,7 @@ export function Explainer({ title, lines, tachie, bgm, background, totalFrames, 
   const showing = segments.some((s) => s.from <= frame && frame < s.from + s.frames);
 
   return (
-    <AbsoluteFill style={{ background: 'linear-gradient(160deg, #fdf6e3 0%, #e8f0fb 100%)', fontFamily: 'sans-serif' }}>
+    <AbsoluteFill style={{ background: 'linear-gradient(160deg, #fdf6e3 0%, #e8f0fb 100%)', fontFamily: JA_FONT }} lang="ja">
       {/* 背景の画像は、画面いっぱいに広げる(縦横の比が違えば、はみ出た分を切る) */}
       {background && <Img src={staticFile(background)} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />}
 

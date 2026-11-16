@@ -13,6 +13,8 @@ export interface TimedLine extends ScriptLine {
   voice: VoiceLine;
   /** 始まりのフレーム */
   from: number;
+  /** 画面の映像を出し始めるフレーム(話し始める前の間があれば、その頭)。省くと from */
+  screenFrom?: number;
   /** 長さのフレーム */
   frames: number;
 }
@@ -21,10 +23,12 @@ export function layout(lines: ScriptLine[], voices: VoiceLine[]): { lines: Timed
   let t = EDGE_SEC;
   const timed = lines.map((line, i) => {
     const voice = voices[i];
+    const screenFrom = Math.round(t * FPS);
+    t += line.wait ?? 0;
     const from = Math.round(t * FPS);
     const frames = Math.max(1, Math.ceil(voice.duration * FPS));
     t += frames / FPS + GAP_SEC;
-    return { ...line, voice, from, frames };
+    return { ...line, voice, from, frames, screenFrom };
   });
   const last = timed[timed.length - 1];
   return { lines: timed, totalFrames: last.from + last.frames + Math.round(EDGE_SEC * FPS) };
@@ -53,8 +57,8 @@ export function screenSegments(lines: TimedLine[], totalFrames: number): ScreenS
   const segs: ScreenSegment[] = [];
   let cur: ScreenRef | null = null;
   lines.forEach((l, i) => {
-    const end = i + 1 < lines.length ? lines[i + 1].from : totalFrames;
-    const from = i === 0 ? 0 : l.from;
+    const end = i + 1 < lines.length ? (lines[i + 1].screenFrom ?? lines[i + 1].from) : totalFrames;
+    const from = i === 0 ? 0 : (l.screenFrom ?? l.from);
     if (l.screen !== undefined) cur = l.screen;
     if (!cur) return;
     const last = segs[segs.length - 1];

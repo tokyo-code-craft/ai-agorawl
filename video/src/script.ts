@@ -10,6 +10,8 @@ export interface ScriptLine {
   reading?: string;
   /** 表情。省くと normal */
   expression?: string;
+  /** 話し始める前の間(秒)。間の間、この行の画面の映像を先に出す */
+  wait?: number;
   /** 出す画面の映像。省くと前の行の画面を続ける。null で画面を消す */
   screen?: ScreenRef | null;
 }
@@ -63,6 +65,7 @@ export function parseScript(json: string): Script {
     const c = CHARACTERS[l.speaker];
     if (!c) throw new Error(`${i + 1}行目: 話し手 ${l.speaker} がいない`);
     if (!l.text) throw new Error(`${i + 1}行目: text が空`);
+    if (l.wait !== undefined && !(typeof l.wait === 'number' && l.wait >= 0)) throw new Error(`${i + 1}行目: wait は0以上の秒`);
     if (l.screen) {
       const sc = l.screen;
       if (typeof sc.id !== 'string' || !sc.id) throw new Error(`${i + 1}行目: screen には id が要る`);
@@ -80,3 +83,13 @@ export function parseScript(json: string): Script {
 }
 
 export const readScript = (file: string): Script => parseScript(readFileSync(file, 'utf-8'));
+
+/**
+ * 段階ごとの台本を、1本の台本につなぐ(docs/06-explainer-video/README.md「台本データ」)。
+ * 行は順につなぎ、題・背景・BGM は最初の台本のものを使う
+ */
+export function joinScripts(scripts: Script[]): Script {
+  if (scripts.length === 0) throw new Error('台本が1つもない');
+  const [first] = scripts;
+  return { ...first, lines: scripts.flatMap((s) => s.lines) };
+}

@@ -102,6 +102,8 @@ async function recordScene(browser: Browser, s: Scene) {
     ...(s.loggedIn ? { storageState: AUTH_STATE } : {}),
   };
   const context = await browser.newContext(options);
+  // tsx は関数に名前を付ける処理(__name)を足す。page.evaluate に渡した関数の中でも呼ばれるので、ページにも置く
+  await context.addInitScript({ content: 'window.__name = (f) => f;' });
   const page = await context.newPage();
   const cast = s.kind === 'video' ? new Screencast(page, `out/record-tmp-${s.id}`) : null;
   try {

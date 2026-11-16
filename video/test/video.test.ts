@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseScript } from '../src/script.ts';
+import { joinScripts, parseScript } from '../src/script.ts';
 import { layout, isMouthOpen, EDGE_SEC, FPS, GAP_SEC } from '../src/timeline.ts';
 import { mouthSpans, queryDuration, type AudioQuery } from '../src/voice/voicevox.ts';
 
@@ -70,4 +70,24 @@ test('画面の映像の区間: 省くと続け、null で消し、同じ場面�
       ['b', 215, 40, 0],
     ],
   );
+});
+
+test('段階の台本をつなぐ: 行は順に、題・背景・BGM は最初の台本', () => {
+  const a = parseScript(JSON.stringify({ title: '1', background: 'a.png', bgm: { file: 'a.mp3' }, lines: [{ speaker: 'zundamon', text: 'あ' }] }));
+  const b = parseScript(JSON.stringify({ title: '2', background: 'b.png', lines: [{ speaker: 'metan', text: 'い' }, { speaker: 'zundamon', text: 'う' }] }));
+  const j = joinScripts([a, b]);
+  assert.equal(j.title, '1');
+  assert.equal(j.background, 'a.png');
+  assert.deepEqual(j.bgm, { file: 'a.mp3' });
+  assert.deepEqual(j.lines.map((l) => l.text), ['あ', 'い', 'う']);
+});
+
+test('話し始める前の間: 台詞は間の後に始まり、画面の映像は間の頭から出す', async () => {
+  const { screenSegments } = await import('../src/timeline.ts');
+  const v = { file: '', duration: 1, mouth: [] };
+  const lines = [{ speaker: 'zundamon' as const, text: 'a' }, { speaker: 'metan' as const, text: 'b', wait: 2, screen: { id: 's' } }];
+  const { lines: timed, totalFrames } = layout(lines, [v, v] as never);
+  assert.equal(timed[1].from - timed[1].screenFrom!, 2 * FPS);
+  const segs = screenSegments(timed, totalFrames);
+  assert.equal(segs[0].from, timed[1].screenFrom);
 });
