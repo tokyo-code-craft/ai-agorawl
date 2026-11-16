@@ -255,7 +255,7 @@ describe('POST /debates: デモのアカウントが1日に作れる議論', () 
     const [call] = counterCalls();
     expect((call?.[0] as UpdateCommand).input).toMatchObject({
       ConditionExpression: 'attribute_not_exists(created) OR created < :max',
-      ExpressionAttributeValues: { ':one': 1, ':max': 10 },
+      ExpressionAttributeValues: { ':one': 1, ':max': 5 },
     });
     expect((call?.[0] as UpdateCommand).input.Key?.counterKey).toMatch(/^demo-1#\d{4}-\d{2}-\d{2}$/);
   });
@@ -270,7 +270,7 @@ describe('POST /debates: デモのアカウントが1日に作れる議論', () 
     });
     const res = await handler(demoEvent);
     expect(res.statusCode).toBe(429);
-    expect(JSON.parse(res.body).message).toBe('今日作れる議論の数(10件)に達しました。明日また作ってください');
+    expect(JSON.parse(res.body).message).toBe('今日作れる議論の数(5件)に達しました。明日また作ってください');
     expect(ddbSend.mock.calls.some(([c]) => c instanceof PutCommand)).toBe(false);
     expect(sfnSend.mock.calls.some(([c]) => c instanceof StartExecutionCommand)).toBe(false);
   });

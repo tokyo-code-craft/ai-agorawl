@@ -78,7 +78,7 @@ export interface ListAccountsResponse {
 }
 
 /** デモのアカウントが1日に作れる議論の数(docs/04-app/README.md「デモのアカウントが1日に作れる議論」) */
-export const DEMO_DAILY_LIMIT = 10;
+export const DEMO_DAILY_LIMIT = 5;
 
 /** PATCH /debates/{debateId} の本文 */
 export interface UpdateDebateRequest {
