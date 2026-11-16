@@ -6,7 +6,7 @@ const participants: Participant[] = [
   { role: 'con', modelId: 'jp.amazon.nova-2-lite-v1:0' },
 ];
 const positions: Positions = { pro: '週休3日制', con: '週休2日制' };
-const base = { theme: 't', positions, maxTurns: 4, participants };
+const base = { theme: 'テーマ', positions, maxTurns: 4, participants };
 
 describe('validateDebateSettings', () => {
   it('妥当な設定はエラーなし', () => {
@@ -22,7 +22,30 @@ describe('validateDebateSettings', () => {
     }
   });
 
-  it('テーマは空白を除いて1〜200文字', () => {
+  it('テーマは空白を除いて3〜200文字。絵文字は1文字と数える', () => {
+    expect(validateDebateSettings({ ...base, theme: ' あいう ' })).toEqual([]);
+    expect(validateDebateSettings({ ...base, theme: 'あい' })).toHaveLength(1);
+    expect(validateDebateSettings({ ...base, theme: '🍄'.repeat(200) })).toEqual([]);
+    expect(validateDebateSettings({ ...base, theme: '🍄'.repeat(201) })).toHaveLength(1);
+  });
+
+  it('テーマと立場に、改行・タブ・目に見えない文字は使えない。絵文字をつなぐゼロ幅接合子は使える', () => {
+    expect(validateDebateSettings({ ...base, theme: '虎と熊\nどちらが強いか' })).toHaveLength(1);
+    expect(validateDebateSettings({ ...base, theme: '虎と熊\tどちらが強いか' })).toHaveLength(1);
+    expect(validateDebateSettings({ ...base, theme: '虎と\u200b熊' })).toHaveLength(1);
+    expect(validateDebateSettings({ ...base, positions: { pro: '虎\u2028派', con: '熊派' } })).toHaveLength(1);
+    expect(validateDebateSettings({ ...base, positions: { pro: '虎派', con: '熊\ufeff派' } })).toHaveLength(1);
+    expect(validateDebateSettings({ ...base, theme: '👨\u200d👩\u200d👧はどうか' })).toEqual([]);
+  });
+
+  it('先攻と後攻の立場は、全角と半角・大文字と小文字・空白の違いだけなら同じとみなす', () => {
+    expect(validateDebateSettings({ ...base, positions: { pro: 'Ａ派', con: 'A派' } })).toHaveLength(1);
+    expect(validateDebateSettings({ ...base, positions: { pro: 'a派', con: 'A派' } })).toHaveLength(1);
+    expect(validateDebateSettings({ ...base, positions: { pro: 'A 派', con: 'A派' } })).toHaveLength(1);
+    expect(validateDebateSettings({ ...base, positions: { pro: 'A派', con: 'B派' } })).toEqual([]);
+  });
+
+  it('テーマは空白を除いて3〜200文字', () => {
     expect(validateDebateSettings({ ...base, theme: '   ' })).toHaveLength(1);
     expect(validateDebateSettings({ ...base, theme: 'あ'.repeat(201) })).toHaveLength(1);
   });

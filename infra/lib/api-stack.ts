@@ -11,7 +11,7 @@ import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
 import type { Construct } from 'constructs';
 import { DEV_WEB_ORIGIN, type AuthStack } from './auth-stack';
 import type { DataStack } from './data-stack';
-import { DEBATE_DEFAULTS } from './debate-defaults';
+import { CONTENT_CHECK_MODEL_ID, DEBATE_DEFAULTS } from './debate-defaults';
 import type { EngineStack } from './engine-stack';
 import type { HostingStack } from './hosting-stack';
 import type { NotifyStack } from './notify-stack';
@@ -48,7 +48,8 @@ export class ApiStack extends Stack {
       entry: path.join(REPO_ROOT, 'app/api/src/http.ts'),
       handler: 'handler',
       runtime: Runtime.NODEJS_24_X,
-      timeout: Duration.seconds(10),
+      // 議論の作成で入力の内容を AI に確かめさせる(最大15秒待つ)。API Gateway の上限30秒の手前にする
+      timeout: Duration.seconds(29),
       memorySize: 512,
       projectRoot: REPO_ROOT,
       depsLockFilePath: path.join(REPO_ROOT, 'package-lock.json'),
@@ -64,6 +65,8 @@ export class ApiStack extends Stack {
         DAILY_CREATES_TABLE: dailyCreates.tableName,
         // アカウントの一覧(GET /accounts)
         USER_POOL_ID: props.auth.userPool.userPoolId,
+        // 入力の内容の確認(docs/04-app/README.md「入力の内容の確認」)
+        CONTENT_CHECK_MODEL_ID,
       },
     });
     dailyCreates.grantReadWriteData(fn);
@@ -74,6 +77,13 @@ export class ApiStack extends Stack {
       }),
     );
     props.notify.topic.grantPublish(fn);
+    // 入力の内容の確認。jp. の推論プロファイルは複数のリージョンへ振り分けるため、リージョンを限定しない
+    fn.addToRolePolicy(
+      new PolicyStatement({
+        actions: ['bedrock:InvokeModel'],
+        resources: ['arn:aws:bedrock:*::foundation-model/*', `arn:aws:bedrock:*:${this.account}:inference-profile/*`],
+      }),
+    );
     debates.grantReadWriteData(fn);
     // 発言を読む(GET)、議論を消すときに発言を消す(DELETE)
     messages.grantReadWriteData(fn);

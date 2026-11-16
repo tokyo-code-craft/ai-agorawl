@@ -12,6 +12,7 @@ import {
 } from '@aws-sdk/lib-dynamodb';
 import { ListExecutionsCommand, SFNClient, StartExecutionCommand } from '@aws-sdk/client-sfn';
 import { PublishCommand, SNSClient } from '@aws-sdk/client-sns';
+import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
 import {
   CognitoIdentityProviderClient,
   ListUsersCommand,
@@ -48,6 +49,7 @@ import {
   type ListAccountsResponse,
   type ListDebatesResponse,
 } from './types';
+import { buildContentCheckRequest, parseContentCheckResponse, type ContentCheckResult } from './content-check';
 
 /** API Gateway(HTTP API、ペイロード2.0、JWTオーソライザー)から届くイベントのうち、使う部分 */
 interface HttpEvent {
@@ -69,6 +71,7 @@ const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOption
 const sfn = new SFNClient({});
 const sns = new SNSClient({});
 const cognito = new CognitoIdentityProviderClient({});
+const bedrock = new BedrockRuntimeClient({});
 
 const env = (name: string) => {
   const v = process.env[name];
@@ -83,6 +86,9 @@ const NOTIFY_TOPIC_ARN = env('NOTIFY_TOPIC_ARN');
 const WEB_ORIGIN = env('WEB_ORIGIN');
 const DAILY_CREATES_TABLE = env('DAILY_CREATES_TABLE');
 const USER_POOL_ID = env('USER_POOL_ID');
+const CONTENT_CHECK_MODEL_ID = env('CONTENT_CHECK_MODEL_ID');
+/** 入力の内容の確認で、AI の答えを待つ時間(ミリ秒) */
+const CONTENT_CHECK_TIMEOUT_MS = 15_000;
 
 const json = (statusCode: number, body: unknown): HttpResult => ({
   statusCode,
@@ -132,6 +138,22 @@ async function createDebate(event: HttpEvent): Promise<HttpResult> {
   );
   if ((running.executions ?? []).length > 0) {
     return error(409, '実行中の議論があります。終わってから作ってください');
+  }
+
+  // テーマと立場が議論として適切かを AI に確かめさせる。デモの数を足す前に行う(docs/04-app/README.md「入力の内容の確認」)
+  let check: ContentCheckResult;
+  try {
+    const res = await bedrock.send(new ConverseCommand(buildContentCheckRequest(CONTENT_CHECK_MODEL_ID, debate.theme, debate.positions)), {
+      abortSignal: AbortSignal.timeout(CONTENT_CHECK_TIMEOUT_MS),
+    });
+    check = parseContentCheckResponse(res);
+  } catch (err) {
+    console.error(JSON.stringify({ contentCheckFailed: true, ownerId, error: String(err) }));
+    return error(503, '入力を確かめられませんでした。少し待ってから、もう一度作ってください');
+  }
+  if (!check.ok) {
+    console.log(JSON.stringify({ contentRejected: true, ownerId, theme: debate.theme, positions: debate.positions, reason: check.reason }));
+    return error(400, 'このテーマと立場では議論を作れません', check.errors);
   }
 
   // デモのアカウントは1日に作れる数を限る。足す前の値が上限なら足さずに断る(docs/04-app/README.md「デモのアカウントが1日に作れる議論」)
