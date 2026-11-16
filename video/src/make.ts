@@ -1,22 +1,24 @@
 // 台本から mp4 を作る(立ち絵の PNG → 音声 → 映像)。docs/06-explainer-video/README.md「工程」
-// 使い方: npm run make -- scripts/<台本>.json   → out/<台本>.mp4
+// 使い方: npm run make -- scripts/<台本>.json   → out/<台本>-<連番>.mp4
+//         npm run make -- scripts/<台本1>.json scripts/<台本2>.json …   → 段階の台本をつないで1本に作る(out/<台本1>+<台本2>-<連番>.mp4)
+import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { bundle } from '@remotion/bundler';
 import { renderMedia, selectComposition } from '@remotion/renderer';
 import { PNG } from 'pngjs';
 import { CHARACTERS, tachiePath, type SpeakerId } from './characters.ts';
-import { BGM_VOLUME, readScript } from './script.ts';
-import { layout } from './timeline.ts';
+import { BGM_VOLUME, joinScripts, readScript } from './script.ts';
+import { FPS, layout } from './timeline.ts';
 import { buildVoices } from './voice/build.ts';
 import type { ExplainerProps } from './remotion/Explainer.tsx';
 
-const file = process.argv[2];
-if (!file) {
-  console.error('使い方: npm run make -- scripts/<台本>.json');
+const files = process.argv.slice(2);
+if (files.length === 0) {
+  console.error('使い方: npm run make -- scripts/<台本>.json [scripts/<台本2>.json …]');
   process.exit(1);
 }
-const script = readScript(file);
+const script = joinScripts(files.map(readScript));
 
 // 立ち絵の PNG がそろっている話し手(ないときは npm run psd -- build で作る。PSD がなければ仮の絵)
 // PSD ごとに絵の大きさと余白が違うため、大きさと頭のてっぺんの位置も渡す(頭の位置を2人でそろえる)
@@ -52,12 +54,23 @@ const background = script.background ? publish(script.background, 'backgrounds',
 console.log('音声を作ります');
 const voices = await buildVoices(script);
 const { lines, totalFrames } = layout(script.lines, voices);
-const inputProps: ExplainerProps = { title: script.title, lines, totalFrames, tachie, bgm, background };
+// 台本で使う画面の映像(npm run record で録ったもの)
+const screens: ExplainerProps['screens'] = {};
+for (const id of new Set(script.lines.flatMap((l) => (l.screen ? [l.screen.id] : [])))) {
+  if (existsSync(`public/screens/${id}.mp4`)) {
+    screens[id] = { file: `screens/${id}.mp4`, kind: 'video', frames: Math.floor(videoSeconds(`public/screens/${id}.mp4`) * FPS) };
+  } else if (existsSync(`public/screens/${id}.png`)) {
+    screens[id] = { file: `screens/${id}.png`, kind: 'still' };
+  } else {
+    console.log(`画面の映像 ${id} を録っていないため、枠だけ出します(npm run record -- ${id})`);
+  }
+}
+const inputProps: ExplainerProps = { title: script.title, lines, totalFrames, tachie, bgm, background, screens };
 
 console.log('映像を作ります');
 const serveUrl = await bundle({ entryPoint: resolve('src/remotion/index.ts'), publicDir: resolve('public') });
 const composition = await selectComposition({ serveUrl, id: 'Explainer', inputProps });
-const out = nextOutput(basename(file, '.json'));
+const out = nextOutput(files.map((f) => basename(f, '.json')).join('+'));
 let last = -1;
 await renderMedia({
   composition,
@@ -92,4 +105,12 @@ function nextOutput(name: string): string {
     .map(Number);
   const next = (used.length ? Math.max(...used) : 0) + 1;
   return `out/${name}-${String(next).padStart(3, '0')}.mp4`;
+}
+
+/** 動画の長さ(秒)。Remotion に同梱の ffmpeg の出力から読む */
+function videoSeconds(file: string): number {
+  const r = spawnSync('node_modules/@remotion/compositor-win32-x64-msvc/ffmpeg.exe', ['-hide_banner', '-i', file], { encoding: 'utf-8' });
+  const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(r.stderr);
+  if (!m) throw new Error(`動画の長さを読めない: ${file}`);
+  return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
 }
