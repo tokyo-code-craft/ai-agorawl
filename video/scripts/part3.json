@@ -12,7 +12,7 @@
     { "speaker": "zundamon", "text": "詳細は概要欄から確認できるのだ", "expression": "normal" },
     { "speaker": "zundamon", "text": "GitHubのリポジトリも概要欄に書いておくので作り方も確認できるのだ", "reading": "ギットハブのリポジトリも概要欄に書いておくので作り方も確認できるのだ", "expression": "normal" },
     { "speaker": "metan", "text": "この動画は概要編って書いてあるけど、他にもあるのかしら", "expression": "normal" },
-    { "speaker": "zundamon", "text": "AI言い合いバトルを作る上で工夫した点とかを詳細編としてまとめて動画にする予定なのだ", "expression": "smile" },
+    { "speaker": "zundamon", "text": "AI言い合いバトルを作る上で工夫した点とかを詳細編としてまとめて動画にする予定なのだ", "reading": "AI言い合いバトルを作るうえで工夫した点とかを詳細編としてまとめて動画にする予定なのだ", "expression": "smile" },
     { "speaker": "metan", "text": "その時は、議論のテーマは炎上しなそうなテーマにしてね", "expression": "smile" },
     { "speaker": "zundamon", "text": "・・・善処するのだ", "expression": "troubled" }
   ]

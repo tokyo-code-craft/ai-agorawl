@@ -1,7 +1,7 @@
 // 掛け合いの映像。docs/06-explainer-video/README.md「映像」
 import { AbsoluteFill, Freeze, Html5Audio, Img, interpolate, OffthreadVideo, Sequence, staticFile, useCurrentFrame } from 'remotion';
 import { CHARACTERS, tachiePath, type SpeakerId } from '../characters.ts';
-import { FPS, GAP_SEC, isMouthOpen, screenSegments, type ScreenSegment, type TimedLine } from '../timeline.ts';
+import { FADE_SEC, FPS, GAP_SEC, isMouthOpen, screenSegments, type ScreenSegment, type TimedLine } from '../timeline.ts';
 
 export interface ExplainerProps extends Record<string, unknown> {
   title: string;
@@ -117,6 +117,15 @@ export function Explainer({ title, lines, tachie, bgm, background, totalFrames, 
           <Html5Audio src={staticFile(l.voice.file)} />
         </Sequence>
       ))}
+
+      {/* 始めは黒から明るくし、終わりは黒にする */}
+      <AbsoluteFill
+        style={{
+          background: '#000',
+          opacity: Math.max(0, 1 - frame / (FADE_SEC * FPS), 1 - (totalFrames - 1 - frame) / (FADE_SEC * FPS)),
+          pointerEvents: 'none',
+        }}
+      />
     </AbsoluteFill>
   );
 }

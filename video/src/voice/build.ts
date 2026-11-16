@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { CHARACTERS } from '../characters.ts';
 import type { Script } from '../script.ts';
-import { audioQuery, mouthSpans, queryDuration, synthesize, type MouthSpan } from './voicevox.ts';
+import { audioQueryWithPauses, ELLIPSIS, ELLIPSIS_PAUSE_SEC, mouthSpans, queryDuration, synthesize, type MouthSpan } from './voicevox.ts';
 
 export interface VoiceLine {
   /** 音声のファイル(Remotion の public/ からの道のり) */
@@ -23,14 +23,16 @@ export async function buildVoices(script: Script, log: (s: string) => void = con
   for (const [i, line] of script.lines.entries()) {
     const styleId = CHARACTERS[line.speaker].voicevoxStyleId;
     const reading = line.reading ?? line.text;
-    const key = createHash('sha1').update(`${styleId}\n${reading}`).digest('hex').slice(0, 16);
+    // 「・・・」の間の長さを変えたら作り直すよう、「・・・」のある読みは間の長さも鍵に入れる
+    const pause = ELLIPSIS.test(reading) ? `\npause=${ELLIPSIS_PAUSE_SEC}` : '';
+    const key = createHash('sha1').update(`${styleId}\n${reading}${pause}`).digest('hex').slice(0, 16);
     const wav = `${VOICE_DIR}/${key}.wav`;
     const meta = `${VOICE_DIR}/${key}.json`;
     if (existsSync(wav) && existsSync(meta)) {
       result.push(JSON.parse(readFileSync(meta, 'utf-8')) as VoiceLine);
       continue;
     }
-    const query = await audioQuery(reading, styleId);
+    const query = await audioQueryWithPauses(reading, styleId);
     writeFileSync(wav, await synthesize(query, styleId));
     const v: VoiceLine = { file: `voice/${key}.wav`, duration: queryDuration(query), mouth: mouthSpans(query) };
     writeFileSync(meta, JSON.stringify(v));

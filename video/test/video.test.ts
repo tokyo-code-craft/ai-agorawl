@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { joinScripts, parseScript } from '../src/script.ts';
-import { layout, isMouthOpen, EDGE_SEC, FPS, GAP_SEC } from '../src/timeline.ts';
+import { layout, isMouthOpen, START_SEC, END_SEC, FPS, GAP_SEC } from '../src/timeline.ts';
 import { mouthSpans, queryDuration, type AudioQuery } from '../src/voice/voicevox.ts';
 
 const mora = (vowel: string, vowel_length: number, consonant_length: number | null = null) => ({ text: '', vowel, vowel_length, consonant_length });
@@ -37,10 +37,10 @@ test('セリフを、前の間とセリフの間を空けて並べる', () => {
     { speaker: 'metan' as const, text: 'b' },
   ];
   const r = layout(lines, [voice(1), voice(2)]);
-  assert.equal(r.lines[0].from, EDGE_SEC * FPS);
+  assert.equal(r.lines[0].from, START_SEC * FPS);
   assert.equal(r.lines[0].frames, FPS);
-  assert.equal(r.lines[1].from, EDGE_SEC * FPS + FPS + GAP_SEC * FPS);
-  assert.equal(r.totalFrames, r.lines[1].from + 2 * FPS + EDGE_SEC * FPS);
+  assert.equal(r.lines[1].from, START_SEC * FPS + FPS + GAP_SEC * FPS);
+  assert.equal(r.totalFrames, r.lines[1].from + 2 * FPS + END_SEC * FPS);
   assert.equal(isMouthOpen(r.lines[0].voice, 0.2), true);
   assert.equal(isMouthOpen(r.lines[0].voice, 0.6), false);
 });

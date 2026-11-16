@@ -29,7 +29,7 @@
     { "speaker": "metan", "text": "あれ？先攻がたけのこの里は甘すぎると主張しているけど、どちらかというと甘いのはきのこの山なんじゃ？", "wait": 6.5, "expression": "troubled", "screen": { "id": "turn5" } },
     { "speaker": "zundamon", "text": "確かにひっかかるのだ、引用元を見てみるのだ", "expression": "troubled" },
     { "speaker": "metan", "text": "引用を見ると逆のことが書いてあるわね", "wait": 7.5, "expression": "surprised", "screen": { "id": "turn5-source" } },
-    { "speaker": "zundamon", "text": "たぶんAIが資料を読み間違ったのだ、こういうことはよくあるのだ", "expression": "troubled" },
+    { "speaker": "zundamon", "text": "資料の1文目に引っ張られた可能性があるのだ、中身をよく読むと逆なのだ", "reading": "資料のいちぶんめに引っ張られた可能性があるのだ、中身をよく読むと逆なのだ", "expression": "troubled" },
     { "speaker": "zundamon", "text": "さすがOpus君、即座に指摘してるのだ", "reading": "さすがオーパスくん、即座に指摘してるのだ", "wait": 9.5, "expression": "smile", "screen": { "id": "turn6" } },
     { "speaker": "metan", "text": "抜け目ないわね", "expression": "smile" },
     { "speaker": "zundamon", "text": "先攻はその後も何回かたけのこの里が甘すぎると主張したのだ", "wait": 8.7, "expression": "normal", "screen": { "id": "turn9" } },

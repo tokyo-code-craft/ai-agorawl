@@ -4,8 +4,12 @@ import type { ScreenRef, ScriptLine } from './script.ts';
 import type { VoiceLine } from './voice/build.ts';
 
 export const FPS = 30;
-/** 動画の始まりと終わりの間(秒) */
-export const EDGE_SEC = 0.5;
+/** 始めに黒から明るくする・終わりに黒にする長さ(秒)。docs/06-explainer-video/README.md「始めと終わり」 */
+export const FADE_SEC = 1;
+/** 動画の始まりから最初のセリフまで(秒。明るくする1秒の後に0.5秒) */
+export const START_SEC = FADE_SEC + 0.5;
+/** 最後のセリフの後から動画の終わりまで(秒。そのまま2秒見せ、1秒で黒にする) */
+export const END_SEC = 2 + FADE_SEC;
 /** セリフとセリフの間(秒) */
 export const GAP_SEC = 0.3;
 
@@ -20,7 +24,7 @@ export interface TimedLine extends ScriptLine {
 }
 
 export function layout(lines: ScriptLine[], voices: VoiceLine[]): { lines: TimedLine[]; totalFrames: number } {
-  let t = EDGE_SEC;
+  let t = START_SEC;
   const timed = lines.map((line, i) => {
     const voice = voices[i];
     const screenFrom = Math.round(t * FPS);
@@ -31,7 +35,7 @@ export function layout(lines: ScriptLine[], voices: VoiceLine[]): { lines: Timed
     return { ...line, voice, from, frames, screenFrom };
   });
   const last = timed[timed.length - 1];
-  return { lines: timed, totalFrames: last.from + last.frames + Math.round(EDGE_SEC * FPS) };
+  return { lines: timed, totalFrames: last.from + last.frames + Math.round(END_SEC * FPS) };
 }
 
 /** その時点で口を開けているか(秒は、セリフの始まりからの時間) */
