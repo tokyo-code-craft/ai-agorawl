@@ -6,6 +6,7 @@
     "psd": "tsx src/psd/cli.ts",
     "voice": "tsx src/voice/cli.ts",
     "make": "tsx src/make.ts",
+    "thumbnail": "tsx src/thumbnail.ts",
     "studio": "remotion studio src/remotion/index.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "node --import tsx --test test/*.test.ts",

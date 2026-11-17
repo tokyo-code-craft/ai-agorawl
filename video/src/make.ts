@@ -2,12 +2,11 @@
 // 使い方: npm run make -- scripts/<台本>.json   → out/<台本>-<連番>.mp4
 //         npm run make -- scripts/<台本1>.json scripts/<台本2>.json …   → 段階の台本をつないで1本に作る(out/<台本1>+<台本2>-<連番>.mp4)
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { bundle } from '@remotion/bundler';
 import { renderMedia, selectComposition } from '@remotion/renderer';
-import { PNG } from 'pngjs';
-import { CHARACTERS, tachiePath, type SpeakerId } from './characters.ts';
+import { tachieSizes } from './tachie-size.ts';
 import { BGM_VOLUME, joinScripts, readScript } from './script.ts';
 import { FPS, layout } from './timeline.ts';
 import { buildVoices } from './voice/build.ts';
@@ -22,16 +21,7 @@ const script = joinScripts(files.map(readScript));
 
 // 立ち絵の PNG がそろっている話し手(ないときは npm run psd -- build で作る。PSD がなければ仮の絵)
 // PSD ごとに絵の大きさと余白が違うため、大きさと頭のてっぺんの位置も渡す(頭の位置を2人でそろえる)
-const tachie: ExplainerProps['tachie'] = {};
-for (const id of Object.keys(CHARACTERS) as SpeakerId[]) {
-  const files = Object.keys(CHARACTERS[id].expressions).map((e) => `public/${tachiePath(id, e, 'closed')}`);
-  if (files.every((f) => existsSync(f))) {
-    const png = PNG.sync.read(readFileSync(files[0]));
-    tachie[id] = { width: png.width, height: png.height, headTop: headTop(png) };
-  } else {
-    console.log(`${CHARACTERS[id].name}: 立ち絵の PNG がないため、仮の絵にします`);
-  }
-}
+const tachie: ExplainerProps['tachie'] = tachieSizes();
 
 /**
  * 素材を、Remotion が読めるように public/<dir>/ に写し、public/ からの道のりを返す。
@@ -85,14 +75,6 @@ await renderMedia({
   },
 });
 console.log(`${out}(${(totalFrames / composition.fps).toFixed(1)}秒)`);
-
-/** 透けていない画素のいちばん上の行 */
-function headTop(png: PNG): number {
-  for (let y = 0; y < png.height; y++) {
-    for (let x = 0; x < png.width; x++) if (png.data[(y * png.width + x) * 4 + 3] > 20) return y;
-  }
-  return 0;
-}
 
 /** 作るたびに連番を付ける(out/<台本>-001.mp4、-002.mp4 …)。前に作った動画は消さない */
 function nextOutput(name: string): string {
