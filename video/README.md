@@ -34,7 +34,17 @@
 
 5. BGM を使うときは、曲を `assets/bgm/` に置き、台本の `bgm` に書く(例: `"bgm": { "file": "assets/bgm/xxx.mp3", "volume": 0.04 }`)。曲のサイトと作者の規約を確かめ、クレジットが要る曲は概要欄に書く
 
-6. 立ち絵の PNG を作る(`public/characters/` に、表情ごとに口を閉じた絵と開いた絵)
+6. サムネイルの字体を置く(コミットしない。SIL Open Font License 1.1)
+
+   ```sh
+   mkdir -p assets/fonts
+   curl -L -o assets/fonts/DelaGothicOne-Regular.ttf https://github.com/google/fonts/raw/main/ofl/delagothicone/DelaGothicOne-Regular.ttf
+   curl -L -o assets/fonts/OFL.txt https://github.com/google/fonts/raw/main/ofl/delagothicone/OFL.txt
+   ```
+
+   ないときは、日本語の太いゴシックで作る。
+
+7. 立ち絵の PNG を作る(`public/characters/` に、表情ごとに口を閉じた絵と開いた絵)
 
    ```sh
    npm run psd -- build
@@ -49,6 +59,17 @@ npm run make -- scripts/part1.json scripts/part2.json scripts/part3.json   # 段
 
 - 音声は `public/voice/` に残し、同じ話し手・同じ読みのセリフは作り直さない。
 - 映像を見ながら直すときは `npm run studio`(Remotion Studio。台本は渡らないので、見た目の確認用)。
+
+## サムネイルを作る
+
+`thumbnails/<名前>.json` に書いた中身(題、題の下の行、札、背景、真ん中の画面、2人の表情)から、1280×720 の PNG を作る。
+
+```sh
+npm run thumbnail -- thumbnails/overview.json   # → out/overview-001.png(作るたびに連番。前の絵は消さない)
+```
+
+- 真ん中の画面は、録った場面(`public/screens/<場面>.mp4`)の最後のコマを使う。録っていなければ出さずに作る(先に「画面を録る」)。
+- 題の色は、区切りごとに `pro`(先攻の橙)、`con`(後攻の青)、`alert`(赤)を書く。書かなければ濃い灰色。
 
 ## 画面を録る
 
