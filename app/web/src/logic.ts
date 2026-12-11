@@ -307,3 +307,16 @@ export function copySettings(
 }
 
 const MODEL_ROLE_NAMES: Record<ModelRole, string> = { pro: '先攻', con: '後攻', judge: '審判' };
+
+/** 呼び出しの頻度の制限で断られたときの文言(docs/04-app/README.md「エラーの形」) */
+export const THROTTLED_MESSAGE = '呼び出しが多すぎます。少し待ってから、もう一度試してください';
+
+/**
+ * API のエラーで画面に出す文言。
+ * 頻度の制限で API Gateway が返す英語の本文(429、Too Many Requests)は、日本語に置き換える。
+ * それ以外(デモの1日の上限の429を含む)は、API の文言をそのまま出す。
+ */
+export function apiErrorMessage(status: number, message: string | undefined): string {
+  if (status === 429 && message === 'Too Many Requests') return THROTTLED_MESSAGE;
+  return message ?? `エラーが起きました(${status})`;
+}
