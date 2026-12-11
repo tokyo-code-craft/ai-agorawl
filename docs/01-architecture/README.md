@@ -35,7 +35,7 @@
 | HostingStack | SPAを配信する入れ物。S3(非公開)+ CloudFront。中身は置かない | なし |
 | AuthStack | Cognito(セルフサインアップ無効、ユーザーは手動作成)。管理者のグループ `admin` とデモのグループ `demo`(→ `04-app`「アカウントの種類」)。コールバックのURLにCloudFrontのドメインを使う。ログインのロック(事前認証・事後認証のLambdaと、テーブル LoginAttempts → `04-app`「ログインのロック」) | Hosting、Notify |
 | DataStack | Debates、Messages、Connections | なし |
-| EngineStack | Step Functions、発言生成Lambda、判定Lambda、Bedrock呼び出し権限(Web検索用に `us-east-1` のモデルも含む) | Data |
+| EngineStack | Step Functions、発言生成Lambda、判定Lambda、Bedrock呼び出し権限(Web検索用に `us-east-1` のモデルも含む)、Azure の接続情報のシークレットを読む権限(下の「AWS からの呼び出し」) | Data |
 | ApiStack | HTTP API、Cognito JWT認可。CORSでCloudFrontのドメインを許可する。デモのアカウントが1日に作った議論の数を数えるテーブル DailyCreates(→ `04-app`「デモのアカウントが1日に作れる議論」)。アカウントの一覧のため、ユーザープールのユーザーとグループを読む。議論を作る前の入力の内容の確認のため、Bedrock を呼ぶ(→ `04-app`「入力の内容の確認」)。呼び出しの頻度の制限(下の「呼び出しの頻度の制限」) | Hosting、Auth、Data、Engine |
 | RealtimeStack | WebSocket API、接続・購読Lambda、配信Lambda(Streamsトリガー)。呼び出しの頻度の制限(下の「呼び出しの頻度の制限」) | Auth、Data |
 | WebStack | 中身。ビルドしたSPA(静的なイラストを含む)と、設定ファイル `config.json`(APIのURLなど)をHostingStackのS3に置き、CloudFrontのキャッシュを消す | Hosting、Auth、Api、Realtime |
@@ -126,7 +126,7 @@ HTTP API と WebSocket API に、API Gateway の呼び出しの頻度の制限(�
 |---|---|---|
 | リソースグループ `agorawl` | 東京(japaneast)。下の Foundry のリソースを置く | 確定 |
 | Foundry のリソース `agorawl-foundry` | 東京(japaneast)、種類 AIServices、料金の区分 S0。名前は接続先の URL の一部になり、世界で1つだけの名前にする必要がある。使われていたら、後ろに文字を足す | 確定 |
-| モデルのデプロイ | Global Standard。入れるモデルは、呼んで確かめてから決める | 未決 |
+| モデルのデプロイ | 入れるモデルと、OpenTofu で管理するかは、呼んで比べてから決める。比べる間は、`az` コマンドで手で作る(Global Standard。GPT-5.4 mini だけは割り当てのある Data Zone Standard) | 未決 |
 | 予算 | サブスクリプション全体、月ごと。AWS 側(250ドル)の半分の125ドル分を、請求の通貨(円)で書く。実績の費用が予算の 20・40・60・80・100% に届いたら、管理者のメールアドレスに知らせる(Azure の予算の通知は、予算に対する割合で書く)。知らせるだけで、止めない | 確定 |
 | リソースグループ `agorawl-tfstate` | 東京(japaneast)。状態のファイルのストレージを置く。Foundry のリソースと一緒に消さないよう、別のリソースグループにする | 確定 |
 | ストレージアカウント | 状態のファイルを置く。名前は世界で1つだけにする必要があるため、`agorawltfstate` に文字を足す。コンテナ `tfstate`。公開のアクセスは許さない | 確定 |
@@ -135,8 +135,10 @@ HTTP API と WebSocket API に、API Gateway の呼び出しの頻度の制限(�
 
 | 項目 | 内容 | 状態 |
 |---|---|---|
-| 接続のキーの置き場所 | AWS の Secrets Manager に置き、Lambda はそこから読む | 確定 |
-| キーを Secrets Manager に入れる方法 | OpenTofu が AWS 側にも書くか、人がコマンドで入れるか | 未決 |
+| 呼び出し先 | Foundry のリソースの `https://<リソース名>.services.ai.azure.com/openai/v1/chat/completions`(OpenAI と同じ形の Chat Completions。どの提供元のモデルも、この形で呼ぶ) | 確定 |
+| 認証 | API キー(ヘッダー `api-key`) | 確定 |
+| 接続のキーの置き場所 | AWS の Secrets Manager のシークレット `agorawl/azure-foundry` に、呼び出し先の URL(`endpoint`)とキー(`apiKey`)を JSON で置く。発言生成Lambdaと判定Lambdaは、そこから読む | 確定 |
+| キーを Secrets Manager に入れる方法 | 人が `npm run put-azure-key` で入れる。`az` でキーを読み、シークレットがなければ作り、あれば値を書き換える。CDK はシークレットを作らず、Lambda に読む権限だけを付ける(Azure のモデルを使わないなら、シークレットはなくてよい) | 確定 |
 
 ## 実装時の制約
 

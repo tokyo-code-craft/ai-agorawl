@@ -119,6 +119,7 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 - 公開用のリポジトリ(`tokyo-code-craft/ai-agorawl-public`)へ写す: `npm run publish-public`(ユーザーの指示があるときのみ。先に `npm run publish-public -- --dry-run` で差分を見せる。手元の `main` を GitHub の `main` と同じにしておく。仕様: `docs/00-overview/README.md`「リポジトリの公開」)
 - Azure 側の準備(最初の1回だけ。`az login` の後。状態のファイルを置くストレージを作り、`infra/local.json` に名前と暗号化の合言葉を書き足す): `bash infra/azure/bootstrap.sh`
 - Azure 側の変更を見る・作る(`infra/azure/` で実行): `tofu init`、`tofu plan`、`tofu apply`(apply はユーザーの指示があるときのみ。仕様: `docs/01-architecture/README.md`「Azure の構成」)
+- Azure のモデルの呼び出し先の URL とキーを、AWS の Secrets Manager(`agorawl/azure-foundry`)に入れる(`az login` と AWS の認証の後。キーを作り直したときも): `npm run put-azure-key`(ユーザーの指示があるときのみ。仕様: `docs/01-architecture/README.md`「AWS からの呼び出し」)
 - リントは未導入。
 
 ## レビューの観点(PRの自動レビュー用)

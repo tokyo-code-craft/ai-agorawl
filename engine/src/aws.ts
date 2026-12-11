@@ -1,4 +1,4 @@
-// 発言生成Lambdaと判定Lambdaで共通の、Bedrock・DynamoDBの呼び出し
+// 発言生成Lambdaと判定Lambdaで共通の、Bedrock・DynamoDBの呼び出し。Azure のモデルは azure.ts に任せる
 import {
   BedrockRuntimeClient,
   ConverseCommand,
@@ -9,8 +9,10 @@ import {
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import type { Message } from '@agorawl/contract';
+import { azureConverse, azureConverseWithSearch, isAzureModel } from './azure';
 import { logConverse, textOf } from './converse-output';
 import { OutputFormatError } from './errors';
+import { createSearchResponder, SEARCH_TOOL_DESCRIPTION, SEARCH_TOOL_NAME, SEARCH_TOOL_PARAMETERS } from './search-tool';
 
 export const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const bedrock = new BedrockRuntimeClient({});
@@ -22,6 +24,7 @@ export async function converse(
   user: string,
   inferenceConfig: { maxTokens: number; temperature: number },
 ): Promise<string> {
+  if (isAzureModel(modelId)) return azureConverse(modelId, system, user, inferenceConfig);
   const res = await bedrock.send(
     new ConverseCommand({
       modelId,
@@ -62,20 +65,11 @@ export function requireEnv(name: string): string {
 
 const SEARCH_TOOL: Tool = {
   toolSpec: {
-    name: 'search',
-    description:
-      'Webを検索して、議論の根拠になる事実を出典付きで調べる。結果は資料一覧に番号付きで追加され、相手と審判も読む。1ターン3回まで。',
-    inputSchema: {
-      json: {
-        type: 'object',
-        properties: { query: { type: 'string', description: '調べたい内容(日本語)' } },
-        required: ['query'],
-      },
-    },
+    name: SEARCH_TOOL_NAME,
+    description: SEARCH_TOOL_DESCRIPTION,
+    inputSchema: { json: SEARCH_TOOL_PARAMETERS },
   },
 };
-
-const SEARCH_LIMIT_MESSAGE = '検索の上限(1ターン3回)に達しました。これまでの資料で発言してください。';
 
 /**
  * 検索の道具を渡してモデルを呼ぶ。モデルが検索を依頼したら onSearch で調べて結果を返し、
@@ -89,9 +83,10 @@ export async function converseWithSearch(params: {
   maxSearches: number;
   onSearch: (query: string) => Promise<string>;
 }): Promise<string> {
+  if (isAzureModel(params.modelId)) return azureConverseWithSearch(params);
   const { modelId, system, user, inferenceConfig, maxSearches, onSearch } = params;
+  const answer = createSearchResponder(maxSearches, onSearch);
   const messages: BedrockMessage[] = [{ role: 'user', content: [{ text: user }] }];
-  let searches = 0;
   // 上限を超えて検索を依頼し続ける場合に備え、往復の回数にも上限を設ける
   for (let round = 0; round < maxSearches + 3; round++) {
     const res = await bedrock.send(
@@ -112,13 +107,7 @@ export async function converseWithSearch(params: {
     const results: ContentBlock[] = [];
     for (const use of toolUses) {
       const query = String((use.input as { query?: unknown } | undefined)?.query ?? '').trim();
-      let text: string;
-      if (searches >= maxSearches) text = SEARCH_LIMIT_MESSAGE;
-      else if (!query) text = '検索語が空です。';
-      else {
-        searches++;
-        text = await onSearch(query);
-      }
+      const text = await answer(query);
       results.push({ toolResult: { toolUseId: use.toolUseId, content: [{ text }] } });
     }
     messages.push({ role: 'user', content: results });

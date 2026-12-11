@@ -160,7 +160,7 @@
 | 項目 | 内容 | 状態 |
 |---|---|---|
 | ワークフローの種別 | Standard | 確定 |
-| 発言生成の呼び出し | Step FunctionsからLambdaを呼び、LambdaがBedrock(Converse API)を呼ぶ | 確定 |
+| 発言生成の呼び出し | Step FunctionsからLambdaを呼び、LambdaがBedrock(Converse API)を呼ぶ。Azure のモデルは Azure を呼ぶ(→「Azure のモデルの呼び出し」) | 確定 |
 | 発言生成Lambdaの処理 | Debatesから設定、Messagesから履歴を読み、ターン番号から話者と段階を決め、プロンプトを組み立ててBedrockを呼ぶ。先攻・後攻の場合は検索の依頼に応え(→「Web検索と資料一覧」)、出力から作戦メモと発言を取り出し、引用された資料の番号を記録し、投了と引き分けを判定する(投了ならBedrockをもう1回呼んで負けを認める発言を生成する)。Messagesに保存する | 確定 |
 | 再試行 | Bedrockのスロットリング・一時的な障害、Lambdaの一時的なエラー、出力の形式の誤りのみ。最大3回、間隔2秒から倍々に延ばす | 確定 |
 | 再試行しないエラー | 上記以外(設定の誤り、モデルIDの誤りなど)。`status` を `failed` にして終了する | 確定 |
@@ -177,6 +177,21 @@
 
 - 全役割で共通の値とする。
 - 検索用のモデルの呼び出しは、最大トークン数 1,500、temperature 0.3(事実の要約のため低めにする)。
+
+## Azure のモデルの呼び出し
+
+`modelId` が `azure/` で始まる討論者と審判は、Bedrock ではなく Azure(Microsoft Foundry)のモデルを呼ぶ(→ `02-data-model`「起動入力」、`01-architecture`「Azure の構成」)。プロンプト、出力の形式、検索の往復、再試行は Bedrock のモデルと同じにする。
+
+| 項目 | 内容 | 状態 |
+|---|---|---|
+| 呼び方 | Chat Completions(`/openai/v1/chat/completions`)。`model` に `azure/` を除いたデプロイの名前を渡す。システムプロンプトは `system` の役割のメッセージで渡す | 確定 |
+| 呼び出し設定 | Bedrock と同じ値(最大トークン数 8,000、temperature 0.7。審判は判定Lambdaの値)。最大トークン数は `max_completion_tokens` で渡す(GPT は `max_tokens` を受け付けない)。考える過程のトークンも、この数に含まれる | 確定 |
+| 検索の道具 | `search` を function の道具として渡す(説明と引数は Converse のものと同じ)。モデルが道具を呼んだら(`finish_reason` が `tool_calls`)、検索の結果を `tool` の役割のメッセージで返す。回数の上限と、上限に達したときの返事も同じ | 確定 |
+| 応答の本文 | `message.content` を使う。考える過程(`reasoning_content` など)は使わない | 確定 |
+| 最大トークン数で切れた | `finish_reason` が `length` なら、Bedrock の `max_tokens` と同じく `OutputFormatError` にする | 確定 |
+| 一時的なエラー | 回数・トークン数の上限(429)、Azure 側の障害(500 以上)、通信の失敗と時間切れ(1回の呼び出しで3分)は `TransientError` にする。それ以外(デプロイの名前の誤り、キーの誤りなど)は再試行しない | 確定 |
+| ログ | Bedrock と同じく、呼ぶたびにモデルID、終わった理由、出力のトークン数を残す。終わった理由は Bedrock の言い方にそろえる(`stop` → `end_turn`、`tool_calls` → `tool_use`、`length` → `max_tokens`) | 確定 |
+| 接続情報 | 呼び出し先の URL とキーは、Secrets Manager のシークレット(Lambda の環境変数 `AZURE_SECRET_NAME` で名前を渡す)から、最初に Azure のモデルを呼ぶときに読み、Lambda が動いている間は使い回す | 確定 |
 
 ## 動作確認用のモデルの組み合わせ
 
