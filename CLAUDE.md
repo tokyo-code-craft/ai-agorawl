@@ -91,6 +91,12 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 
 - 不具合を表すラベルは `bug`(GitHub に最初からあるもの)。領域のラベルと一緒に付ける。機能の追加などには、種類のラベルは付けない。
 
+- このリポジトリは、Issue・PR・#6 ごと公開する想定で扱う。書く文章は `CONTRIBUTING.md`「Issue・PR・コメントに書く文章」に従う。このリポジトリで書かないもの・伏せるものの例:
+  - AWS のアカウント ID、Cognito のユーザープール ID とクライアント ID、API Gateway と CloudFront の URL(`xxxx.execute-api…`、`xxxx.cloudfront.net`)、ログインに使うメールアドレス。必要なら `<ユーザープール ID>` のように書く。
+  - `infra/local.json`、`app/web/public/config.json`、`.env` の中身。
+  - 議論の ID、テーマ、モデル名、費用の額、コマンドの名前は書いてよい。
+- ユーザーの発言は、要旨をですます調で書く(頼まれたことは「〜してほしい」「〜するよう依頼」)。
+
 - Issueを閉じたら(PRのマージで閉じた場合も、PRなしで閉じた場合も)、そのIssueまでの開発の経緯を、Issue #6(開発の経緯。解説動画のネタ帳)にコメントで書き足す。書き方と目次の更新は、#6 の本文に従う。前回までに書き漏らした分があれば、あわせて書く。
 
 ## コマンド(リポジトリのルートで実行)
@@ -122,4 +128,5 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
   - 「推奨」「未決」の項目を、確定扱いで実装していないか。
   - `engine/` と `app/` が互いのコードを直接参照していないか。`contract/` の変更に `docs/02-data-model/` の更新が伴っているか。
   - 認証情報、`.env`、`cdk.out` が含まれていないか。
+  - PR の本文・コミットのメッセージ・差分に、書かないもの(「Issue と PR」の節の例)が入っていないか。ユーザーの発言を、要旨ではなく原文のまま写していないか。
   - Issue・PR・コミットが `CONTRIBUTING.md` のルールに沿っているか。
