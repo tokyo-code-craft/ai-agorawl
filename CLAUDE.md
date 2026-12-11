@@ -65,6 +65,7 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 - AWSへのデプロイ(`cdk deploy` など)は、ユーザーの指示があるまで実行しない。
 - 認証情報、`.env`、`cdk.out` はコミットしない。
 - 不明点は推測で進めず、ユーザーに確認する。
+- 外部のサービス(AWS、Azure、GitHub など)の画面・手順・仕組み・制限について答える前に、公式のドキュメントを読むか、CLI・API で実際の状態を確かめる。確かめずに、画面の名前や手順を書かない。確かめられないことは「確かめていない」と書き、手順として並べない。
 
 ## Issue と PR
 
