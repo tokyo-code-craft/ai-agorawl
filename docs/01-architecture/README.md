@@ -1,4 +1,4 @@
-# 01-architecture: AWS構成
+# 01-architecture: AWS・Azure の構成
 
 ## 配下ファイル
 
@@ -14,7 +14,7 @@
 | フロントエンド | S3 + CloudFront の静的SPA |
 | 認証 | Cognito(サインアップ無効、ユーザーは手動作成) |
 | API | API Gateway(HTTP)+ Lambda(議論作成、一覧、履歴取得) |
-| 議論エンジン | Step Functions + Lambda(発言生成)+ Bedrock |
+| 議論エンジン | Step Functions + Lambda(発言生成)+ Bedrock。Azure(Microsoft Foundry)のモデルも呼ぶ(下の「Azure の構成」) |
 | 保存 | DynamoDB(Debates、Messages、Connections) |
 | リアルタイム配信 | API Gateway WebSocket + Lambda(接続・購読、配信) |
 
@@ -105,6 +105,38 @@ HTTP API と WebSocket API に、API Gateway の呼び出しの頻度の制限(�
 | WebSocket API(`prod` のステージ) | 20 | 10 | `ping` は1つの接続で5分に1回、`subscribe` は画面を開くたびに1回。再接続は間隔を延ばすので(→ `04-app`「再接続」)、何人かが一斉につなぎ直しても足りる | 確定 |
 
 - 制限で断ったときの本文と、画面の表示は `04-app`「エラーの形」。
+
+## Azure の構成
+
+討論者と審判のモデルを、Bedrock に加えて Azure(Microsoft Foundry)からも呼ぶ(Issue #117)。システムそのものは AWS に置き、Azure にはモデルを呼ぶためのリソースだけを置く。
+
+### 作り方
+
+| 項目 | 内容 | 状態 |
+|---|---|---|
+| 道具 | OpenTofu。ファイルは `infra/azure/` に置く(AWS 側の CDK とは別)。Terraform でも動く書き方にとどめる。ただし、状態のファイルの置き場所(backend)と暗号化の設定は、`infra/local.json` の値を読むために OpenTofu の機能を使う(Terraform では動かない) | 確定 |
+| 状態のファイル | Azure のストレージ(Blob)に置く。OpenTofu の暗号化(合言葉から鍵を作る `pbkdf2`)で暗号化する | 確定 |
+| 状態のファイルのストレージ | OpenTofu を動かす前に要るため、最初の1回だけ `az` コマンドのスクリプト(`infra/azure/bootstrap`)で作る | 確定 |
+| 手元の設定 | サブスクリプションの ID、状態のファイルのストレージの名前、暗号化の合言葉は、`infra/local.json` に書く(コミットしない)。通知の送り先は、AWS 側と同じ `adminEmail` を読む | 確定 |
+| 実行する人 | 手元で `az login` したうえで、人が実行する(デプロイと同じく、指示があるときのみ) | 確定 |
+
+### リソース
+
+| リソース | 内容 | 状態 |
+|---|---|---|
+| リソースグループ `agorawl` | 東京(japaneast)。下の Foundry のリソースを置く | 確定 |
+| Foundry のリソース `agorawl-foundry` | 東京(japaneast)、種類 AIServices、料金の区分 S0。名前は接続先の URL の一部になり、世界で1つだけの名前にする必要がある。使われていたら、後ろに文字を足す | 確定 |
+| モデルのデプロイ | Global Standard。入れるモデルは、呼んで確かめてから決める | 未決 |
+| 予算 | サブスクリプション全体、月ごと。AWS 側(250ドル)の半分の125ドル分を、請求の通貨(円)で書く。実績の費用が予算の 20・40・60・80・100% に届いたら、管理者のメールアドレスに知らせる(Azure の予算の通知は、予算に対する割合で書く)。知らせるだけで、止めない | 確定 |
+| リソースグループ `agorawl-tfstate` | 東京(japaneast)。状態のファイルのストレージを置く。Foundry のリソースと一緒に消さないよう、別のリソースグループにする | 確定 |
+| ストレージアカウント | 状態のファイルを置く。名前は世界で1つだけにする必要があるため、`agorawltfstate` に文字を足す。コンテナ `tfstate`。公開のアクセスは許さない | 確定 |
+
+### AWS からの呼び出し
+
+| 項目 | 内容 | 状態 |
+|---|---|---|
+| 接続のキーの置き場所 | AWS の Secrets Manager に置き、Lambda はそこから読む | 確定 |
+| キーを Secrets Manager に入れる方法 | OpenTofu が AWS 側にも書くか、人がコマンドで入れるか | 未決 |
 
 ## 実装時の制約
 
