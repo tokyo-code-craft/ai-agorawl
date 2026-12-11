@@ -9,6 +9,7 @@ import type {
   ListModelsResponse,
 } from '@agorawl/api/types';
 import type { Auth } from './auth';
+import { apiErrorMessage } from './logic';
 
 /** APIのエラー。検証の違反(errors)をそのまま画面に出す */
 export class ApiError extends Error {
@@ -49,7 +50,7 @@ export function createApi(apiUrl: string, auth: Auth): Api {
     const json = (await res.json().catch(() => ({}))) as unknown;
     if (!res.ok) {
       const e = json as Partial<ErrorResponse>;
-      throw new ApiError(res.status, e.message ?? `エラーが起きました(${res.status})`, e.errors ?? []);
+      throw new ApiError(res.status, apiErrorMessage(res.status, e.message), e.errors ?? []);
     }
     return json as T;
   };

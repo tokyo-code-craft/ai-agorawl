@@ -1,7 +1,7 @@
 // HTTP API。仕様: docs/04-app/README.md「HTTP API」
 import * as path from 'node:path';
 import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
-import { CorsHttpMethod, HttpApi, HttpMethod } from 'aws-cdk-lib/aws-apigatewayv2';
+import { CfnStage, CorsHttpMethod, HttpApi, HttpMethod } from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpJwtAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import { AttributeType, BillingMode, Table } from 'aws-cdk-lib/aws-dynamodb';
@@ -117,6 +117,14 @@ export class ApiStack extends Stack {
     for (const [method, routePath] of routes) {
       api.addRoutes({ path: routePath, methods: [method], integration, authorizer });
     }
+
+    // 呼び出しの頻度の制限。仕様: docs/01-architecture/README.md「呼び出しの頻度の制限」
+    // 既定のステージは HttpApi が作るので、元の CloudFormation のリソースに直接設定する
+    const defaultStage = api.defaultStage?.node.defaultChild as CfnStage | undefined;
+    if (!defaultStage) throw new Error('HTTP API の既定のステージがありません');
+    defaultStage.defaultRouteSettings = { throttlingBurstLimit: 20, throttlingRateLimit: 10 };
+    // routeSettings は型のない JSON なので、CloudFormation の名前(大文字で始まる)のまま書く
+    defaultStage.routeSettings = { 'POST /debates': { ThrottlingBurstLimit: 2, ThrottlingRateLimit: 1 } };
 
     this.apiUrl = api.apiEndpoint;
     new CfnOutput(this, 'ApiUrl', { value: this.apiUrl });

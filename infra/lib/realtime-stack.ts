@@ -65,7 +65,13 @@ export class RealtimeStack extends Stack {
     });
     api.addRoute('subscribe', { integration });
     api.addRoute('ping', { integration });
-    const stage = new WebSocketStage(this, 'Stage', { webSocketApi: api, stageName: 'prod', autoDeploy: true });
+    // 呼び出しの頻度の制限。仕様: docs/01-architecture/README.md「呼び出しの頻度の制限」
+    const stage = new WebSocketStage(this, 'Stage', {
+      webSocketApi: api,
+      stageName: 'prod',
+      autoDeploy: true,
+      throttle: { burstLimit: 20, rateLimit: 10 },
+    });
     api.grantManageConnections(connectionFn);
 
     // 配信。Messagesの追加(発言)と、Debatesの変更(終了、判定の保存)から起動する

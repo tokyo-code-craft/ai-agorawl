@@ -36,8 +36,8 @@
 | AuthStack | Cognito(セルフサインアップ無効、ユーザーは手動作成)。管理者のグループ `admin` とデモのグループ `demo`(→ `04-app`「アカウントの種類」)。コールバックのURLにCloudFrontのドメインを使う。ログインのロック(事前認証・事後認証のLambdaと、テーブル LoginAttempts → `04-app`「ログインのロック」) | Hosting、Notify |
 | DataStack | Debates、Messages、Connections | なし |
 | EngineStack | Step Functions、発言生成Lambda、判定Lambda、Bedrock呼び出し権限(Web検索用に `us-east-1` のモデルも含む) | Data |
-| ApiStack | HTTP API、Cognito JWT認可。CORSでCloudFrontのドメインを許可する。デモのアカウントが1日に作った議論の数を数えるテーブル DailyCreates(→ `04-app`「デモのアカウントが1日に作れる議論」)。アカウントの一覧のため、ユーザープールのユーザーとグループを読む。議論を作る前の入力の内容の確認のため、Bedrock を呼ぶ(→ `04-app`「入力の内容の確認」) | Hosting、Auth、Data、Engine |
-| RealtimeStack | WebSocket API、接続・購読Lambda、配信Lambda(Streamsトリガー) | Auth、Data |
+| ApiStack | HTTP API、Cognito JWT認可。CORSでCloudFrontのドメインを許可する。デモのアカウントが1日に作った議論の数を数えるテーブル DailyCreates(→ `04-app`「デモのアカウントが1日に作れる議論」)。アカウントの一覧のため、ユーザープールのユーザーとグループを読む。議論を作る前の入力の内容の確認のため、Bedrock を呼ぶ(→ `04-app`「入力の内容の確認」)。呼び出しの頻度の制限(下の「呼び出しの頻度の制限」) | Hosting、Auth、Data、Engine |
+| RealtimeStack | WebSocket API、接続・購読Lambda、配信Lambda(Streamsトリガー)。呼び出しの頻度の制限(下の「呼び出しの頻度の制限」) | Auth、Data |
 | WebStack | 中身。ビルドしたSPA(静的なイラストを含む)と、設定ファイル `config.json`(APIのURLなど)をHostingStackのS3に置き、CloudFrontのキャッシュを消す | Hosting、Auth、Api、Realtime |
 | BudgetStack | 費用の通知(AWS Budgets。下の「費用の通知」) | なし |
 | NotifyStack | 管理者への通知用のSNSトピック(メールで送る)。議論の開始の通知と、ログインのロックの通知(→ `04-app`)に使う | なし |
@@ -83,6 +83,28 @@ AWS Budgets で、月の費用が決めた額を超えたらメールで知ら�
 | 通知 | 月の実績の費用が 50・100・150・200・250 ドルを超えたとき(額で指定。1つの予算に付けられる通知は5つまで) | 確定 |
 | 通知の送り先 | 管理者のメールアドレス。手元の設定ファイル `infra/local.json` の `adminEmail` に書く(手元で作る。コミットしない)。デプロイ時に CDK の context(`-c adminEmail=…`)を渡したときは、そちらを使う。どちらもないときは BudgetStack を作らず、NotifyStack のトピックにメールの送り先を付けない | 確定 |
 | 数える範囲 | アカウント全体の費用(サービス・リージョン・タグで絞らない)。費用の種類は AWS の初期値(税、サポート、クレジット、返金などを含む) | 確定 |
+
+## 呼び出しの頻度の制限
+
+HTTP API と WebSocket API に、API Gateway の呼び出しの頻度の制限(スロットリング)を付ける。短い時間に大量に呼ばれても、受け付ける数に上限ができ、Lambda と Bedrock の費用が増え続けない。
+
+### 数え方
+
+- API Gateway は「今通せる数」を1つ持つ。呼び出しを1件通すたびに1減り、0のときに来た呼び出しは、Lambda を呼ばずに429で断る。
+- **通せる数の上限**(CDK の `burstLimit`): 今通せる数は、これより多くならない。一度に来たときに通せるのは、おおよそこの数まで。
+- **1秒に回復する数**(CDK の `rateLimit`): 減った今通せる数は、1秒にこの数だけ増えて、上限まで戻る。呼び出しが来続けたときに通るのは、1秒にこの数まで。
+- 利用者ごとや IP ごとではなく、全員の呼び出しを合わせて数える(HTTP API と WebSocket API には、利用者ごとに分ける仕組みがない)。上限を超えている間は、管理者を含む全員が429で断られる。
+- API Gateway は数を厳密には数えない。一度にまとめて来たときは、上限より多く通ることがある(確かめた例: HTTP API に150件を同時に送ると127件が通った。`POST /debates` に6件を同時に送ると4件が通った)。呼び出しが来続けたときは、ほぼすべて断られる(3秒間に3,600件を送ると、すべて429になった)。
+
+### 値
+
+| 対象 | 通せる数の上限 | 1秒に回復する数 | 理由 | 状態 |
+|---|---|---|---|---|
+| HTTP API の全ルート(既定のステージ) | 20 | 10 | 画面を1つ開くと、`GET /debates`、`GET /models` など数件を呼ぶ。デモのアカウントで何人かが同時に見ても足りる | 確定 |
+| `POST /debates` | 2 | 1 | 作成のたびに Bedrock で入力の内容を確かめる(→ `04-app`「入力の内容の確認」)。実行中の議論がないときに作成を続けて呼ばれても、確かめる回数が1秒に1回までになる。ボタンの2度押しは通す | 確定 |
+| WebSocket API(`prod` のステージ) | 20 | 10 | `ping` は1つの接続で5分に1回、`subscribe` は画面を開くたびに1回。再接続は間隔を延ばすので(→ `04-app`「再接続」)、何人かが一斉につなぎ直しても足りる | 確定 |
+
+- 制限で断ったときの本文と、画面の表示は `04-app`「エラーの形」。
 
 ## 実装時の制約
 

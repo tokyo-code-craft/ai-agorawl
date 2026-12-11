@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Message } from '@agorawl/contract';
-import { copySettings, isAdminProfile, characterIcon, characterPose, groupByCharacter, modelStars, sideOutcomes, collectSources, participantModel, mergeMessages, positionsOf, splitCitations, stageLabel, reconnectDelay, speakerLabel, TURN_OPTIONS, winnerLabel } from '../src/logic';
+import { apiErrorMessage, THROTTLED_MESSAGE, copySettings, isAdminProfile, characterIcon, characterPose, groupByCharacter, modelStars, sideOutcomes, collectSources, participantModel, mergeMessages, positionsOf, splitCitations, stageLabel, reconnectDelay, speakerLabel, TURN_OPTIONS, winnerLabel } from '../src/logic';
 
 const m = (turn: number, content = `発言${turn}`): Message => ({
   debateId: 'd1',
@@ -246,5 +246,21 @@ describe('copySettings', () => {
     expect([s.pro, s.con]).toEqual(['賛成', '反対']);
     expect(s.models).toEqual({});
     expect(s.notes).toEqual(['AIの一覧を読み込めなかったため、討論者と審判のAIは既定のAIにしました']);
+  });
+});
+
+describe('apiErrorMessage', () => {
+  it('頻度の制限の429は、日本語の文言にする', () => {
+    expect(apiErrorMessage(429, 'Too Many Requests')).toBe(THROTTLED_MESSAGE);
+  });
+  it('デモの1日の上限の429は、API の文言をそのまま出す', () => {
+    const m = '今日作れる議論の数(5件)に達しました。明日また作ってください';
+    expect(apiErrorMessage(429, m)).toBe(m);
+  });
+  it('ほかの状態の文言は、そのまま出す', () => {
+    expect(apiErrorMessage(409, '実行中の議論があります。終わってから作ってください')).toBe('実行中の議論があります。終わってから作ってください');
+  });
+  it('本文に文言がなければ、状態の番号を出す', () => {
+    expect(apiErrorMessage(500, undefined)).toBe('エラーが起きました(500)');
   });
 });
