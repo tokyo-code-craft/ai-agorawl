@@ -91,7 +91,7 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 
 - 不具合を表すラベルは `bug`(GitHub に最初からあるもの)。領域のラベルと一緒に付ける。機能の追加などには、種類のラベルは付けない。
 
-- このリポジトリは、Issue・PR・#6 ごと公開する予定。書く文章は `CONTRIBUTING.md`「Issue・PR・コメントに書く文章」に従う。このリポジトリで書かないもの・伏せるものの例:
+- このリポジトリは、Issue・PR・#6 ごと公開する想定で扱う。書く文章は `CONTRIBUTING.md`「Issue・PR・コメントに書く文章」に従う。このリポジトリで書かないもの・伏せるものの例:
   - AWS のアカウント ID、Cognito のユーザープール ID とクライアント ID、API Gateway と CloudFront の URL(`xxxx.execute-api…`、`xxxx.cloudfront.net`)、ログインに使うメールアドレス。必要なら `<ユーザープール ID>` のように書く。
   - `infra/local.json`、`app/web/public/config.json`、`.env` の中身。
   - 議論の ID、テーマ、モデル名、費用の額、コマンドの名前は書いてよい。
