@@ -1,7 +1,7 @@
 # Agorawl(AI言い合いバトル)
 
 AIにテーマを議論させ(ディベート形式)、その過程をWebでリアルタイムに確認できるシステム。
-AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築する。
+AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築する。モデルは Azure(Microsoft Foundry)からも呼ぶ(Azure 側は OpenTofu)。
 リポジトリ名は `ai-agorawl`。実装はTypeScript(npm workspaces)。議論エンジン(DataStack、EngineStack)は動いており、現在は画面と一連の流れ(認証、HTTP API、リアルタイム配信、SPA。Issue #38)を実装中。
 
 ## 仕様の参照(最重要)
@@ -42,7 +42,7 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 - `app/realtime/` : WebSocket接続・購読、配信Lambda
 - `app/web/` : SPA
 - `app/auth/` : Cognitoのトリガー用Lambda(ログインのロック)
-- `infra/` : CDK(全スタック)
+- `infra/` : CDK(全スタック)。`infra/azure/` は Azure 側(OpenTofu)
 - `tools/` : 開発用CLI(イラスト生成など)。本番スタックには含めない
 - `.github/workflows/` : GitHub Actions(PRの自動レビュー)
 - `video/` : 解説動画の自動生成
@@ -65,6 +65,7 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 - AWSへのデプロイ(`cdk deploy` など)は、ユーザーの指示があるまで実行しない。
 - 認証情報、`.env`、`cdk.out` はコミットしない。
 - 不明点は推測で進めず、ユーザーに確認する。
+- 外部のサービス(AWS、Azure、GitHub など)の画面・手順・仕組み・制限について答える前に、公式のドキュメントを読むか、CLI・API で実際の状態を確かめる。確かめずに、画面の名前や手順を書かない。確かめられないことは「確かめていない」と書き、手順として並べない。
 
 ## Issue と PR
 
@@ -116,6 +117,9 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 - 議論の分析(デプロイ後): `npm run analyze-debate -- <議論ID> [<議論ID> …]`
 - HTTP APIの動作確認(デプロイ後): `AGORAWL_USER=… AGORAWL_PASSWORD=… npm run call-api -- <list|get|create|watch|raw> …`
 - 公開用のリポジトリ(`tokyo-code-craft/ai-agorawl-public`)へ写す: `npm run publish-public`(ユーザーの指示があるときのみ。先に `npm run publish-public -- --dry-run` で差分を見せる。手元の `main` を GitHub の `main` と同じにしておく。仕様: `docs/00-overview/README.md`「リポジトリの公開」)
+- Azure 側の準備(最初の1回だけ。`az login` の後。状態のファイルを置くストレージを作り、`infra/local.json` に名前と暗号化の合言葉を書き足す): `bash infra/azure/bootstrap.sh`
+- Azure 側の変更を見る・作る(`infra/azure/` で実行): `tofu init`、`tofu plan`、`tofu apply`(apply はユーザーの指示があるときのみ。仕様: `docs/01-architecture/README.md`「Azure の構成」)
+- Azure のモデルの呼び出し先の URL とキーを、AWS の Secrets Manager(`agorawl/azure-foundry`)に入れる(`az login` と AWS の認証の後。キーを作り直したときも): `npm run put-azure-key`(ユーザーの指示があるときのみ。仕様: `docs/01-architecture/README.md`「AWS からの呼び出し」)
 - リントは未導入。
 
 ## レビューの観点(PRの自動レビュー用)

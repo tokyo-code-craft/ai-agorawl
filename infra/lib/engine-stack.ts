@@ -4,12 +4,16 @@ import { CfnOutput, Duration, Stack, type StackProps } from 'aws-cdk-lib';
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { Runtime } from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction } from 'aws-cdk-lib/aws-lambda-nodejs';
+import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { DefinitionBody, StateMachine, StateMachineType } from 'aws-cdk-lib/aws-stepfunctions';
 import type { Construct } from 'constructs';
 import type { DataStack } from './data-stack';
 import { buildDebateDefinition } from './debate-definition';
 
 const REPO_ROOT = path.join(__dirname, '../..');
+
+/** Azure のモデルの接続情報(呼び出し先の URL とキー)を置くシークレット */
+export const AZURE_SECRET_NAME = 'agorawl/azure-foundry';
 
 export interface EngineStackProps extends StackProps {
   data: DataStack;
@@ -26,6 +30,10 @@ export class EngineStack extends Stack {
     // Web検索用のモデル(東京リージョンでは Web Grounding が使えないため us-east-1)
     const search = { modelId: 'us.amazon.nova-2-lite-v1:0', region: 'us-east-1' };
 
+    // Azure のモデルの接続情報。CDK では作らず、人が npm run put-azure-key で入れる
+    // (docs/01-architecture/README.md「AWS からの呼び出し」)
+    const azureSecret = Secret.fromSecretNameV2(this, 'AzureFoundrySecret', AZURE_SECRET_NAME);
+
     const engineFunction = (id: string, file: string, timeout: Duration, extraEnv: Record<string, string> = {}) => {
       const fn = new NodejsFunction(this, id, {
         entry: path.join(REPO_ROOT, 'engine/src', file),
@@ -38,6 +46,7 @@ export class EngineStack extends Stack {
         environment: {
           DEBATES_TABLE: debates.tableName,
           MESSAGES_TABLE: messages.tableName,
+          AZURE_SECRET_NAME,
           ...extraEnv,
         },
       });
@@ -52,6 +61,7 @@ export class EngineStack extends Stack {
           ],
         }),
       );
+      azureSecret.grantRead(fn);
       return fn;
     };
 

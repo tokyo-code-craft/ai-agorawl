@@ -59,7 +59,7 @@
 | `maxTurns` | 最大ターン数。議論ごとに自由に設定できる | 確定 |
 | `participants` | 役割ごとの参加者の配列。要素は `role`、`modelId`、`personaId` | 確定 |
 | `participants[].role` | 役割(`pro`: 先攻 / `con`: 後攻) | 確定 |
-| `participants[].modelId` | BedrockのモデルID。コードに固定しない | 確定 |
+| `participants[].modelId` | BedrockのモデルID、または `azure/<Foundry のデプロイの名前>`(Azure のモデル。例: `azure/grok-4.6`)。`azure/` で始まれば Azure を呼ぶ(→ `03-engine`「Azure のモデルの呼び出し」)。審判(`judges[].modelId`)も同じ。コードに固定しない | 確定 |
 | `participants[].personaId` | 人格の参照(→ `05-persona-illustration`)。人格定義は別に管理する | 確定 |
 | `judges` | 審判の配列。要素は `modelId` と `viewpoint`(観点。省略可)。人数を設定で増減できる(→ `03-engine`) | 確定 |
 | `judges[].viewpoint` | 審判の観点。`logic`(論理)/ `evidence`(根拠)/ `exchange`(反論・応答)。省略すると観点を持たない(→ `03-engine`「優劣判定」) | 確定 |

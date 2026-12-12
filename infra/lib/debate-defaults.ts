@@ -30,6 +30,9 @@ export const DEBATE_DEFAULTS: { participants: Participant[]; judges: Judge[]; mo
       name: 'Mistral Large 3',
       feature: 'Mistral の大きいモデル。長めに話し、相手の主張に一つずつ答える',
     },
+    // azure/ の後ろは、Foundry のデプロイの名前
+    { modelId: 'azure/Kimi-K3.1-Pro', name: 'Kimi K3.1 Pro', feature: '相手が出した資料を読み直し、食い違いを突く' },
+    { modelId: 'azure/DeepSeek-V4-Pro', name: 'DeepSeek V4 Pro', feature: '長めに話し、資料を挙げて正面から反論する' },
   ],
   // 審判で選べるモデル(docs/04-app/README.md「選べるモデル」の「審判で選べるモデル」)
   judgeModels: [

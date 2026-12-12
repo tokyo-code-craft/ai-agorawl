@@ -1,4 +1,4 @@
-# 01-architecture: AWS構成
+# 01-architecture: AWS・Azure の構成
 
 ## 配下ファイル
 
@@ -14,7 +14,7 @@
 | フロントエンド | S3 + CloudFront の静的SPA |
 | 認証 | Cognito(サインアップ無効、ユーザーは手動作成) |
 | API | API Gateway(HTTP)+ Lambda(議論作成、一覧、履歴取得) |
-| 議論エンジン | Step Functions + Lambda(発言生成)+ Bedrock |
+| 議論エンジン | Step Functions + Lambda(発言生成)+ Bedrock。Azure(Microsoft Foundry)のモデルも呼ぶ(下の「Azure の構成」) |
 | 保存 | DynamoDB(Debates、Messages、Connections) |
 | リアルタイム配信 | API Gateway WebSocket + Lambda(接続・購読、配信) |
 
@@ -35,7 +35,7 @@
 | HostingStack | SPAを配信する入れ物。S3(非公開)+ CloudFront。中身は置かない | なし |
 | AuthStack | Cognito(セルフサインアップ無効、ユーザーは手動作成)。管理者のグループ `admin` とデモのグループ `demo`(→ `04-app`「アカウントの種類」)。コールバックのURLにCloudFrontのドメインを使う。ログインのロック(事前認証・事後認証のLambdaと、テーブル LoginAttempts → `04-app`「ログインのロック」) | Hosting、Notify |
 | DataStack | Debates、Messages、Connections | なし |
-| EngineStack | Step Functions、発言生成Lambda、判定Lambda、Bedrock呼び出し権限(Web検索用に `us-east-1` のモデルも含む) | Data |
+| EngineStack | Step Functions、発言生成Lambda、判定Lambda、Bedrock呼び出し権限(Web検索用に `us-east-1` のモデルも含む)、Azure の接続情報のシークレットを読む権限(下の「AWS からの呼び出し」) | Data |
 | ApiStack | HTTP API、Cognito JWT認可。CORSでCloudFrontのドメインを許可する。デモのアカウントが1日に作った議論の数を数えるテーブル DailyCreates(→ `04-app`「デモのアカウントが1日に作れる議論」)。アカウントの一覧のため、ユーザープールのユーザーとグループを読む。議論を作る前の入力の内容の確認のため、Bedrock を呼ぶ(→ `04-app`「入力の内容の確認」)。呼び出しの頻度の制限(下の「呼び出しの頻度の制限」) | Hosting、Auth、Data、Engine |
 | RealtimeStack | WebSocket API、接続・購読Lambda、配信Lambda(Streamsトリガー)。呼び出しの頻度の制限(下の「呼び出しの頻度の制限」) | Auth、Data |
 | WebStack | 中身。ビルドしたSPA(静的なイラストを含む)と、設定ファイル `config.json`(APIのURLなど)をHostingStackのS3に置き、CloudFrontのキャッシュを消す | Hosting、Auth、Api、Realtime |
@@ -105,6 +105,40 @@ HTTP API と WebSocket API に、API Gateway の呼び出しの頻度の制限(�
 | WebSocket API(`prod` のステージ) | 20 | 10 | `ping` は1つの接続で5分に1回、`subscribe` は画面を開くたびに1回。再接続は間隔を延ばすので(→ `04-app`「再接続」)、何人かが一斉につなぎ直しても足りる | 確定 |
 
 - 制限で断ったときの本文と、画面の表示は `04-app`「エラーの形」。
+
+## Azure の構成
+
+討論者と審判のモデルを、Bedrock に加えて Azure(Microsoft Foundry)からも呼ぶ(Issue #117)。システムそのものは AWS に置き、Azure にはモデルを呼ぶためのリソースだけを置く。
+
+### 作り方
+
+| 項目 | 内容 | 状態 |
+|---|---|---|
+| 道具 | OpenTofu。ファイルは `infra/azure/` に置く(AWS 側の CDK とは別)。Terraform でも動く書き方にとどめる。ただし、状態のファイルの置き場所(backend)と暗号化の設定は、`infra/local.json` の値を読むために OpenTofu の機能を使う(Terraform では動かない) | 確定 |
+| 状態のファイル | Azure のストレージ(Blob)に置く。OpenTofu の暗号化(合言葉から鍵を作る `pbkdf2`)で暗号化する | 確定 |
+| 状態のファイルのストレージ | OpenTofu を動かす前に要るため、最初の1回だけ `az` コマンドのスクリプト(`infra/azure/bootstrap`)で作る | 確定 |
+| 手元の設定 | サブスクリプションの ID、状態のファイルのストレージの名前、暗号化の合言葉は、`infra/local.json` に書く(コミットしない)。通知の送り先は、AWS 側と同じ `adminEmail` を読む | 確定 |
+| 実行する人 | 手元で `az login` したうえで、人が実行する(デプロイと同じく、指示があるときのみ) | 確定 |
+
+### リソース
+
+| リソース | 内容 | 状態 |
+|---|---|---|
+| リソースグループ `agorawl` | 東京(japaneast)。下の Foundry のリソースを置く | 確定 |
+| Foundry のリソース `agorawl-foundry` | 東京(japaneast)、種類 AIServices、料金の区分 S0。名前は接続先の URL の一部になり、世界で1つだけの名前にする必要がある。使われていたら、後ろに文字を足す。プロジェクトの機能と、システムが割り当てる ID を有効にする(ポータルでプロジェクトを作ると有効になるため、それに合わせる)。プロジェクトそのものは使わず、OpenTofu でも管理しない。OpenTofu では、リソースの削除を伴う変更を止める(`prevent_destroy`) | 確定 |
+| モデルのデプロイ | 使うのは、選べるモデル(→ `04-app`「選べるモデル」)の `Kimi-K3.1-Pro` と `DeepSeek-V4-Pro`(Global Standard)。OpenTofu で管理する。デプロイの名前は、モデルの名前と同じにする。モデルの版は Azure が自動で新しくするため、OpenTofu では元に戻さない。試すだけのモデルは `az` コマンドで手で作り、使わないと決めたら消す | 確定 |
+| 予算 | サブスクリプション全体、月ごと。AWS 側(250ドル)の半分の125ドル分を、請求の通貨(円)で書く。実績の費用が予算の 20・40・60・80・100% に届いたら、管理者のメールアドレスに知らせる(Azure の予算の通知は、予算に対する割合で書く)。知らせるだけで、止めない | 確定 |
+| リソースグループ `agorawl-tfstate` | 東京(japaneast)。状態のファイルのストレージを置く。Foundry のリソースと一緒に消さないよう、別のリソースグループにする | 確定 |
+| ストレージアカウント | 状態のファイルを置く。名前は世界で1つだけにする必要があるため、`agorawltfstate` に文字を足す。コンテナ `tfstate`。公開のアクセスは許さない | 確定 |
+
+### AWS からの呼び出し
+
+| 項目 | 内容 | 状態 |
+|---|---|---|
+| 呼び出し先 | Foundry のリソースの `https://<リソース名>.services.ai.azure.com/openai/v1/chat/completions`(OpenAI と同じ形の Chat Completions。どの提供元のモデルも、この形で呼ぶ) | 確定 |
+| 認証 | API キー(ヘッダー `api-key`) | 確定 |
+| 接続のキーの置き場所 | AWS の Secrets Manager のシークレット `agorawl/azure-foundry` に、呼び出し先の URL(`endpoint`)とキー(`apiKey`)を JSON で置く。発言生成Lambdaと判定Lambdaは、そこから読む | 確定 |
+| キーを Secrets Manager に入れる方法 | 人が `npm run put-azure-key` で入れる。`az` でキーを読み、シークレットがなければ作り、あれば値を書き換える。CDK はシークレットを作らず、Lambda に読む権限だけを付ける(Azure のモデルを使わないなら、シークレットはなくてよい) | 確定 |
 
 ## 実装時の制約
 

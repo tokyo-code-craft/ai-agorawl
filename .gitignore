@@ -22,3 +22,8 @@ tools/generate-illustration/out/
 video/assets/
 video/out/
 video/public/
+# OpenTofu の作業用のファイル(infra/azure。状態のファイルは Azure のストレージに置く)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
