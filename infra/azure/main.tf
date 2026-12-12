@@ -4,6 +4,11 @@ locals {
   budget_amount = 19000
   # 予算に対する割合で知らせる(1つの予算に付けられる通知は5つまで)
   budget_thresholds = [20, 40, 60, 80, 100]
+  # モデルのデプロイ。capacity は、1分あたりに使える量(単位と割り当ての上限はモデルごとに違う)
+  models = {
+    "Kimi-K3.1-Pro"   = { format = "MoonshotAI", version = "2026-11-04", capacity = 50 }
+    "DeepSeek-V4-Pro" = { format = "DeepSeek", version = "2026-04-23", capacity = 20 }
+  }
 }
 
 resource "azurerm_resource_group" "main" {
@@ -11,7 +16,7 @@ resource "azurerm_resource_group" "main" {
   location = local.location
 }
 
-# モデルを呼ぶための Foundry のリソース。モデルのデプロイは、呼んで確かめてから足す(Issue #117)
+# モデルを呼ぶための Foundry のリソース
 resource "azurerm_cognitive_account" "foundry" {
   name                  = "agorawl-foundry"
   location              = azurerm_resource_group.main.location
@@ -19,6 +24,41 @@ resource "azurerm_cognitive_account" "foundry" {
   kind                  = "AIServices"
   sku_name              = "S0"
   custom_subdomain_name = "agorawl-foundry"
+
+  # Foundry のポータルでリソースを開くと、プロジェクトが作られ、この2つが有効になる。
+  # 無効のまま書くと、リソースの作り直しになる
+  project_management_enabled = true
+  identity {
+    type = "SystemAssigned"
+  }
+
+  lifecycle {
+    # 作り直すとキーが変わり、AWS から呼べなくなる
+    prevent_destroy = true
+  }
+}
+
+# 選べるモデル(docs/04-app/README.md「選べるモデル」)のデプロイ。名前が、モデル ID の azure/ の後ろになる
+resource "azurerm_cognitive_deployment" "model" {
+  for_each             = local.models
+  name                 = each.key
+  cognitive_account_id = azurerm_cognitive_account.foundry.id
+
+  model {
+    format  = each.value.format
+    name    = each.key
+    version = each.value.version
+  }
+
+  sku {
+    name     = "GlobalStandard"
+    capacity = each.value.capacity
+  }
+
+  lifecycle {
+    # 新しい既定の版が出ると Azure が自動で上げるため、版の違いは戻さない
+    ignore_changes = [model[0].version]
+  }
 }
 
 data "azurerm_subscription" "current" {}
