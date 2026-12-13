@@ -4,6 +4,7 @@
 
 | ファイル | 内容 |
 |---|---|
+| [diagrams.md](diagrams.md) | 構成の図(全体、議論の流れ、作り方と管理) |
 | [cost.md](cost.md) | 費用の目安(議論1回あたり、単価、月の見込み。仕様ではない) |
 | [decisions.md](decisions.md) | 決定の記録 |
 
@@ -20,8 +21,8 @@
 
 ## 処理の流れ
 
-1. ブラウザがWebSocketに接続し、議論IDを購読する。
-2. ブラウザがHTTP APIでテーマを投入する。議論IDが即座に返る。
+1. ブラウザがHTTP APIでテーマを投入する。議論IDが即座に返る。
+2. ブラウザがWebSocketに接続し、議論IDを購読する。
 3. Step Functionsが1ターンずつ発言を生成し、Messagesに保存する。
 4. DynamoDB Streamsが保存を検知し、配信Lambdaが購読中の接続へ送信する。
 5. 規定ターン後に完了を保存し、完了通知を送る。
@@ -36,7 +37,7 @@
 | AuthStack | Cognito(セルフサインアップ無効、ユーザーは手動作成)。管理者のグループ `admin` とデモのグループ `demo`(→ `04-app`「アカウントの種類」)。コールバックのURLにCloudFrontのドメインを使う。ログインのロック(事前認証・事後認証のLambdaと、テーブル LoginAttempts → `04-app`「ログインのロック」) | Hosting、Notify |
 | DataStack | Debates、Messages、Connections | なし |
 | EngineStack | Step Functions、発言生成Lambda、判定Lambda、Bedrock呼び出し権限(Web検索用に `us-east-1` のモデルも含む)、Azure の接続情報のシークレットを読む権限(下の「AWS からの呼び出し」) | Data |
-| ApiStack | HTTP API、Cognito JWT認可。CORSでCloudFrontのドメインを許可する。デモのアカウントが1日に作った議論の数を数えるテーブル DailyCreates(→ `04-app`「デモのアカウントが1日に作れる議論」)。アカウントの一覧のため、ユーザープールのユーザーとグループを読む。議論を作る前の入力の内容の確認のため、Bedrock を呼ぶ(→ `04-app`「入力の内容の確認」)。呼び出しの頻度の制限(下の「呼び出しの頻度の制限」) | Hosting、Auth、Data、Engine |
+| ApiStack | HTTP API、Cognito JWT認可。CORSでCloudFrontのドメインを許可する。デモのアカウントが1日に作った議論の数を数えるテーブル DailyCreates(→ `04-app`「デモのアカウントが1日に作れる議論」)。アカウントの一覧のため、ユーザープールのユーザーとグループを読む。議論を作る前の入力の内容の確認のため、Bedrock を呼ぶ(→ `04-app`「入力の内容の確認」)。呼び出しの頻度の制限(下の「呼び出しの頻度の制限」) | Hosting、Auth、Data、Engine、Notify |
 | RealtimeStack | WebSocket API、接続・購読Lambda、配信Lambda(Streamsトリガー)。呼び出しの頻度の制限(下の「呼び出しの頻度の制限」) | Auth、Data |
 | WebStack | 中身。ビルドしたSPA(静的なイラストを含む)と、設定ファイル `config.json`(APIのURLなど)をHostingStackのS3に置き、CloudFrontのキャッシュを消す | Hosting、Auth、Api、Realtime |
 | BudgetStack | 費用の通知(AWS Budgets。下の「費用の通知」) | なし |
