@@ -10,7 +10,8 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { BedrockRuntimeClient, ConverseCommand, InvokeModelCommand } from '@aws-sdk/client-bedrock-runtime';
-import { buildImagePrompt, JUDGE_QUESTION, parseAnswer, parseJudgeAnswer, QUESTION, type Answer, type JudgeAnswer } from './answer';
+import { buildImagePrompt, JUDGE_QUESTION, parseAnswer, parseJudgeAnswer, debaterQuestion, type Answer, type JudgeAnswer } from './answer';
+import { askAzure, isAzureModel } from './azure';
 import { CHARACTERS, NEGATIVE, POSES, type Character, type PoseId } from './characters';
 import sharp from 'sharp';
 import { ICON_SIZE, iconCrop, opaqueBounds, trimBox } from './icon';
@@ -54,21 +55,26 @@ function findCharacter(id: string | undefined): Character {
 
 const answerPath = (c: Character) => join(ANSWERS_DIR, `${c.id}.json`);
 
-async function ask(c: Character) {
-  const path = answerPath(c);
-  if (existsSync(path)) throw new Error(`答えがあります。聞き直すときは、先に消してください: ${path}`);
-  console.log(`${c.name} に見た目を聞きます(${c.askModelId}、${ASK_REGION})`);
-  // 審判は別の文面で聞き、持ち物を観点ごとに答えさせる(仕様: 「審判に聞く」)
-  const question = c.judge ? JUDGE_QUESTION : QUESTION;
+async function askBedrock(modelId: string, question: string): Promise<{ raw: string; truncated: boolean }> {
   const res = await new BedrockRuntimeClient({ region: ASK_REGION }).send(
     new ConverseCommand({
-      modelId: c.askModelId,
+      modelId,
       messages: [{ role: 'user', content: [{ text: question }] }],
       inferenceConfig: { maxTokens: 1500 },
     }),
   );
   const raw = (res.output?.message?.content ?? []).map((b) => b.text ?? '').join('');
-  if (res.stopReason === 'max_tokens') throw new Error(`応答が途中で切れました:\n${raw}`);
+  return { raw, truncated: res.stopReason === 'max_tokens' };
+}
+
+async function ask(c: Character) {
+  const path = answerPath(c);
+  if (existsSync(path)) throw new Error(`答えがあります。聞き直すときは、先に消してください: ${path}`);
+  console.log(`${c.name} に見た目を聞きます(${c.askModelId}、${isAzureModel(c.askModelId) ? 'Azure' : ASK_REGION})`);
+  // 審判は別の文面で聞き、持ち物を観点ごとに答えさせる(仕様: 「審判に聞く」)
+  const question = c.judge ? JUDGE_QUESTION : debaterQuestion(c.avoidMotifs);
+  const { raw, truncated } = isAzureModel(c.askModelId) ? await askAzure(c.askModelId, question, ASK_REGION) : await askBedrock(c.askModelId, question);
+  if (truncated) throw new Error(`応答が途中で切れました:\n${raw}`);
   let answer: Answer | JudgeAnswer;
   try {
     answer = c.judge ? parseJudgeAnswer(raw) : parseAnswer(raw);

@@ -101,8 +101,12 @@ describe('characterPose', () => {
     expect(characterPose('jp.anthropic.claude-haiku-4-5-20251001-v1:0', 'debate')).toEqual({ src: '/characters/claude-debate-sm.png', name: 'Claude' });
     expect(characterPose('openai.gpt-oss-120b-1:0', 'win')).toEqual({ src: '/characters/openai-win-sm.png', name: 'OpenAI' });
     expect(characterPose('deepseek.v3.2', 'debate')).toBeNull();
-    expect(characterPose('azure/Kimi-K3.1-Pro', 'front')).toBeNull();
-    expect(characterPose('azure/DeepSeek-V4-Pro', 'front')).toBeNull();
+    expect(characterPose('azure/unknown', 'front')).toBeNull();
+  });
+
+  it('Azure の Kimi と DeepSeek にも絵がある', () => {
+    expect(characterPose('azure/Kimi-K3.1-Pro', 'front')).toEqual({ src: '/characters/kimi-front-sm.png', name: 'Kimi' });
+    expect(characterPose('azure/DeepSeek-V4-Pro', 'debate')).toEqual({ src: '/characters/deepseek-debate-sm.png', name: 'DeepSeek' });
   });
 
   it('正面の立ち姿も縮めた版を出す(AIを選ぶ画面)。global の推論プロファイルでも同じキャラクター', () => {
@@ -164,9 +168,14 @@ describe('modelStars', () => {
     expect(characterIcon('mistral.mistral-large-3-675b-instruct')).toEqual({ src: '/characters/mistral-icon.png', name: 'Mistral' });
   });
 
+  it('Kimi K3.1 Pro と DeepSeek V4 Pro は1', () => {
+    expect(modelStars('azure/Kimi-K3.1-Pro')).toBe(1);
+    expect(modelStars('azure/DeepSeek-V4-Pro')).toBe(1);
+  });
+
   it('決まりにないモデルは0', () => {
     expect(modelStars('deepseek.v3.2')).toBe(0);
-    expect(modelStars('azure/Kimi-K3.1-Pro')).toBe(0);
+    expect(modelStars('azure/Kimi-unknown')).toBe(0);
     expect(modelStars('openai.gpt-unknown')).toBe(0);
     expect(modelStars('anthropic.claude-unknown')).toBe(0);
     expect(modelStars('')).toBe(0);

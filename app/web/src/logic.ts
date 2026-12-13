@@ -86,6 +86,29 @@ const CHARACTERS: {
     // 選べるのは Large 3 だけのため1つ。ほかのモデルを足したときに見直す
     tiers: [['large', 1]],
   },
+  {
+    id: 'kimi',
+    name: 'Kimi',
+    match: (m) => m.toLowerCase().startsWith('azure/kimi'),
+    profile: {
+      motif: 'インクのしずくの妖精',
+      personality: ['好奇心旺盛', '聞き上手', 'ちょっと毒舌'],
+      reason: 'インクは議論を言葉にする力、しずく形は相手の意見を受け止める柔らかさ、アンテナは質問とユーモアの電波を表す',
+    },
+    // 選べるのは1つだけのため1つ(DeepSeek も同じ)。ほかのモデルを足したときに見直す
+    tiers: [['kimi-k3.1-pro', 1]],
+  },
+  {
+    id: 'deepseek',
+    name: 'DeepSeek',
+    match: (m) => m.toLowerCase().startsWith('azure/deepseek'),
+    profile: {
+      motif: 'ヤモリ',
+      personality: ['好奇心旺盛', '粘り強い', '冷静'],
+      reason: '壁から議論を見守る視点と、論点にピタリと張り付いて離れない粘り強さを表す',
+    },
+    tiers: [['deepseek-v4-pro', 1]],
+  },
 ];
 
 /**

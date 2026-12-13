@@ -6,16 +6,25 @@ export interface Character {
   id: string;
   /** 表示用の名前 */
   name: string;
-  /** 見た目を聞くモデル(Bedrock、東京リージョン) */
+  /** 見た目を聞くモデル(Bedrock の東京リージョン。`azure/` で始まれば Azure) */
   askModelId: string;
   /** 審判か。審判は別の文面で聞き、持ち物を観点ごとに答えさせる(仕様: 「審判に聞く」) */
   judge?: boolean;
+  /** 同じ文面ではほかのキャラクターと重なるとき、避けさせるモチーフ(仕様: 「見た目をAIに聞く」の「重なるとき」) */
+  avoidMotifs?: string[];
 }
 
 export const CHARACTERS: Character[] = [
   { id: 'claude', name: 'Claude', askModelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0' },
   { id: 'openai', name: 'OpenAI', askModelId: 'openai.gpt-oss-120b-1:0' },
   { id: 'mistral', name: 'Mistral', askModelId: 'mistral.mistral-large-3-675b-instruct' },
+  { id: 'kimi', name: 'Kimi', askModelId: 'azure/Kimi-K3.1-Pro' },
+  {
+    id: 'deepseek',
+    name: 'DeepSeek',
+    askModelId: 'azure/DeepSeek-V4-Pro',
+    avoidMotifs: ['フクロウ', 'タコ', '電球とペンギンの融合生物', 'インクのしずくの妖精', 'ハリネズミ'],
+  },
   { id: 'judge', name: '審判', askModelId: 'global.anthropic.claude-opus-4-6-v1', judge: true },
 ];
 
