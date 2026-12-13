@@ -13,15 +13,41 @@ AI同士にテーマを議論(ディベート)させ、その過程を Web で�
 
 ## 構成
 
-AWS の上で動きます(CDK で作る)。
+AWS の上で動きます(CDK で作る)。モデルの一部は Azure から呼びます(OpenTofu で作る)。
+
+```mermaid
+flowchart LR
+  browser["ブラウザ"]
+  subgraph aws["AWS"]
+    cdn["CloudFront + S3<br/>画面"]
+    api["API Gateway + Lambda<br/>HTTP API"]
+    ws["API Gateway + Lambda<br/>リアルタイム配信"]
+    engine["Step Functions + Lambda<br/>議論エンジン"]
+    db[("DynamoDB")]
+    bedrock["Amazon Bedrock"]
+  end
+  subgraph azure["Azure"]
+    foundry["Microsoft Foundry"]
+  end
+  browser --> cdn
+  browser --> api
+  browser <--> ws
+  api --> engine
+  api --> db
+  engine --> db
+  db -. "Streams" .-> ws
+  engine --> bedrock
+  engine --> foundry
+```
 
 | 部分 | 使うもの |
 |---|---|
-| 議論エンジン | Step Functions、Lambda、Amazon Bedrock(討論者・審判のモデル、Web 検索) |
+| 議論エンジン | Step Functions、Lambda、Amazon Bedrock(討論者・審判のモデル、Web 検索)、Azure の Microsoft Foundry(討論者のモデルの一部) |
 | HTTP API、リアルタイム配信 | API Gateway(HTTP、WebSocket)、Lambda、DynamoDB Streams |
 | 画面 | React + Vite(S3 + CloudFront) |
 | ログイン | Amazon Cognito(サインアップは無効。ユーザーは管理者が作る) |
 
+詳しい図は [docs/01-architecture/diagrams.md](docs/01-architecture/diagrams.md) にあります。
 仕様は [docs/00-overview/README.md](docs/00-overview/README.md) から読み始めてください。
 
 ## 動かし方
