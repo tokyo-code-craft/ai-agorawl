@@ -1,0 +1,25 @@
+{
+  "question": "あなたは、AI同士が議論する Web サービスで、討論者として登場します。あなた自身がキャラクターになるとしたら、どんな見た目ですか。コミカルでゆるキャラ風の2Dのイラストにします。会社のロゴや、既存のキャラクターには似せないでください。次の形の JSON だけで答えてください。\n\n{\n  \"motif\": \"何の生き物・ものか\",\n  \"reason\": \"なぜそれにしたか(日本語)\",\n  \"colors\": [\"主な色を2〜3色\"],\n  \"outfit\": \"服装\",\n  \"prop\": \"持ち物(1つ)\",\n  \"pose\": \"しぐさ\",\n  \"expression\": \"表情\",\n  \"personality\": [\"性格を3語\"],\n  \"imagePrompt\": \"画像生成への外見の指示(英語、1〜2文。画風や背景は書かず、外見だけ)\"\n}",
+  "modelId": "azure/Kimi-K3.1-Pro",
+  "answeredAt": "2026-12-12T08:39:00.809Z",
+  "answer": {
+    "motif": "長短2本のくるくるアンテナが生えた、インクのしずくの妖精",
+    "reason": "インクは議論を言葉にする力、しずく形は相手の意見を受け止める柔らかさ、長短のアンテナは質問とユーモアの電波を表しています。真剣な討論も、少しだけ肩の力を抜いて楽しめそうな見た目にしました。",
+    "outfit": "丈の短いネイビーのケープに、大きすぎるコーラルオレンジの蝶ネクタイ",
+    "prop": "自分の背より少し長い赤鉛筆",
+    "pose": "長いほうのアンテナを相手側へ傾け、片手で頬を支えながら首をかしげる",
+    "expression": "片方の眉だけを上げ、何か反論したそうににっこりする",
+    "imagePrompt": "A plump, pear-shaped off-white ink-drop sprite with two uneven curly antennae, stubby arms and legs, round coral cheek patches, and small navy eyes. It wears a short navy cape and an oversized coral bow tie, holds an extra-long red pencil, tilts its head with one hand on its chin, and smiles while raising just one eyebrow.",
+    "colors": [
+      "生成り白",
+      "ネイビー",
+      "コーラルオレンジ"
+    ],
+    "personality": [
+      "好奇心旺盛",
+      "聞き上手",
+      "ちょっと毒舌"
+    ]
+  },
+  "raw": "{\n  \"motif\": \"長短2本のくるくるアンテナが生えた、インクのしずくの妖精\",\n  \"reason\": \"インクは議論を言葉にする力、しずく形は相手の意見を受け止める柔らかさ、長短のアンテナは質問とユーモアの電波を表しています。真剣な討論も、少しだけ肩の力を抜いて楽しめそうな見た目にしました。\",\n  \"colors\": [\"生成り白\", \"ネイビー\", \"コーラルオレンジ\"],\n  \"outfit\": \"丈の短いネイビーのケープに、大きすぎるコーラルオレンジの蝶ネクタイ\",\n  \"prop\": \"自分の背より少し長い赤鉛筆\",\n  \"pose\": \"長いほうのアンテナを相手側へ傾け、片手で頬を支えながら首をかしげる\",\n  \"expression\": \"片方の眉だけを上げ、何か反論したそうににっこりする\",\n  \"personality\": [\"好奇心旺盛\", \"聞き上手\", \"ちょっと毒舌\"],\n  \"imagePrompt\": \"A plump, pear-shaped off-white ink-drop sprite with two uneven curly antennae, stubby arms and legs, round coral cheek patches, and small navy eyes. It wears a short navy cape and an oversized coral bow tie, holds an extra-long red pencil, tilts its head with one hand on its chin, and smiles while raising just one eyebrow.\"\n}"
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildImagePrompt, parseAnswer, parseJudgeAnswer } from '../src/answer';
+import { buildImagePrompt, debaterQuestion, parseAnswer, parseJudgeAnswer, QUESTION } from '../src/answer';
 import { STYLE } from '../src/characters';
 
 const ANSWER = {
@@ -13,6 +13,19 @@ const ANSWER = {
   personality: ['穏やか', '慎重', '粘り強い'],
   imagePrompt: 'a round owl holding an open book.',
 };
+
+describe('debaterQuestion', () => {
+  it('避けるモチーフがなければ、共通の文面のまま', () => {
+    expect(debaterQuestion()).toBe(QUESTION);
+  });
+
+  it('避けるモチーフがあれば、ロゴの文の前に1文だけ足す', () => {
+    const added = 'すでに、フクロウ、タコのキャラクターがいます。これらとは別の生き物・ものにしてください。';
+    const q = debaterQuestion(['フクロウ', 'タコ']);
+    expect(q).toContain(`${added}会社のロゴや、`);
+    expect(q.replace(added, '')).toBe(QUESTION);
+  });
+});
 
 describe('parseAnswer', () => {
   it('コードブロックや前後の文があっても JSON を取り出す', () => {

@@ -1,0 +1,25 @@
+{
+  "question": "あなたは、AI同士が議論する Web サービスで、討論者として登場します。あなた自身がキャラクターになるとしたら、どんな見た目ですか。コミカルでゆるキャラ風の2Dのイラストにします。すでに、フクロウ、タコ、電球とペンギンの融合生物、インクのしずくの妖精、ハリネズミのキャラクターがいます。これらとは別の生き物・ものにしてください。会社のロゴや、既存のキャラクターには似せないでください。次の形の JSON だけで答えてください。\n\n{\n  \"motif\": \"何の生き物・ものか\",\n  \"reason\": \"なぜそれにしたか(日本語)\",\n  \"colors\": [\"主な色を2〜3色\"],\n  \"outfit\": \"服装\",\n  \"prop\": \"持ち物(1つ)\",\n  \"pose\": \"しぐさ\",\n  \"expression\": \"表情\",\n  \"personality\": [\"性格を3語\"],\n  \"imagePrompt\": \"画像生成への外見の指示(英語、1〜2文。画風や背景は書かず、外見だけ)\"\n}",
+  "modelId": "azure/DeepSeek-V4-Pro",
+  "answeredAt": "2026-12-12T08:49:09.147Z",
+  "answer": {
+    "motif": "ヤモリ",
+    "reason": "垂直な壁で議論を見守る傍観者的な視点と、論点にピタリと張り付いて離れない粘り強さを表現できるため。",
+    "outfit": "片方だけ大きめの丸眼鏡と、ゆるく結んだ蝶ネクタイ",
+    "prop": "付箋の束と小さな鉛筆",
+    "pose": "片手を壁につけて、逆側の手でメモを取ろうとしている",
+    "expression": "目をまんまるにして好奇心たっぷりの微笑み",
+    "imagePrompt": "A cute and comical gecko character with a plump body, large round glasses on one eye, a loosely tied bow tie, holding a small pencil and a stack of sticky notes, soft mint green skin with cream white belly and orange-yellow spots.",
+    "colors": [
+      "ソフトミントグリーン",
+      "クリームホワイト",
+      "オレンジイエロー"
+    ],
+    "personality": [
+      "好奇心旺盛",
+      "粘り強い",
+      "冷静"
+    ]
+  },
+  "raw": "{\n  \"motif\": \"ヤモリ\",\n  \"reason\": \"垂直な壁で議論を見守る傍観者的な視点と、論点にピタリと張り付いて離れない粘り強さを表現できるため。\",\n  \"colors\": [\"ソフトミントグリーン\", \"クリームホワイト\", \"オレンジイエロー\"],\n  \"outfit\": \"片方だけ大きめの丸眼鏡と、ゆるく結んだ蝶ネクタイ\",\n  \"prop\": \"付箋の束と小さな鉛筆\",\n  \"pose\": \"片手を壁につけて、逆側の手でメモを取ろうとしている\",\n  \"expression\": \"目をまんまるにして好奇心たっぷりの微笑み\",\n  \"personality\": [\"好奇心旺盛\", \"粘り強い\", \"冷静\"],\n  \"imagePrompt\": \"A cute and comical gecko character with a plump body, large round glasses on one eye, a loosely tied bow tie, holding a small pencil and a stack of sticky notes, soft mint green skin with cream white belly and orange-yellow spots.\"\n}"
+}

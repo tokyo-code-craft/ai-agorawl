@@ -28,6 +28,7 @@ export const MODEL_ROLE_LABELS: Record<ModelRole, string> = { ...ROLE_LABELS, ju
 /**
  * 見た目をAIに聞いた答えのうち、AIを選ぶ画面に出すもの(tools/generate-illustration/answers/<ID>.json から写す)。
  * 理由は、答えの文を画面用に短くしたもの(docs/04-app/README.md「AIを選ぶ」の「理由の文」)
+ * 性格は、討論者全員に共通する「好奇心旺盛」を除く(同じ節の「キャラクターの説明」)
  */
 export interface CharacterProfile {
   motif: string;
@@ -49,7 +50,7 @@ const CHARACTERS: {
     match: (m) => m.includes('anthropic.'),
     profile: {
       motif: 'フクロウ',
-      personality: ['好奇心旺盛', '公平な思考', '熱心'],
+      personality: ['公平な思考', '熱心'],
       reason: '知識や議論に関連した賢さの象徴であり、大きな目は異なる視点をじっくり観察するため',
     },
     // 星の数(docs/05-persona-illustration/README.md「星の付け方」)。版の違いでは変えない
@@ -65,7 +66,7 @@ const CHARACTERS: {
     match: (m) => m.includes('openai.'),
     profile: {
       motif: 'タコ',
-      personality: ['好奇心旺盛', '穏やか', 'ユーモア好き'],
+      personality: ['穏やか', 'ユーモア好き'],
       reason: '腕がたくさんあるので議論のポイントを指し示したり、情報を同時に扱える点が討論者にぴったり',
     },
     // 120b は 20b を含むため、先に確かめる
@@ -80,11 +81,34 @@ const CHARACTERS: {
     match: (m) => m.includes('mistral.'),
     profile: {
       motif: '電球とペンギンの融合生物',
-      personality: ['論理的', '茶目っ気', '好奇心旺盛'],
+      personality: ['論理的', '茶目っ気'],
       reason: '電球はAIのひらめきを表し、ペンギンの体型で親しみやすく、知性とユーモアを兼ね備えた議論好き',
     },
     // 選べるのは Large 3 だけのため1つ。ほかのモデルを足したときに見直す
     tiers: [['large', 1]],
+  },
+  {
+    id: 'kimi',
+    name: 'Kimi',
+    match: (m) => m.toLowerCase().startsWith('azure/kimi'),
+    profile: {
+      motif: 'インクのしずくの妖精',
+      personality: ['聞き上手', 'ちょっと毒舌'],
+      reason: 'インクは議論を言葉にする力、しずく形は相手の意見を受け止める柔らかさ、アンテナは質問とユーモアの電波を表す',
+    },
+    // 選べるのは1つだけのため1つ(DeepSeek も同じ)。ほかのモデルを足したときに見直す
+    tiers: [['kimi-k3.1-pro', 1]],
+  },
+  {
+    id: 'deepseek',
+    name: 'DeepSeek',
+    match: (m) => m.toLowerCase().startsWith('azure/deepseek'),
+    profile: {
+      motif: 'ヤモリ',
+      personality: ['粘り強い', '冷静'],
+      reason: '壁から議論を見守る視点と、論点にピタリと張り付いて離れない粘り強さを表す',
+    },
+    tiers: [['deepseek-v4-pro', 1]],
   },
 ];
 
