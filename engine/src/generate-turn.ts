@@ -4,7 +4,6 @@ import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import { GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
 import type { Debate, DebaterRole, EndReason, Message, Source } from '@agorawl/contract';
 import {
-  converse as converseWith,
   converseWithSearch,
   ddb,
   loadMessages as loadMessagesFrom,
@@ -14,10 +13,9 @@ import { webSearch } from './search';
 import { collectSources, extractCitations, nextSourceId, searchResultText } from './sources';
 import { classifyError } from './errors';
 import { sectionLengths } from './converse-output';
-import { isExhausted, parseDebaterOutput, mergeNotes, shouldConcede } from './notes';
+import { defendingClaims, isExhausted, mergeNotes, parseDebaterOutput, parseDecision } from './notes';
 import {
-  buildConcessionSystemPrompt,
-  buildConcessionUserMessage,
+  buildConcessionRewriteMessage,
   buildDebaterSystemPrompt,
   buildDebaterUserMessage,
   visibleToDebater,
@@ -96,40 +94,57 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
 
   // 検索の依頼に応え、結果を資料一覧に通し番号で登録する
   const newSources: Source[] = [];
-  const output = await converseWithSearch({
-    modelId,
-    system: buildDebaterSystemPrompt(role, debate),
-    user: buildDebaterUserMessage({
+  const system = buildDebaterSystemPrompt(role, debate, plan.stage);
+  const userMessage = () =>
+    buildDebaterUserMessage({
       role,
       positions: debate.positions,
       history: visibleHistory,
-      sources: visibleSources,
+      sources: [...visibleSources, ...newSources],
       previousNotes,
       turn,
       stage: plan.stage,
       remaining: remainingTurns(turn, debate.maxTurns),
-    }),
-    inferenceConfig: INFERENCE_CONFIG,
-    maxSearches: MAX_SEARCHES_PER_TURN,
-    onSearch: async (query) => {
-      const found = await webSearch(query, debate.theme);
-      const source: Source = {
-        id: nextSourceId([...knownSources, ...newSources]),
-        turn,
-        role,
-        query,
-        ...found,
-      };
-      newSources.push(source);
-      return searchResultText(source);
-    },
-  });
-  const parsed = parseDebaterOutput(output, previousNotes);
-  const speech = parsed.speech;
-  const { citations, invalid } = extractCitations(speech, [...visibleSources, ...newSources]);
-  // 出力は新しい項目と変えた項目だけのため、前回の作戦メモと合わせる
-  const notes = mergeNotes(parsed.notes, previousNotes);
-  const conceded = shouldConcede(notes);
+    });
+  const generate = async (user: string) => {
+    const output = await converseWithSearch({
+      modelId,
+      system,
+      user,
+      inferenceConfig: INFERENCE_CONFIG,
+      // 書き直しでも、1ターンの検索回数を合わせて数える
+      maxSearches: MAX_SEARCHES_PER_TURN - newSources.length,
+      onSearch: async (query) => {
+        const found = await webSearch(query, debate.theme);
+        const source: Source = {
+          id: nextSourceId([...knownSources, ...newSources]),
+          turn,
+          role,
+          query,
+          ...found,
+        };
+        newSources.push(source);
+        return searchResultText(source);
+      },
+    });
+    const { notes, speech } = parseDebaterOutput(output, previousNotes);
+    // 出力は新しい項目と変えた項目だけのため、前回の作戦メモと合わせる
+    return { output, speech, notes: mergeNotes(notes, previousNotes), decision: parseDecision(output, plan.stage) };
+  };
+
+  let result = await generate(userMessage());
+  // 守っている主張が残っている間は投了できない。1回だけ書き直させ、それでも同じなら宣言を無視して続ける
+  const invalidConcession = () => result.decision === 'concede' && defendingClaims(result.notes).length > 0;
+  const rewritten = invalidConcession();
+  if (rewritten) {
+    result = await generate(
+      buildConcessionRewriteMessage({ user: userMessage(), output: result.output, defending: defendingClaims(result.notes) }),
+    );
+  }
+  const concessionIgnored = invalidConcession();
+  const { output, speech: content, notes } = result;
+  const conceded = result.decision === 'concede' && !concessionIgnored;
+  const { citations, invalid } = extractCitations(content, [...visibleSources, ...newSources]);
   // 引き分けは、両者が一度ずつ攻めた後(ターン4以降)、投了しなかった場合のみ判定する
   const exhausted =
     !conceded && turn >= OPENING_TURNS + 2 && isExhausted(notes, latestNotesOf(role === 'pro' ? 'con' : 'pro'));
@@ -139,6 +154,8 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
       turn,
       role,
       conceded,
+      // 守っている主張を残した投了の宣言を、書き直させたか・無視したか
+      ...(rewritten ? { concessionRewritten: true, concessionIgnored } : {}),
       exhausted,
       searches: newSources.length,
       citations,
@@ -148,14 +165,6 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
     }),
   );
 
-  // 投了なら、負けを認める発言に差し替える(作戦メモはそのまま保存する)
-  const content = conceded
-    ? await converse(
-        modelId,
-        buildConcessionSystemPrompt(role, debate),
-        buildConcessionUserMessage({ role, positions: debate.positions, history: visibleHistory, notes, turn }),
-      )
-    : speech;
   const message: Message = {
     ...base,
     content,
@@ -163,8 +172,7 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
     conceded,
     exhausted,
     ...(newSources.length ? { sources: newSources } : {}),
-    // 投了の発言に差し替えた場合は、差し替え後の発言から引用を取り出す
-    ...citationFields(conceded ? extractCitations(content, [...visibleSources, ...newSources]) : { citations, invalid }),
+    ...citationFields({ citations, invalid }),
   };
   message.createdAt = new Date().toISOString();
 
@@ -188,10 +196,6 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
 /** 保存したターンの発言から、終了したか・終了理由を返す */
 function outcome(debateId: string, turn: number, message: Message, maxTurns: number): GenerateTurnOutput {
   return { debateId, turn, ...turnEnd(turn, maxTurns, message) };
-}
-
-function converse(modelId: string, system: string, user: string): Promise<string> {
-  return converseWith(modelId, system, user, INFERENCE_CONFIG);
 }
 
 function loadMessages(debateId: string): Promise<Message[]> {

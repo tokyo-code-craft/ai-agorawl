@@ -1,7 +1,8 @@
-// 作戦メモの読み取り・状態の決定・投了の判定。
-// 仕様: docs/03-engine/README.md「作戦メモ」「投了」、docs/03-engine/prompts.md「出力の検証」
+// 作戦メモと投了の宣言の読み取り・状態の決定・引き分けの判定。
+// 仕様: docs/03-engine/README.md「作戦メモ」「投了」「引き分け」、docs/03-engine/prompts.md「出力の検証」
 import type { Claim, DebaterNotes, Rebuttal } from '@agorawl/contract';
 import { OutputFormatError } from './errors';
+import type { Stage } from './turn-plan';
 
 export const SCORE_MIN = 0;
 export const SCORE_MAX = 10;
@@ -37,9 +38,9 @@ export function mergeNotes(output: DebaterNotes, previous: DebaterNotes | undefi
   return notes;
 }
 
-/** 投了: 守っている主張が1件もない */
-export function shouldConcede(notes: DebaterNotes): boolean {
-  return !notes.claims.some((c) => c.status === 'defending');
+/** 守っている主張。1件でも残っている間は投了できない */
+export function defendingClaims(notes: DebaterNotes): Claim[] {
+  return notes.claims.filter((c) => c.status === 'defending');
 }
 
 /** 攻め手が残っているか: 追及中の反論が1件以上ある */
@@ -47,9 +48,26 @@ export function hasActiveRebuttal(notes: DebaterNotes): boolean {
   return notes.rebuttals.some((r) => r.status === 'pursuing');
 }
 
-/** 引き分け: 今回の発言者と相手の最新の作戦メモのどちらにも、追及中の反論がない */
+/**
+ * 引き分け: 今回の発言者と相手の最新の作戦メモのどちらにも、追及中の反論がない。
+ * ただし、どちらかの守っている主張が1件もなければ引き分けにしない(主張をすべて捨てた側が引き分けで終わるのを防ぐ)
+ */
 export function isExhausted(notes: DebaterNotes, opponentNotes: DebaterNotes | undefined): boolean {
-  return opponentNotes !== undefined && !hasActiveRebuttal(notes) && !hasActiveRebuttal(opponentNotes);
+  return opponentNotes !== undefined && [notes, opponentNotes].every((n) => !hasActiveRebuttal(n) && defendingClaims(n).length > 0);
+}
+
+/** 議論を続けるか、投了するか。モデルが毎ターン宣言する */
+export type Decision = 'continue' | 'concede';
+
+/**
+ * 先攻・後攻の出力から投了の宣言を取り出す。立論では投了できないため、読まずに「続ける」とする。
+ * 形式が誤っていれば OutputFormatError
+ */
+export function parseDecision(text: string, stage: Stage): Decision {
+  if (stage === 'opening') return 'continue';
+  const decision = /<decision>\s*(continue|concede)\s*<\/decision>/.exec(text)?.[1];
+  if (!decision) throw new OutputFormatError('<decision> がないか、continue / concede ではありません');
+  return decision as Decision;
 }
 
 /**
