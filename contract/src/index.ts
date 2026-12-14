@@ -13,6 +13,7 @@ export type DebaterRole = Role;
 export type Positions = Record<DebaterRole, string>;
 
 /** 議論の終了理由 */
+// exhausted(両者の攻め手が尽きて引き分け)は、途中の引き分けをなくす前の議論だけが持つ。エンジンはもう書かない
 export type EndReason = 'maxTurns' | 'conceded' | 'exhausted';
 
 /** 参加者(役割ごとのモデルと人格) */
@@ -185,7 +186,7 @@ export interface Message {
   notes?: DebaterNotes;
   /** この発言で投了したか。先攻・後攻の発言のみ */
   conceded?: boolean;
-  /** この発言で引き分け(両者の攻め手が尽きた)になったか。先攻・後攻の発言のみ */
+  /** この発言で引き分け(両者の攻め手が尽きた)になったか。途中の引き分けをなくす前の議論だけが持つ */
   exhausted?: boolean;
   /** この発言のために検索して資料一覧に追加した資料 */
   sources?: Source[];

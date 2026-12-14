@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DebaterNotes } from '@agorawl/contract';
-import { isExhausted, parseDebaterOutput, rebuttalStatus, mergeNotes, shouldConcede } from '../src/notes';
+import { defendingClaims, mergeNotes, parseDebaterOutput, parseDecision, rebuttalStatus } from '../src/notes';
 
 const notesJson = JSON.stringify({
   claims: [{ id: 'C1', text: '主張', score: 7.4, status: 'defending' }],
@@ -113,7 +113,25 @@ describe('rebuttalStatus', () => {
   });
 });
 
-describe('投了・引き分けの判定', () => {
+describe('parseDecision', () => {
+  it('攻防では、続けるか投了するかの宣言を読む', () => {
+    expect(parseDecision('<notes>{}</notes>\n<decision>continue</decision>\n<speech>本文</speech>', 'exchange')).toBe('continue');
+    expect(parseDecision('<decision>\nconcede\n</decision>', 'exchange')).toBe('concede');
+  });
+
+  it('攻防で宣言がないか、決められた語でなければ OutputFormatError', () => {
+    for (const out of ['<speech>本文</speech>', '<decision></decision>', '<decision>投了</decision>', '<decision>continue(続ける)か concede(投了する)のどちらか1語</decision>']) {
+      expect(() => parseDecision(out, 'exchange')).toThrow(expect.objectContaining({ name: 'OutputFormatError' }));
+    }
+  });
+
+  it('立論では投了できないため、書いてあっても続ける', () => {
+    expect(parseDecision('<speech>本文</speech>', 'opening')).toBe('continue');
+    expect(parseDecision('<decision>concede</decision>', 'opening')).toBe('continue');
+  });
+});
+
+describe('投了できるか', () => {
   const notes = (claims: boolean[], rebuttals: number[]): DebaterNotes => ({
     claims: claims.map((defending, i) => ({
       id: `C${i + 1}`,
@@ -130,18 +148,8 @@ describe('投了・引き分けの判定', () => {
     })),
   });
 
-  it('守っている主張が1件もなければ投了。反論の状態は関係ない', () => {
-    expect(shouldConcede(notes([false, false], [6]))).toBe(true);
-    expect(shouldConcede(notes([false, true], [1, 2]))).toBe(false);
-    expect(shouldConcede(notes([true], []))).toBe(false);
-  });
-
-  it('両者とも追及中の反論がなければ引き分け', () => {
-    const noAttack = notes([true], [2, 9]); // 断念と獲得のみ
-    const attacking = notes([true], [5]);
-    expect(isExhausted(noAttack, noAttack)).toBe(true);
-    expect(isExhausted(noAttack, attacking)).toBe(false);
-    expect(isExhausted(attacking, noAttack)).toBe(false);
-    expect(isExhausted(noAttack, undefined)).toBe(false);
+  it('守っている主張だけを返す。反論の状態は関係ない', () => {
+    expect(defendingClaims(notes([false, false], [6]))).toEqual([]);
+    expect(defendingClaims(notes([false, true], [1, 2])).map((c) => c.id)).toEqual(['C2']);
   });
 });

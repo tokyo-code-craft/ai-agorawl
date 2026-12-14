@@ -49,7 +49,7 @@ describe('turnEnd', () => {
   });
 
   it('投了の発言で終え、投了した側を返す', () => {
-    expect(turnEnd(5, 10, { role: 'pro', conceded: true, exhausted: false })).toEqual({
+    expect(turnEnd(5, 10, { role: 'pro', conceded: true })).toEqual({
       finished: true,
       endReason: 'conceded',
       concededBy: 'pro',
@@ -59,14 +59,6 @@ describe('turnEnd', () => {
       finished: true,
       endReason: 'conceded',
       concededBy: 'con',
-    });
-  });
-
-  it('引き分けになったターンの発言で終える', () => {
-    expect(turnEnd(6, 10, { role: 'con', conceded: false, exhausted: true })).toEqual({
-      finished: true,
-      endReason: 'exhausted',
-      concededBy: null,
     });
   });
 });

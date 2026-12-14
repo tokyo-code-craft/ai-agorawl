@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DebaterNotes, Positions } from '@agorawl/contract';
 import {
-  buildConcessionSystemPrompt,
-  buildConcessionUserMessage,
+  buildConcessionRewriteMessage,
   buildDebaterSystemPrompt,
   buildDebaterUserMessage,
   buildJudgeSystemPrompt,
@@ -21,7 +20,7 @@ const SETTING = { theme: '週休は何日がよいか', positions: POSITIONS };
 
 describe('buildDebaterSystemPrompt', () => {
   it('テーマ、自分と相手の立場、根拠のルール、出力の形式を含む', () => {
-    const p = buildDebaterSystemPrompt('con', SETTING);
+    const p = buildDebaterSystemPrompt('con', SETTING, 'exchange');
     expect(p).toContain('テーマ:「週休は何日がよいか」');
     expect(p).toContain('あなたの立場:「週休2日制」');
     expect(p).toContain('相手の立場:「週休3日制」');
@@ -140,28 +139,26 @@ describe('visibleToDebater', () => {
 });
 
 describe('投了', () => {
-  it('あなたと相手の区別を立場の名前で明示し、履歴も本人の視点で書く', () => {
-    const p = buildConcessionSystemPrompt('con', SETTING);
-    expect(p).toContain('あなたの立場:「週休2日制」');
-    expect(p).toContain('あなた(週休2日制)の主張は');
-    expect(p).toContain('相手(週休3日制)の主張は');
-    const m = buildConcessionUserMessage({
-      role: 'con',
-      positions: POSITIONS,
-      history: [{ turn: 1, role: 'pro', content: '先攻の立論' }],
-      notes: NOTES,
-      turn: 2,
-    });
-    expect(m).toContain('[ターン1 相手(週休3日制)・立論] 先攻の立論');
-    expect(m).toContain('あなたの番です(ターン2、投了)');
+  it('攻防のプロンプトには投了の説明と宣言の欄があり、立論のプロンプトにはない', () => {
+    const exchange = buildDebaterSystemPrompt('con', SETTING, 'exchange');
+    expect(exchange).toContain('投了できるのは、守っている主張(defending)が1件もないときだけ。');
+    expect(exchange).toContain('</notes>\n<decision>');
+    expect(buildDebaterSystemPrompt('con', SETTING, 'opening')).not.toMatch(/投了|decision|concede/);
+  });
+
+  it('書き直しの指示は、元のメッセージ、前の出力、残っている主張のIDを含む', () => {
+    const m = buildConcessionRewriteMessage({ user: '元のメッセージ', output: '前の出力', defending: [{ id: 'C1' }, { id: 'C3' }] });
+    expect(m.startsWith('元のメッセージ\n')).toBe(true);
+    expect(m).toContain('次の出力を書きました:\n前の出力');
+    expect(m).toContain('守っている主張(defending)が残っています: C1、C3');
   });
 });
 
 describe('評価の基準', () => {
   it('先攻・後攻と審判のシステムプロンプトに同じ基準が入る', () => {
     const criteria = EVALUATION_CRITERIA.join('\n');
-    expect(buildDebaterSystemPrompt('pro', SETTING)).toContain(criteria);
-    expect(buildDebaterSystemPrompt('con', SETTING)).toContain(criteria);
+    expect(buildDebaterSystemPrompt('pro', SETTING, 'exchange')).toContain(criteria);
+    expect(buildDebaterSystemPrompt('con', SETTING, 'exchange')).toContain(criteria);
     expect(buildJudgeSystemPrompt(SETTING)).toContain(criteria);
   });
 
@@ -227,7 +224,7 @@ describe('審判', () => {
     expect(p).toContain('logic は、主張と反論を通した自分の発言の一貫性で採点し、崩された主張の扱いは主張ごとの点数を踏まえる。response は主張ごとの点数を、rebuttal は反論ごとの点数を踏まえて採点する。');
     expect(p).toContain('evidence は、発言の引用([3] など)を、下の「資料一覧」の要約と出典のURLに照らし合わせて採点する。');
     // 審判だけの手順なので、討論者には渡さない
-    expect(buildDebaterSystemPrompt('pro', SETTING)).not.toContain('照らし合わせて採点する');
+    expect(buildDebaterSystemPrompt('pro', SETTING, 'exchange')).not.toContain('照らし合わせて採点する');
     expect(p.indexOf('"rebuttals"')).toBeLessThan(p.indexOf('"scores"'));
     expect(p.indexOf('"claims"')).toBeLessThan(p.indexOf('"scores"'));
     expect(p).toContain('どちらか一方の立場だけに立証の責任を負わせない');
@@ -265,7 +262,7 @@ describe('審判', () => {
   });
 
   it('答える機会のない反論は、受けた側の減点にも、出した側の反論の評価にもしない(討論者と審判で同じ文)', () => {
-    for (const p of [buildJudgeSystemPrompt(SETTING), buildDebaterSystemPrompt('pro', SETTING)]) {
+    for (const p of [buildJudgeSystemPrompt(SETTING), buildDebaterSystemPrompt('pro', SETTING, 'exchange')]) {
       expect(p).toContain('- 答える機会のない反論: 議論の最後の発言で出た反論。相手にはもう発言の番がないため、答えられない。');
       expect(p).toContain('  - 答える機会のない反論は、この項目の評価に入れない。');
       expect(p).toContain('答える機会のない反論だけを理由に、相手の主張を崩された主張と見なさない。');

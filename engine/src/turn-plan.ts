@@ -1,7 +1,7 @@
 // ターン番号から話者と段階を決める。仕様: docs/03-engine/README.md「ターンと段階・話者の対応」
 import type { DebaterRole, EndReason, Message } from '@agorawl/contract';
 
-/** 生成前に決まる段階。投了(concession)は生成後の判定で決まる */
+/** 生成前に決まる段階。投了(concession)はモデルの宣言で決まる */
 export type Stage = 'opening' | 'exchange';
 
 export const STAGE_LABELS: Record<Stage | 'concession', string> = {
@@ -44,15 +44,9 @@ export interface TurnEnd {
   concededBy: DebaterRole | null;
 }
 
-/** 保存したターンの発言から、議論を終えるかを決める。投了・引き分けの発言、またはターンNで終える */
-export function turnEnd(turn: number, maxTurns: number, message: Pick<Message, 'role' | 'conceded' | 'exhausted'>): TurnEnd {
-  const endReason: EndReason | null = message.conceded
-    ? 'conceded'
-    : message.exhausted
-      ? 'exhausted'
-      : turn >= maxTurns
-        ? 'maxTurns'
-        : null;
+/** 保存したターンの発言から、議論を終えるかを決める。投了の発言か、ターンNで終える */
+export function turnEnd(turn: number, maxTurns: number, message: Pick<Message, 'role' | 'conceded'>): TurnEnd {
+  const endReason: EndReason | null = message.conceded ? 'conceded' : turn >= maxTurns ? 'maxTurns' : null;
   return { finished: endReason !== null, endReason, concededBy: message.conceded ? message.role : null };
 }
 

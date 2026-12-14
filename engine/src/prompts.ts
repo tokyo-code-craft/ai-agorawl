@@ -3,7 +3,7 @@ import type { Claim, Debate, DebaterNotes, DebaterRole, JudgeViewpoint, Message,
 import { sideLabel, sourceLines } from './sources';
 import { isFirstExchangeTurn, isOpeningTurn, STAGE_LABELS, type Stage } from './turn-plan';
 
-export type HistoryItem = Pick<Message, 'turn' | 'role' | 'content' | 'conceded' | 'exhausted'>;
+export type HistoryItem = Pick<Message, 'turn' | 'role' | 'content' | 'conceded'>;
 
 /** プロンプトに入れる議論の設定(テーマと立場の名前) */
 export type DebateSetting = Pick<Debate, 'theme' | 'positions'>;
@@ -43,7 +43,19 @@ export const EVALUATION_CRITERIA: string[] = [
   '  - 答える機会のない反論に答えていないことは、評価を下げない。答える機会のない反論だけを理由に、相手の主張を崩された主張と見なさない。',
 ];
 
-export function buildDebaterSystemPrompt(role: DebaterRole, setting: DebateSetting): string {
+/** 投了の説明。立論では投了できないため、攻防のプロンプトにだけ入れる */
+const CONCESSION_RULES: string[] = [
+  '投了:',
+  '- 毎ターン、議論を続けるか、投了する(負けを認めて議論を終える)かを、自分で決める。投了すると、あなたの負けになる。',
+  '- 投了できるのは、守っている主張(defending)が1件もないときだけ。守っている主張が残っている間は、続ける。',
+  '- 守っている主張が1件もなくなっても、自動で投了にはならない。続けるか投了するかは、あなたが決める。',
+  '- 投了は、立場を変えることには当たらない。',
+  '- 投了するターンの発言は、そのまま議論の最後の発言になる。このときは、守りと攻めを行わなくてよい。',
+  '',
+];
+
+export function buildDebaterSystemPrompt(role: DebaterRole, setting: DebateSetting, stage: Stage): string {
+  const canConcede = stage !== 'opening';
   const position = setting.positions[role];
   return [
     'あなたはディベートの討論者です。',
@@ -66,14 +78,13 @@ export function buildDebaterSystemPrompt(role: DebaterRole, setting: DebateSetti
     '  - 8点以上は獲得(追及を終えて次の反論を探す)、4〜7点は追及中(追及を続ける)、3点以下は断念(次の反論を探す)として扱われる。',
     '- 点数は甘くせず、相手の発言を踏まえて正直に付ける。',
     '- 点数は「評価の基準」も踏まえて付ける(例: 新しい根拠も新しい角度もない言い直しでは、反論の点数を上げない)。',
-    '- 守っている主張(defending)が1件もなくなると、あなたの負け(投了)になる。',
-    '- 両者とも追及中の反論がなくなると、引き分けで議論が終わる。',
     '- 毎ターン、相手の最新の発言を読んで一覧を更新する(主張・反論の追加、点数の更新、主張を捨てる)。同じ項目には同じIDを使い続ける。',
     '- 作戦メモには、新しい項目と、変えた項目(点数・状態・内容)だけを書く。変えない項目は書かなくてよく、前回のまま引き継がれる。新しい項目には、前回の作戦メモにないIDを付ける。',
     '- 変える項目は、IDと変える欄だけを書けばよい(例: {"id": "C1", "score": 4})。新しい項目は、すべての欄を書く。',
     '- 前回の作戦メモがないときは、主張を1件以上書く。',
     '- 項目は消せない。主張は捨てる(abandoned)、反論は点数を下げて断念にする。',
     '',
+    ...(canConcede ? CONCESSION_RULES : []),
     '根拠のルール:',
     '- 固有の事実(調査名、統計の数字、人名、企業名など)は、資料一覧の番号を付けて引用するときだけ使ってよい(例:「[3]によれば…」)。資料にない固有の事実は出さない。',
     '- 資料のない根拠は、論理、一般的な知識、仮の例(仮の例であると明示する)で示す。',
@@ -93,6 +104,7 @@ export function buildDebaterSystemPrompt(role: DebaterRole, setting: DebateSetti
     '<notes>',
     '{"claims":[{"id":"C1","text":"…","score":7,"status":"defending"}],"rebuttals":[{"id":"R1","target":"…","text":"…","score":6}]}',
     '</notes>',
+    ...(canConcede ? ['<decision>continue(続ける)か concede(投了する)のどちらか1語</decision>'] : []),
     '<speech>',
     '発言の本文',
     '</speech>',
@@ -140,42 +152,18 @@ export function buildDebaterUserMessage(params: {
   ].join('\n');
 }
 
-export function buildConcessionSystemPrompt(role: DebaterRole, setting: DebateSetting): string {
-  const side = setting.positions[role];
-  const opponent = setting.positions[opponentOf(role)];
+/** 守っている主張を残したまま投了を宣言した出力を、1回だけ書き直させる(仕様: docs/03-engine/prompts.md「投了の書き直しの指示」) */
+export function buildConcessionRewriteMessage(params: { user: string; output: string; defending: Pick<Claim, 'id'>[] }): string {
   return [
-    'あなたはディベートの討論者です。',
-    `テーマ:「${setting.theme}」`,
-    `あなたの立場:「${side}」`,
-    'あなたは、この議論で負けを認めることになりました(守っている主張がなくなったため)。',
+    params.user,
     '',
-    'あなたと相手の区別:',
-    `- あなた(${side})の主張は、作戦メモの主張一覧と、履歴で「あなた(${side})」と書かれた発言にあるもの。`,
-    `- 相手(${opponent})の主張は、履歴で「相手(${opponent})」と書かれた発言にあるもの。`,
-    '- 両者を取り違えない。',
+    'あなたはこのターンに、次の出力を書きました:',
+    params.output,
     '',
-    '守ること:',
-    '- 負けを認める発言をする。相手の主張のうち、崩せなかった点や優れていた点を具体的に挙げる。',
-    '- 日本語で、300字程度で述べる。',
-    '- 発言の本文だけを出力する(見出し、話者名、前置き、点数、IDは書かない)。',
-  ].join('\n');
-}
-
-export function buildConcessionUserMessage(params: {
-  role: DebaterRole;
-  positions: Positions;
-  history: HistoryItem[];
-  notes: DebaterNotes;
-  turn: number;
-}): string {
-  return [
-    ...historyLines(params.history, params.positions, params.role),
-    '',
-    'あなたの作戦メモ:',
-    JSON.stringify(params.notes, null, 2),
-    '',
-    `あなたの番です(ターン${params.turn}、${STAGE_LABELS.concession})。`,
-    '負けを認める発言をしてください。',
+    `この出力は投了(concede)を宣言していますが、守っている主張(defending)が残っています: ${params.defending.map((c) => c.id).join('、')}`,
+    '投了できるのは、守っている主張が1件もないときだけです。次のどちらかに決めて、出力をすべて書き直してください。',
+    '- 議論を続ける: <decision> を continue にし、発言では負けを認めず、守りと攻めを行う。',
+    '- 投了する: 残っている主張をすべて捨てる(abandoned)にし、<decision> を concede にする。',
   ].join('\n');
 }
 
