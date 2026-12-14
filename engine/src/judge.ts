@@ -5,6 +5,7 @@ import { GetCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import type { Debate, Verdict } from '@agorawl/contract';
 import { converse, ddb, loadMessages, requireEnv } from './aws';
 import { classifyError } from './errors';
+import { judgeAll } from './judge-fallback';
 import { finalClaims, finalRebuttals, majorityWinner, parseJudgeOutput } from './judging';
 import { buildJudgeSystemPrompt, buildJudgeUserMessage } from './prompts';
 import { collectSources } from './sources';
@@ -18,6 +19,7 @@ const INFERENCE_CONFIG = { maxTokens: 8000, temperature: 0.2 };
 
 const DEBATES_TABLE = requireEnv('DEBATES_TABLE');
 const MESSAGES_TABLE = requireEnv('MESSAGES_TABLE');
+const JUDGE_FALLBACK_MODEL_ID = requireEnv('JUDGE_FALLBACK_MODEL_ID');
 
 export async function handler(event: JudgeInput): Promise<JudgeInput> {
   try {
@@ -45,15 +47,14 @@ async function judge({ debateId }: JudgeInput): Promise<void> {
   };
 
   // 審判は同時に呼ぶ(待ち時間を1人分に抑える)。1人でも形式が誤っていれば、再試行ですべて呼び直す
-  const judgments = await Promise.all(
-    debate.judges.map(async ({ modelId, viewpoint }) => {
-      // 観点は審判ごとに違うため、システムプロンプトは審判ごとに作る
-      const output = await converse(modelId, buildJudgeSystemPrompt(debate, viewpoint), user, INFERENCE_CONFIG);
-      return parseJudgeOutput(output, modelId, new Date().toISOString(), ids, viewpoint);
-    }),
-  );
+  // 上限で断られたら、全員を予備のモデルに替える
+  const judgments = await judgeAll(debate.judges, JUDGE_FALLBACK_MODEL_ID, async ({ modelId, viewpoint }) => {
+    // 観点は審判ごとに違うため、システムプロンプトは審判ごとに作る
+    const output = await converse(modelId, buildJudgeSystemPrompt(debate, viewpoint), user, INFERENCE_CONFIG);
+    return parseJudgeOutput(output, modelId, new Date().toISOString(), ids, viewpoint);
+  });
   const verdict: Verdict = { judgments, winner: majorityWinner(judgments) };
-  console.log(JSON.stringify({ debateId, winners: judgments.map((j) => j.winner), winner: verdict.winner }));
+  console.log(JSON.stringify({ debateId, models: judgments.map((j) => j.modelId), winners: judgments.map((j) => j.winner), winner: verdict.winner }));
 
   try {
     await ddb.send(

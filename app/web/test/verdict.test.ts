@@ -50,6 +50,8 @@ describe('judgeName', () => {
 
   it('観点があれば、観点の名前も出す', () => {
     expect(judgeName(0, 'global.anthropic.claude-opus-4-6-v1', 'logic')).toBe('審判1 論理の審判(Claude Opus 4.6)');
+    // 予備のモデルに切り替えた判定
+    expect(judgeName(0, 'global.anthropic.claude-opus-4-5-20251101-v1:0', 'logic')).toBe('審判1 論理の審判(Claude Opus 4.5)');
     expect(judgeName(2, 'global.anthropic.claude-opus-4-6-v1', 'exchange')).toBe('審判3 反論・応答の審判(Claude Opus 4.6)');
   });
 });

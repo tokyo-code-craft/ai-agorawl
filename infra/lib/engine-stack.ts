@@ -8,6 +8,7 @@ import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { DefinitionBody, StateMachine, StateMachineType } from 'aws-cdk-lib/aws-stepfunctions';
 import type { Construct } from 'constructs';
 import type { DataStack } from './data-stack';
+import { JUDGE_FALLBACK_MODEL_ID } from './debate-defaults';
 import { buildDebateDefinition } from './debate-definition';
 
 const REPO_ROOT = path.join(__dirname, '../..');
@@ -81,7 +82,7 @@ export class EngineStack extends Stack {
     );
 
     // 判定Lambdaは verdict を書くため、Debatesの更新権限を持つ
-    const judgeDebate = engineFunction('JudgeDebate', 'judge.ts', Duration.minutes(5));
+    const judgeDebate = engineFunction('JudgeDebate', 'judge.ts', Duration.minutes(5), { JUDGE_FALLBACK_MODEL_ID });
     debates.grantReadData(judgeDebate);
     debates.grant(judgeDebate, 'dynamodb:UpdateItem');
     messages.grantReadData(judgeDebate);
