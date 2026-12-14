@@ -44,15 +44,9 @@ export interface TurnEnd {
   concededBy: DebaterRole | null;
 }
 
-/** 保存したターンの発言から、議論を終えるかを決める。投了・引き分けの発言、またはターンNで終える */
-export function turnEnd(turn: number, maxTurns: number, message: Pick<Message, 'role' | 'conceded' | 'exhausted'>): TurnEnd {
-  const endReason: EndReason | null = message.conceded
-    ? 'conceded'
-    : message.exhausted
-      ? 'exhausted'
-      : turn >= maxTurns
-        ? 'maxTurns'
-        : null;
+/** 保存したターンの発言から、議論を終えるかを決める。投了の発言か、ターンNで終える */
+export function turnEnd(turn: number, maxTurns: number, message: Pick<Message, 'role' | 'conceded'>): TurnEnd {
+  const endReason: EndReason | null = message.conceded ? 'conceded' : turn >= maxTurns ? 'maxTurns' : null;
   return { finished: endReason !== null, endReason, concededBy: message.conceded ? message.role : null };
 }
 

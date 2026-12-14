@@ -28,7 +28,7 @@ const catchToFailed = [{ ErrorEquals: ['States.ALL'], ResultPath: '$.error', Nex
 
 export function buildDebateDefinition() {
   return {
-    Comment: 'Agorawl: 1ターンずつ発言を生成し、最大ターン・投了・引き分けの発言で終了する',
+    Comment: 'Agorawl: 1ターンずつ発言を生成し、最大ターンか投了の発言で終了する',
     StartAt: 'Initialize',
     States: {
       Initialize: {

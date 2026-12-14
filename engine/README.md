@@ -1,11 +1,11 @@
 # engine/
 
-議論エンジンの発言生成Lambda(ターン→話者・段階の決定、プロンプトの組み立て、Bedrock呼び出し、作戦メモの更新、投了の宣言の扱い、引き分けの判定、条件付き保存)と、判定Lambda(審判による採点)。
+議論エンジンの発言生成Lambda(ターン→話者・段階の決定、プロンプトの組み立て、Bedrock呼び出し、作戦メモの更新、投了の宣言の扱い、条件付き保存)と、判定Lambda(審判による採点)。
 進行(Step Functions)の定義は `infra/lib/debate-definition.ts`。
 
 - `src/generate-turn.ts`: 発言生成Lambda(入力は `{ debateId, turn }`)
 - `src/judge.ts`: 判定Lambda(入力は `{ debateId }`)
-- `src/notes.ts`: 作戦メモと投了の宣言の読み取り、引き分けの判定
+- `src/notes.ts`: 作戦メモと投了の宣言の読み取り
 - `src/judging.ts`: 審判の出力の読み取り、合計と勝者の計算
 - `src/aws.ts`: Bedrock・DynamoDBの呼び出し(共通。検索の道具を渡す呼び出しを含む)
 - `src/search.ts`: Web検索(Nova 2 Lite の Web Grounding)

@@ -1,5 +1,5 @@
-// 作戦メモと投了の宣言の読み取り・状態の決定・引き分けの判定。
-// 仕様: docs/03-engine/README.md「作戦メモ」「投了」「引き分け」、docs/03-engine/prompts.md「出力の検証」
+// 作戦メモと投了の宣言の読み取り・状態の決定。
+// 仕様: docs/03-engine/README.md「作戦メモ」「投了」、docs/03-engine/prompts.md「出力の検証」
 import type { Claim, DebaterNotes, Rebuttal } from '@agorawl/contract';
 import { OutputFormatError } from './errors';
 import type { Stage } from './turn-plan';
@@ -41,19 +41,6 @@ export function mergeNotes(output: DebaterNotes, previous: DebaterNotes | undefi
 /** 守っている主張。1件でも残っている間は投了できない */
 export function defendingClaims(notes: DebaterNotes): Claim[] {
   return notes.claims.filter((c) => c.status === 'defending');
-}
-
-/** 攻め手が残っているか: 追及中の反論が1件以上ある */
-export function hasActiveRebuttal(notes: DebaterNotes): boolean {
-  return notes.rebuttals.some((r) => r.status === 'pursuing');
-}
-
-/**
- * 引き分け: 今回の発言者と相手の最新の作戦メモのどちらにも、追及中の反論がない。
- * ただし、どちらかの守っている主張が1件もなければ引き分けにしない(主張をすべて捨てた側が引き分けで終わるのを防ぐ)
- */
-export function isExhausted(notes: DebaterNotes, opponentNotes: DebaterNotes | undefined): boolean {
-  return opponentNotes !== undefined && [notes, opponentNotes].every((n) => !hasActiveRebuttal(n) && defendingClaims(n).length > 0);
 }
 
 /** 議論を続けるか、投了するか。モデルが毎ターン宣言する */

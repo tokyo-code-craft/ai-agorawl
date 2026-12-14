@@ -3,7 +3,7 @@ import type { Claim, Debate, DebaterNotes, DebaterRole, JudgeViewpoint, Message,
 import { sideLabel, sourceLines } from './sources';
 import { isFirstExchangeTurn, isOpeningTurn, STAGE_LABELS, type Stage } from './turn-plan';
 
-export type HistoryItem = Pick<Message, 'turn' | 'role' | 'content' | 'conceded' | 'exhausted'>;
+export type HistoryItem = Pick<Message, 'turn' | 'role' | 'content' | 'conceded'>;
 
 /** プロンプトに入れる議論の設定(テーマと立場の名前) */
 export type DebateSetting = Pick<Debate, 'theme' | 'positions'>;
@@ -78,7 +78,6 @@ export function buildDebaterSystemPrompt(role: DebaterRole, setting: DebateSetti
     '  - 8点以上は獲得(追及を終えて次の反論を探す)、4〜7点は追及中(追及を続ける)、3点以下は断念(次の反論を探す)として扱われる。',
     '- 点数は甘くせず、相手の発言を踏まえて正直に付ける。',
     '- 点数は「評価の基準」も踏まえて付ける(例: 新しい根拠も新しい角度もない言い直しでは、反論の点数を上げない)。',
-    '- 両者とも追及中の反論がなくなると、引き分けで議論が終わる。ただし、どちらかの守っている主張(defending)が1件もないときは、引き分けにならず続く。',
     '- 毎ターン、相手の最新の発言を読んで一覧を更新する(主張・反論の追加、点数の更新、主張を捨てる)。同じ項目には同じIDを使い続ける。',
     '- 作戦メモには、新しい項目と、変えた項目(点数・状態・内容)だけを書く。変えない項目は書かなくてよく、前回のまま引き継がれる。新しい項目には、前回の作戦メモにないIDを付ける。',
     '- 変える項目は、IDと変える欄だけを書けばよい(例: {"id": "C1", "score": 4})。新しい項目は、すべての欄を書く。',

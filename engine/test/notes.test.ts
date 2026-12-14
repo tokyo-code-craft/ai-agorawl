@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DebaterNotes } from '@agorawl/contract';
-import { defendingClaims, isExhausted, mergeNotes, parseDebaterOutput, parseDecision, rebuttalStatus } from '../src/notes';
+import { defendingClaims, mergeNotes, parseDebaterOutput, parseDecision, rebuttalStatus } from '../src/notes';
 
 const notesJson = JSON.stringify({
   claims: [{ id: 'C1', text: '主張', score: 7.4, status: 'defending' }],
@@ -131,7 +131,7 @@ describe('parseDecision', () => {
   });
 });
 
-describe('投了できるか・引き分けの判定', () => {
+describe('投了できるか', () => {
   const notes = (claims: boolean[], rebuttals: number[]): DebaterNotes => ({
     claims: claims.map((defending, i) => ({
       id: `C${i + 1}`,
@@ -151,21 +151,5 @@ describe('投了できるか・引き分けの判定', () => {
   it('守っている主張だけを返す。反論の状態は関係ない', () => {
     expect(defendingClaims(notes([false, false], [6]))).toEqual([]);
     expect(defendingClaims(notes([false, true], [1, 2])).map((c) => c.id)).toEqual(['C2']);
-  });
-
-  it('どちらかの守っている主張が1件もなければ、追及中の反論がなくても引き分けにしない', () => {
-    const gaveUp = notes([false, false], [2]);
-    const noAttack = notes([true], [9]);
-    expect(isExhausted(gaveUp, noAttack)).toBe(false);
-    expect(isExhausted(noAttack, gaveUp)).toBe(false);
-  });
-
-  it('両者とも追及中の反論がなければ引き分け', () => {
-    const noAttack = notes([true], [2, 9]); // 断念と獲得のみ
-    const attacking = notes([true], [5]);
-    expect(isExhausted(noAttack, noAttack)).toBe(true);
-    expect(isExhausted(noAttack, attacking)).toBe(false);
-    expect(isExhausted(attacking, noAttack)).toBe(false);
-    expect(isExhausted(noAttack, undefined)).toBe(false);
   });
 });
