@@ -19,8 +19,9 @@ export const DEBATE_DEFAULTS: { participants: Participant[]; judges: Judge[]; mo
     { modelId: 'jp.anthropic.claude-haiku-4-5-20251001-v1:0', name: 'Claude Haiku 4.5', feature: '速くて安い。いつもの討論者' },
     { modelId: 'jp.anthropic.claude-sonnet-4-6', name: 'Claude Sonnet 4.6', feature: '賢さと速さのバランス型' },
     {
-      modelId: 'global.anthropic.claude-opus-4-6-v1',
-      name: 'Claude Opus 4.6',
+      // 4.6 は審判だけが使う(上限の枠を審判に残すため)
+      modelId: 'global.anthropic.claude-opus-4-5-20251101-v1:0',
+      name: 'Claude Opus 4.5',
       feature: 'いちばん賢いが、遅くて高い',
     },
     { modelId: 'openai.gpt-oss-20b-1:0', name: 'OpenAI gpt-oss-20b', feature: '小さくて速い。考えてから話す' },
@@ -39,6 +40,9 @@ export const DEBATE_DEFAULTS: { participants: Participant[]; judges: Judge[]; mo
     { modelId: 'global.anthropic.claude-opus-4-6-v1', name: 'Claude Opus 4.6', feature: '議論を深く読み比べる。' },
   ],
 };
+
+/** 審判のモデルが上限に届いたときに使う、予備のモデル(docs/03-engine/README.md「審判の予備のモデル」) */
+export const JUDGE_FALLBACK_MODEL_ID = 'global.anthropic.claude-opus-4-5-20251101-v1:0';
 
 /** 議論を作る前に、入力の内容を確かめるモデル(docs/04-app/README.md「入力の内容の確認」) */
 export const CONTENT_CHECK_MODEL_ID = 'jp.anthropic.claude-haiku-4-5-20251001-v1:0';

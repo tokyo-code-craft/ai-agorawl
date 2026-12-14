@@ -8,6 +8,7 @@ const MODEL_NAMES: Record<string, string> = {
   'qwen.qwen3-235b-a22b-2507-v1:0': 'Qwen3 235B',
   'deepseek.v3.2': 'DeepSeek V3.2',
   'global.anthropic.claude-opus-4-6-v1': 'Claude Opus 4.6',
+  'global.anthropic.claude-opus-4-5-20251101-v1:0': 'Claude Opus 4.5',
 };
 
 /** 審判の絵(モデルによらず1つ。docs/04-app/README.md「判定の節」) */

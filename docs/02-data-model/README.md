@@ -108,7 +108,7 @@
 | 属性 | 型 | 内容 |
 |---|---|---|
 | `judgments` | リスト(マップの配列) | 審判ごとの結果。`judges` と同じ順 |
-| `judgments[].modelId` | 文字列 | 審判のモデルID |
+| `judgments[].modelId` | 文字列 | 実際に採点した審判のモデルID。予備のモデルに切り替えたときは、`judges` の `modelId` と違う(→ `03-engine`「審判の予備のモデル」) |
 | `judgments[].viewpoint` | 文字列 | 審判の観点。`judges` の `viewpoint` を写す。観点のない審判と、この項目を加える前に判定した議論は持たない |
 | `judgments[].weights` | マップ | 合計に使った基準ごとの重み(`logic`、`evidence`、`rebuttal`、`response`。1か2)。観点がある審判のみ持つ。持たない判定の合計は、重みなしの合計 |
 | `judgments[].pro` / `con` | マップ | 側ごとの採点 |
