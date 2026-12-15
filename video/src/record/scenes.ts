@@ -3,7 +3,7 @@
 import type { Page } from 'playwright';
 
 /** 動画の名前(video/record.json の debates の名前)。docs/06-explainer-video/README.md「画面の映像」 */
-export type VideoName = 'overview' | 'examples';
+export type VideoName = 'overview' | 'examples' | 'examples2';
 
 export interface SceneContext {
   /** 本番の画面の URL(末尾の / なし) */
