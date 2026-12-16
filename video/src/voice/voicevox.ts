@@ -62,10 +62,14 @@ export function queryDuration(query: AudioQuery): number {
 }
 
 async function post(path: string, body?: unknown): Promise<Response> {
+  return request('POST', path, body);
+}
+
+async function request(method: string, path: string, body?: unknown): Promise<Response> {
   let res: Response;
   try {
     res = await fetch(`${VOICEVOX_URL}${path}`, {
-      method: 'POST',
+      method,
       headers: body ? { 'Content-Type': 'application/json' } : undefined,
       body: body ? JSON.stringify(body) : undefined,
     });
@@ -74,6 +78,40 @@ async function post(path: string, body?: unknown): Promise<Response> {
   }
   if (!res.ok) throw new Error(`VOICEVOX ${path}: ${res.status} ${await res.text()}`);
   return res;
+}
+
+/** ユーザー辞書の語(VOICEVOX の返す形のうち、使うところだけ) */
+interface UserDictWord {
+  surface: string;
+}
+
+/**
+ * VOICEVOX のユーザー辞書を、words と同じ中身にする。words にない語は消し、ある語は足すか書き換える。
+ * docs/06-explainer-video/README.md「音声」の「読みの辞書」
+ */
+export async function syncUserDict(words: readonly { word: string; pronunciation: string; accent: number }[]): Promise<void> {
+  const res = await request('GET', '/user_dict');
+  const current = (await res.json()) as Record<string, UserDictWord>;
+  // 辞書は語を全角にして持つので、くらべるときは全角にそろえる
+  const wide = (t: string) => t.replace(/[!-~]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0xfee0));
+  const want = new Map(words.map((w) => [wide(w.word), w]));
+  const done = new Set<string>();
+  for (const [uuid, entry] of Object.entries(current)) {
+    const w = want.get(entry.surface);
+    if (!w || done.has(entry.surface)) {
+      await request('DELETE', `/user_dict_word/${uuid}`);
+      continue;
+    }
+    await request('PUT', `/user_dict_word/${uuid}?${dictParams(w)}`);
+    done.add(entry.surface);
+  }
+  for (const [surface, w] of want) {
+    if (!done.has(surface)) await request('POST', `/user_dict_word?${dictParams(w)}`);
+  }
+}
+
+function dictParams(w: { word: string; pronunciation: string; accent: number }): string {
+  return new URLSearchParams({ surface: w.word, pronunciation: w.pronunciation, accent_type: String(w.accent), word_type: 'PROPER_NOUN' }).toString();
 }
 
 /** speed は話す速さの倍率(省くと 1.0) */

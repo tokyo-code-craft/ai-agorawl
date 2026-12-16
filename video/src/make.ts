@@ -46,7 +46,7 @@ const voices = await buildVoices(script);
 const { lines, totalFrames } = layout(script.lines, voices);
 // 台本で使う画面の映像(npm run record で録ったもの)
 const screens: ExplainerProps['screens'] = {};
-for (const id of new Set(script.lines.flatMap((l) => (l.screen ? [l.screen.id] : [])))) {
+for (const id of new Set(script.lines.flatMap((l) => (l.screen?.id ? [l.screen.id] : [])))) {
   if (existsSync(`public/screens/${id}.mp4`)) {
     screens[id] = { file: `screens/${id}.mp4`, kind: 'video', frames: Math.floor(videoSeconds(`public/screens/${id}.mp4`) * FPS) };
   } else if (existsSync(`public/screens/${id}.png`)) {
