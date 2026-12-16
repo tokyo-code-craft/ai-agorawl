@@ -10,6 +10,8 @@ export type TextColor = 'pro' | 'con' | 'alert';
 export interface TextPart {
   text: string;
   color?: TextColor;
+  /** 区切りの左下か右下に小さく添える字(題の下の行で使う)。省ける */
+  note?: { text: string; side: 'left' | 'right' };
 }
 
 export interface ThumbnailProps extends Record<string, unknown> {
@@ -74,8 +76,9 @@ function Line({ parts, size, top, font }: { parts: TextPart[]; size: number; top
       }}
     >
       {parts.map((p, i) => (
-        <span key={i} style={{ color: COLORS[p.color ?? 'none'] }}>
+        <span key={i} style={{ color: COLORS[p.color ?? 'none'], position: 'relative' }}>
           {p.text}
+          {p.note && <Note note={p.note} size={size} />}
         </span>
       ))}
     </div>
@@ -145,5 +148,47 @@ export function Thumbnail({ kicker, title, subtitle, badge, background, screen, 
         {badge}
       </div>
     </AbsoluteFill>
+  );
+}
+
+/** 注釈の札のギザギザ(楕円の上に、外と内の点を交互に置いた多角形。clip-path の polygon) */
+const BURST = (() => {
+  const n = 18;
+  const pts: string[] = [];
+  for (let k = 0; k < n * 2; k++) {
+    const a = (k * Math.PI) / n;
+    const r = k % 2 === 0 ? 50 : 41;
+    pts.push(`${(50 + r * Math.cos(a)).toFixed(1)}% ${(50 + r * Math.sin(a)).toFixed(1)}%`);
+  }
+  return `polygon(${pts.join(', ')})`;
+})();
+
+/**
+ * 区切りの左下か右下に添える注釈。題の字と見分けがつくよう、黄色の小さな字を、黄色の縁の付いたギザギザの黒い札に入れる。
+ * 題の字体(Dela Gothic One)にない漢字(「蝕」など)は細い字体で出てしまうので、日本語の太いゴシックで書く
+ */
+function Note({ note, size }: { note: NonNullable<TextPart['note']>; size: number }) {
+  const small = Math.round(size * 0.52);
+  return (
+    <span
+      style={{
+        position: 'absolute',
+        top: '62%',
+        ...(note.side === 'left' ? { right: '62%' } : { left: '72%' }),
+        fontFamily: FALLBACK_FONT,
+        fontWeight: 700,
+        fontSize: small,
+        lineHeight: 1.2,
+        color: '#facc15',
+        padding: `${Math.round(small * 0.75)}px ${Math.round(small * 1.1)}px`,
+        WebkitTextStroke: 0,
+        whiteSpace: 'nowrap',
+        filter: 'drop-shadow(0 2px 4px rgba(0,0,0,0.5))',
+      }}
+    >
+      <span style={{ position: 'absolute', inset: 0, background: '#facc15', clipPath: BURST }} />
+      <span style={{ position: 'absolute', inset: 3, background: '#1f2328', clipPath: BURST }} />
+      <span style={{ position: 'relative' }}>{note.text}</span>
+    </span>
   );
 }
