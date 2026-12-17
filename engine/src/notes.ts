@@ -17,25 +17,58 @@ export function rebuttalStatus(score: number): Rebuttal['status'] {
   return 'pursuing';
 }
 
+/** 既にある項目の内容・対象を変えた出力を、新しい項目として足したときの、元のIDと新しいID */
+export interface RenamedItem {
+  from: string;
+  to: string;
+}
+
 /**
  * モデルの出力(新しい項目と変えた項目だけ)を、前回の作戦メモと合わせて全項目の一覧にする(IDで比べる)。
  * 同じIDの項目は前回の位置で置き換え、新しいIDの項目は末尾に足し、出力にない項目は前回のまま引き継ぐ。
+ * 既にある項目の内容(主張・反論)か対象(反論)を変えた出力は、新しいIDを付けて末尾に足し、元の項目は前回のまま残す。
  * 合わせた一覧に主張が1件もなければ OutputFormatError
  */
-export function mergeNotes(output: DebaterNotes, previous: DebaterNotes | undefined): DebaterNotes {
-  const merge = <T extends { id: string }>(before: T[], now: T[]): T[] => {
-    const updates = new Map(now.map((x) => [x.id, x]));
+export function mergeNotes(
+  output: DebaterNotes,
+  previous: DebaterNotes | undefined,
+): { notes: DebaterNotes; renamed: RenamedItem[] } {
+  const renamed: RenamedItem[] = [];
+  const merge = <T extends { id: string; text: string; target?: string }>(before: T[], now: T[], prefix: string): T[] => {
+    const prevById = new Map(before.map((x) => [x.id, x]));
+    let lastNumber = Math.max(0, ...[...before, ...now].map((x) => idNumber(x.id, prefix)));
+    const updates = new Map<string, T>();
+    for (const x of now) {
+      const prev = prevById.get(x.id);
+      if (prev && changed(prev, x)) {
+        const to = `${prefix}${++lastNumber}`;
+        renamed.push({ from: x.id, to });
+        updates.set(to, { ...x, id: to });
+      } else {
+        updates.set(x.id, x);
+      }
+    }
     const kept = before.map((x) => updates.get(x.id) ?? x);
-    const known = new Set(before.map((x) => x.id));
-    const added = [...updates.values()].filter((x) => !known.has(x.id));
+    const added = [...updates.values()].filter((x) => !prevById.has(x.id));
     return [...kept, ...added];
   };
   const notes = {
-    claims: merge(previous?.claims ?? [], output.claims),
-    rebuttals: merge(previous?.rebuttals ?? [], output.rebuttals),
+    claims: merge(previous?.claims ?? [], output.claims, 'C'),
+    rebuttals: merge(previous?.rebuttals ?? [], output.rebuttals, 'R'),
   };
   if (notes.claims.length === 0) throw new OutputFormatError('claims は1件以上にしてください');
-  return notes;
+  return { notes, renamed };
+}
+
+/** 内容か対象が前回と違うか(前後の空白は除いて比べる) */
+function changed(prev: { text: string; target?: string }, now: { text: string; target?: string }): boolean {
+  return prev.text.trim() !== now.text.trim() || (prev.target ?? '').trim() !== (now.target ?? '').trim();
+}
+
+/** 頭文字の後ろが数字だけのIDなら、その数。違えば0 */
+function idNumber(id: string, prefix: string): number {
+  const m = new RegExp(`^${prefix}(\\d+)$`).exec(id);
+  return m ? Number(m[1]) : 0;
 }
 
 /** 守っている主張。1件でも残っている間は投了できない */
