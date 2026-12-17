@@ -75,7 +75,7 @@ describe('mergeNotes', () => {
       claims: [claim('C2', 'abandoned')],
       rebuttals: [rebuttal('R4', 6), rebuttal('R2', 8)],
     };
-    const r = mergeNotes(output, previous);
+    const { notes: r, renamed } = mergeNotes(output, previous);
     expect(r.claims.map((c) => [c.id, c.status])).toEqual([
       ['C1', 'defending'],
       ['C2', 'abandoned'],
@@ -86,16 +86,62 @@ describe('mergeNotes', () => {
       ['R3', 5, 'pursuing'],
       ['R4', 6, 'pursuing'],
     ]);
+    expect(renamed).toEqual([]);
+  });
+
+  it('既にある項目の内容・対象を変えた出力は、新しいIDで末尾に足し、元の項目は前回のまま残す', () => {
+    const previous: DebaterNotes = {
+      claims: [claim('C1', 'defending'), claim('C2', 'defending')],
+      rebuttals: [rebuttal('R1', 5), rebuttal('R2', 6)],
+    };
+    const output: DebaterNotes = {
+      claims: [
+        { id: 'C1', text: '狭めた主張', score: 4, status: 'defending' },
+        { id: 'C3', text: '新しい主張', score: 6, status: 'defending' },
+      ],
+      rebuttals: [
+        { ...rebuttal('R1', 7), target: '別の主張' },
+        { ...rebuttal('R2', 8), text: ' R2 ' },
+      ],
+    };
+    const { notes: r, renamed } = mergeNotes(output, previous);
+    expect(r.claims.map((c) => [c.id, c.text, c.score])).toEqual([
+      ['C1', 'C1', 5],
+      ['C2', 'C2', 5],
+      ['C4', '狭めた主張', 4],
+      ['C3', '新しい主張', 6],
+    ]);
+    // 前後の空白だけの違いは、変えていないものとして扱う
+    expect(r.rebuttals.map((x) => [x.id, x.target, x.score])).toEqual([
+      ['R1', 't', 5],
+      ['R2', 't', 8],
+      ['R3', '別の主張', 7],
+    ]);
+    expect(renamed).toEqual([
+      { from: 'C1', to: 'C4' },
+      { from: 'R1', to: 'R3' },
+    ]);
+  });
+
+  it('省略した内容は前回の値で補われるため、点数と状態だけの変更は同じIDのまま', () => {
+    const previous: DebaterNotes = { claims: [claim('C1', 'defending')], rebuttals: [] };
+    const parsed = parseDebaterOutput(
+      '<notes>{"claims":[{"id":"C1","score":2,"status":"abandoned"}],"rebuttals":[]}</notes><speech>本文</speech>',
+      previous,
+    );
+    const { notes: r, renamed } = mergeNotes(parsed.notes, previous);
+    expect(r.claims).toEqual([{ id: 'C1', text: 'C1', score: 2, status: 'abandoned' }]);
+    expect(renamed).toEqual([]);
   });
 
   it('変えた項目がなければ前回の作戦メモのまま', () => {
     const previous: DebaterNotes = { claims: [claim('C1', 'defending')], rebuttals: [rebuttal('R1', 5)] };
-    expect(mergeNotes({ claims: [], rebuttals: [] }, previous)).toEqual(previous);
+    expect(mergeNotes({ claims: [], rebuttals: [] }, previous).notes).toEqual(previous);
   });
 
   it('前回の作戦メモがなければ出力のまま。主張が1件もなければ形式の誤り', () => {
     const output: DebaterNotes = { claims: [claim('C1', 'defending')], rebuttals: [] };
-    expect(mergeNotes(output, undefined)).toEqual(output);
+    expect(mergeNotes(output, undefined).notes).toEqual(output);
     expect(() => mergeNotes({ claims: [], rebuttals: [] }, undefined)).toThrow(expect.objectContaining({ name: 'OutputFormatError' }));
   });
 });

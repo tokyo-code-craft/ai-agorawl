@@ -128,7 +128,8 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
     });
     const { notes, speech } = parseDebaterOutput(output, previousNotes);
     // 出力は新しい項目と変えた項目だけのため、前回の作戦メモと合わせる
-    return { output, speech, notes: mergeNotes(notes, previousNotes), decision: parseDecision(output, plan.stage) };
+    // 既にある項目の内容・対象を変えた出力は、新しい項目として足される(renamed)
+    return { output, speech, ...mergeNotes(notes, previousNotes), decision: parseDecision(output, plan.stage) };
   };
 
   let result = await generate(userMessage());
@@ -152,6 +153,8 @@ async function generateTurn({ debateId, turn }: GenerateTurnInput): Promise<Gene
       conceded,
       // 守っている主張を残した投了の宣言を、書き直させたか・無視したか
       ...(rewritten ? { concessionRewritten: true, concessionIgnored } : {}),
+      // 既にある項目の内容・対象を変えたため、新しいIDを付けて足した項目(元のIDと新しいID)
+      ...(result.renamed.length ? { renamed: result.renamed } : {}),
       searches: newSources.length,
       citations,
       invalid,
