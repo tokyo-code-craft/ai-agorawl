@@ -1,6 +1,8 @@
 // 掛け合いの映像。docs/06-explainer-video/README.md「映像」
+import { Fragment } from 'react';
 import { AbsoluteFill, Freeze, Html5Audio, Img, interpolate, OffthreadVideo, Sequence, staticFile, useCurrentFrame } from 'remotion';
 import { CHARACTERS, tachiePath, type SpeakerId } from '../characters.ts';
+import type { ScreenTable } from '../script.ts';
 import { blackoutOpacity, FADE_SEC, FPS, GAP_SEC, isMouthOpen, screenSegments, type ScreenSegment, type TimedLine } from '../timeline.ts';
 
 export interface ExplainerProps extends Record<string, unknown> {
@@ -155,6 +157,18 @@ function Screen({ segment, file }: { segment: ScreenSegment; file?: ScreenFile }
     boxShadow: '0 12px 40px rgba(0,0,0,0.45)',
     background: '#222',
   };
+  if (segment.table) {
+    // 録った画面の代わりの表。写真と同じく、少しずつ拡大する
+    const scale = interpolate(frame, [0, segment.frames], [1, segment.zoom], { extrapolateRight: 'clamp' });
+    const [fx, fy] = segment.focus;
+    return (
+      <div style={{ ...box, background: '#fff' }}>
+        <div style={{ width: '100%', height: '100%', transform: `scale(${scale})`, transformOrigin: `${fx * 100}% ${fy * 100}%` }}>
+          <Table table={segment.table} />
+        </div>
+      </div>
+    );
+  }
   if (!file) {
     // まだ録っていない場面
     return (
@@ -180,6 +194,38 @@ function Screen({ segment, file }: { segment: ScreenSegment; file?: ScreenFile }
   const remaining = (file.frames ?? Infinity) - startFrame;
   const video = <OffthreadVideo src={staticFile(file.file)} startFrom={startFrame} muted style={{ width: '100%', height: '100%' }} />;
   return <div style={box}>{frame >= remaining - 1 ? <Freeze frame={Math.max(0, remaining - 2)}>{video}</Freeze> : video}</div>;
+}
+
+/** 表の行の印の色(先攻の橙、後攻の青。画面とサムネイルの色にそろえる) */
+const SIDE_COLORS = { pro: '#c2410c', con: '#1d4ed8' } as const;
+
+/** 録った画面の代わりに出す表。左に項目名、右に中身。
+ * 画面の枠の下の方には、小さくした立ち絵(左右の下)と字幕(真ん中の下)が重なるので、表は枠の上の方に詰める */
+function Table({ table }: { table: ScreenTable }) {
+  const line = '2px solid #d0d7de';
+  return (
+    <div style={{ padding: '40px 72px', color: '#1f2328' }}>
+      {table.title && <div style={{ fontSize: 52, fontWeight: 700, marginBottom: 24 }}>{table.title}</div>}
+      <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', borderTop: line, fontSize: 38, lineHeight: 1.45, fontWeight: 700 }}>
+        {table.rows.map(([label, value, side], i) => (
+          <Fragment key={i}>
+            <div
+              style={{
+                padding: '12px 36px 12px 20px',
+                borderBottom: line,
+                borderLeft: `12px solid ${side ? SIDE_COLORS[side] : 'transparent'}`,
+                color: side ? SIDE_COLORS[side] : '#57606a',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {label}
+            </div>
+            <div style={{ padding: '12px 0', borderBottom: line }}>{value}</div>
+          </Fragment>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function Tachie(props: {

@@ -22,8 +22,10 @@ export interface ScriptLine {
 
 /** 画面の映像の指定(docs/06-explainer-video/README.md「画面の映像」の「台本での指定」) */
 export interface ScreenRef {
-  /** 場面の ID(public/screens/<ID>.mp4 か .png) */
-  id: string;
+  /** 場面の ID(public/screens/<ID>.mp4 か .png)。table を書くときは省く */
+  id?: string;
+  /** 録った画面の代わりに出す表(動画を作るときに描く) */
+  table?: ScreenTable;
   /** 動画の場面: 再生を始める位置(秒)。省くと、前の行から続けて同じ場面を出すときは続きから、そうでなければ最初から */
   start?: number;
   /** 写真の場面: 最後に何倍まで拡大するか。省くと 1.06 */
@@ -31,6 +33,16 @@ export interface ScreenRef {
   /** 写真の場面: 寄せる場所(画面の幅と高さに対する割合)。省くと真ん中 [0.5, 0.5] */
   focus?: [number, number];
 }
+
+/** 録った画面の代わりに出す表(docs/06-explainer-video/README.md「画面の映像」の「表」) */
+export interface ScreenTable {
+  /** 表の題。省ける */
+  title?: string;
+  /** 1行ずつ [項目名, 中身]。3つ目に pro か con を書くと、その行に先攻・後攻の色の印を付ける */
+  rows: TableRow[];
+}
+
+export type TableRow = [string, string] | [string, string, 'pro' | 'con'];
 
 export interface Bgm {
   /** 曲のファイル(video/ からの道のり。素材なので assets/bgm/ に置き、コミットしない) */
@@ -47,7 +59,19 @@ export interface Script {
   bgm?: Bgm;
   /** 話す速さ(VOICEVOX の速さの倍率。0.5〜2)。省くと SPEED。全部のセリフに同じ速さを使う */
   speed?: number;
+  /** 読みの辞書。音声を作る前に、VOICEVOX のユーザー辞書をこの中身にそろえる(docs/06-explainer-video/README.md「音声」の「読みの辞書」) */
+  dictionary?: DictWord[];
   lines: ScriptLine[];
+}
+
+/** 読みの辞書の語 */
+export interface DictWord {
+  /** 語(字幕・読みに出てくる書き方) */
+  word: string;
+  /** 読み(カタカナ) */
+  pronunciation: string;
+  /** アクセントの型。音が下がるモーラの位置(0 は下がらない) */
+  accent: number;
 }
 
 /** 話す速さの標準。VOICEVOX の標準(1.0)では遅く感じるため、少し速くする */
@@ -71,6 +95,17 @@ export function parseScript(json: string): Script {
     if (v !== undefined && !(typeof v === 'number' && v >= 0 && v <= 1)) throw new Error('bgm の volume は 0〜1');
   }
   if (s.speed !== undefined && !(typeof s.speed === 'number' && s.speed >= 0.5 && s.speed <= 2)) throw new Error('speed は 0.5〜2');
+  if (s.dictionary !== undefined) {
+    if (!Array.isArray(s.dictionary)) throw new Error('dictionary は語の一覧');
+    const seen = new Set<string>();
+    for (const d of s.dictionary) {
+      if (typeof d?.word !== 'string' || !d.word) throw new Error('dictionary の word が空');
+      if (seen.has(d.word)) throw new Error(`dictionary の ${d.word} が2回ある`);
+      seen.add(d.word);
+      if (typeof d.pronunciation !== 'string' || !/^[ァ-ヴー]+$/.test(d.pronunciation)) throw new Error(`dictionary の ${d.word}: pronunciation はカタカナ`);
+      if (!Number.isInteger(d.accent) || d.accent < 0) throw new Error(`dictionary の ${d.word}: accent は0以上の整数`);
+    }
+  }
   s.lines.forEach((l, i) => {
     const c = CHARACTERS[l.speaker];
     if (!c) throw new Error(`${i + 1}行目: 話し手 ${l.speaker} がいない`);
@@ -80,7 +115,18 @@ export function parseScript(json: string): Script {
     if (l.blackout !== undefined && typeof l.blackout !== 'boolean') throw new Error(`${i + 1}行目: blackout は true か false`);
     if (l.screen) {
       const sc = l.screen;
-      if (typeof sc.id !== 'string' || !sc.id) throw new Error(`${i + 1}行目: screen には id が要る`);
+      if ((sc.id === undefined) === (sc.table === undefined)) throw new Error(`${i + 1}行目: screen には id か table のどちらか1つが要る`);
+      if (sc.id !== undefined && (typeof sc.id !== 'string' || !sc.id)) throw new Error(`${i + 1}行目: screen の id が空`);
+      if (sc.table !== undefined) {
+        const t = sc.table;
+        if (t.title !== undefined && typeof t.title !== 'string') throw new Error(`${i + 1}行目: table の title は文字`);
+        const okRow = (r: unknown) =>
+          Array.isArray(r) && (r.length === 2 || (r.length === 3 && (r[2] === 'pro' || r[2] === 'con'))) && typeof r[0] === 'string' && typeof r[1] === 'string';
+        if (!Array.isArray(t.rows) || t.rows.length === 0 || !t.rows.every(okRow)) {
+          throw new Error(`${i + 1}行目: table の rows は1行以上の [項目名, 中身] か [項目名, 中身, "pro" か "con"]`);
+        }
+        if (sc.start !== undefined) throw new Error(`${i + 1}行目: table に start は書けない`);
+      }
       if (sc.start !== undefined && !(typeof sc.start === 'number' && sc.start >= 0)) throw new Error(`${i + 1}行目: screen の start は0以上の秒`);
       if (sc.zoom !== undefined && !(typeof sc.zoom === 'number' && sc.zoom >= 1)) throw new Error(`${i + 1}行目: screen の zoom は1以上`);
       if (sc.focus !== undefined && !(Array.isArray(sc.focus) && sc.focus.length === 2 && sc.focus.every((v) => typeof v === 'number' && v >= 0 && v <= 1))) {

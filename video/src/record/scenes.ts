@@ -3,7 +3,7 @@
 import type { Page } from 'playwright';
 
 /** 動画の名前(video/record.json の debates の名前)。docs/06-explainer-video/README.md「画面の映像」 */
-export type VideoName = 'overview' | 'examples';
+export type VideoName = 'overview' | 'examples' | 'examples2';
 
 export interface SceneContext {
   /** 本番の画面の URL(末尾の / なし) */
@@ -302,6 +302,52 @@ async function jumpIntoCenter(page: Page, selector: string) {
   await page.locator(selector).first().evaluate((el) => el.scrollIntoView({ behavior: 'instant', block: 'center' }));
   await page.waitForTimeout(300);
 }
+
+/** 3本目(実例編2)で色を付ける文。[場面の ID, ターン, 文の頭, 文の終わり]。並びは台本の順 */
+const EX2_TURN1_MARK1 = ['第一に、', '生存できます。'] as const;
+const EX2_TURN1_MARK2 = ['ナッパ戦の戦場から距離を取り、', '逃走手段もあります。'] as const;
+const EX2_TURN1_MARK3 = ['第二に、', '確実に存在します。'] as const;
+const EX2_TURN1_MARK4 = ['第三に、', '根本的に異なります。'] as const;
+const EX2_TURN2_MARK1 = ['第一に、ガッツは原作にお', 'に蝕を生き延びています。'] as const;
+const EX2_TURN2_MARK2 = ['原作のガッツは知識なしで', 'ありならさらに有利です。'] as const;
+const EX2_TURN2_MARK3 = ['蝕が始まる前にベヘリット', 'ィスからベヘリットを奪う'] as const;
+const EX2_TURN2_MARK4 = ['チャオズの身体能力では', '物理的な対抗手段が存在しないのです。'] as const;
+const EX2_TURN3_MARK1 = ['ナッパがチャオズ一人を追', 'ば、逃走は十分可能です。'] as const;
+const EX2_TURN3_MARK2 = ['ベルセルクの世界では因果', '元に戻るとされています。'] as const;
+const EX2_TURN3_MARK3 = ['超人的な戦闘力を持つ', '発揮できる保証はありますか？'] as const;
+const EX2_TURN4_MARK1 = ['そのキャラの肉体に入るの', '久力はそのまま使えます。'] as const;
+const EX2_TURN4_MARK2 = ['テーマは「生き残る可能性」です。', '「生き残った」とは言えません。'] as const;
+const EX2_TURN5_MARK1 = ['「ドラゴンボールでの復活', 'は一定の理解を示します。'] as const;
+const EX2_TURN5_MARK2 = ['相手はターン2で', 'いまだ反論がありません。'] as const;
+const EX2_TURN6_MARK1 = ['まず、ベヘリットを奪う', '受け入れ、撤回します。'] as const;
+const EX2_TURN6_MARK2 = ['超人的な肉体の耐久力そのものが', '防御に徹するという戦略が取れます。'] as const;
+const EX2_TURN7_MARK1 = ['ナッパがわざわざ', '最弱の敵を追いかけるでしょうか。'] as const;
+const EX2_TURN7_MARK2 = ['ガッツの蝕での生存要因は', '内面の強さが複合的に必要でした。'] as const;
+const EX2_TURN8_MARK1 = ['ナッパは「弱者をいたぶる', '」をする残虐な性格であり'] as const;
+const EX2_TURN8_MARK2 = ['ガッツには髑髏の騎士とい', 'あっても生還は確実です。'] as const;
+const EX2_MARKS: [string, number, readonly [string, string], string][] = [
+  ['ex2-turn1-mark1', 1, EX2_TURN1_MARK1, '第一に、〜生存できます。'],
+  ['ex2-turn1-mark2', 1, EX2_TURN1_MARK2, 'ナッパ戦の戦場から距離を取り、〜逃走手段もあります。'],
+  ['ex2-turn1-mark3', 1, EX2_TURN1_MARK3, '第二に、〜確実に存在します。'],
+  ['ex2-turn1-mark4', 1, EX2_TURN1_MARK4, '第三に、〜根本的に異なります。'],
+  ['ex2-turn2-mark1', 2, EX2_TURN2_MARK1, '第一に、ガッツは原作においても実際に蝕を生き延びています。'],
+  ['ex2-turn2-mark2', 2, EX2_TURN2_MARK2, '原作のガッツは知識なしで生還したのですから、知識ありならさらに有利です。'],
+  ['ex2-turn2-mark3', 2, EX2_TURN2_MARK3, '蝕が始まる前にベヘリットの危険性を知っているため、グリフィスからベヘリットを奪う'],
+  ['ex2-turn2-mark4', 2, EX2_TURN2_MARK4, 'チャオズの身体能力では〜物理的な対抗手段が存在しないのです。'],
+  ['ex2-turn3-mark1', 3, EX2_TURN3_MARK1, 'ナッパがチャオズ一人を追いかけ回す理由がありません。戦闘に参加せず離脱すれば、逃走は十分可能です。'],
+  ['ex2-turn3-mark2', 3, EX2_TURN3_MARK2, 'ベルセルクの世界では因果律という概念が支配しており、ベヘリットは持ち主の元に戻るとされています。'],
+  ['ex2-turn3-mark3', 3, EX2_TURN3_MARK3, '超人的な戦闘力を持つ〜発揮できる保証はありますか？'],
+  ['ex2-turn4-mark1', 4, EX2_TURN4_MARK1, 'そのキャラの肉体に入るのが前提です。ガッツの筋力・体力・耐久力はそのまま使えます。'],
+  ['ex2-turn4-mark2', 4, EX2_TURN4_MARK2, 'テーマは「生き残る可能性」です。〜「生き残った」とは言えません。'],
+  ['ex2-turn5-mark1', 5, EX2_TURN5_MARK1, '「ドラゴンボールでの復活は生き残りではない」という指摘については一定の理解を示します。'],
+  ['ex2-turn5-mark2', 5, EX2_TURN5_MARK2, '相手はターン2で〜いまだ反論がありません。'],
+  ['ex2-turn6-mark1', 6, EX2_TURN6_MARK1, 'まず、ベヘリットを奪う〜受け入れ、撤回します。'],
+  ['ex2-turn6-mark2', 6, EX2_TURN6_MARK2, '超人的な肉体の耐久力そのものが〜防御に徹するという戦略が取れます。'],
+  ['ex2-turn7-mark1', 7, EX2_TURN7_MARK1, 'ナッパがわざわざ〜最弱の敵を追いかけるでしょうか。'],
+  ['ex2-turn7-mark2', 7, EX2_TURN7_MARK2, 'ガッツの蝕での生存要因は〜内面の強さが複合的に必要でした。'],
+  ['ex2-turn8-mark1', 8, EX2_TURN8_MARK1, 'ナッパは「弱者をいたぶる戦い方」をする残虐な性格であり'],
+  ['ex2-turn8-mark2', 8, EX2_TURN8_MARK2, 'ガッツには髑髏の騎士という確定した救出イベントがあり、重傷の可能性はあっても生還は確実です。'],
+];
 
 export const SCENES: Scene[] = [
   {
@@ -1270,6 +1316,74 @@ export const SCENES: Scene[] = [
       await page.waitForTimeout(5000);
     },
   },
+  // ---- 3本目(実例編2)。見せる議論は record.json の debates.examples2。色を付ける場面は EX2_MARKS から作る ----
+  {
+    id: 'ex2-open',
+    kind: 'still',
+    video: 'examples2',
+    title: '実例編2: 議論の画面を開いたところ(見出し。カットインは消す)',
+    loggedIn: true,
+    needsDebate: true,
+    async run(page, ctx) {
+      await openDebateWithoutCutIn(page, ctx);
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+      await page.waitForTimeout(500);
+    },
+  },
+  ...ex2MarkScenes(),
+  {
+    id: 'ex2-turn2-clear',
+    kind: 'still',
+    video: 'examples2',
+    title: '実例編2: ex2-turn2-mark3 の終わりの位置で、色を消したところ',
+    loggedIn: true,
+    needsDebate: true,
+    async run(page, ctx) {
+      await openDebateWithoutCutIn(page, ctx);
+      await markText(page, '#turn-2 .speech-body', ...EX2_TURN2_MARK3, { animate: false });
+      await clearMarks(page);
+    },
+  },
+  {
+    id: 'ex2-result',
+    kind: 'video',
+    video: 'examples2',
+    title: '実例編2: ターン8の終わりから、結果の節までスクロールする',
+    loggedIn: true,
+    needsDebate: true,
+    // ex2-turn8-mark2 の終わり(ターン8の最後の文に色を付けた状態)と同じ状態から録る
+    async setup(page, ctx) {
+      await openDebateWithoutCutIn(page, ctx);
+      await scrollTurn8End(page, 'instant');
+      await markText(page, '#turn-8 .speech-body', ...EX2_TURN8_MARK2, { animate: false, scroll: false });
+    },
+    async run(page) {
+      await page.waitForTimeout(500);
+      await scrollToTop(page, '#result', 'smooth');
+      // 勝ち負けが出る動きを見せる
+      await page.waitForTimeout(5000);
+    },
+  },
+  {
+    id: 'ex2-verdict',
+    kind: 'video',
+    video: 'examples2',
+    title: '実例編2: 結果の節から、判定の内訳(審判3人のカード)までスクロールする',
+    loggedIn: true,
+    needsDebate: true,
+    // ex2-result の終わり(結果の節が画面の上、勝ち負けが出た後)と同じ状態から録る
+    async setup(page, ctx) {
+      await openDebateWithoutCutIn(page, ctx);
+      await scrollToTop(page, '#result', 'instant');
+      await page.waitForTimeout(5000);
+      await waitForImages(page);
+    },
+    async run(page) {
+      await page.waitForTimeout(500);
+      await scrollToTop(page, '#verdict', 'smooth');
+      await page.waitForTimeout(5000);
+    },
+  },
 ];
 
 /** ターン8の終わりの文を、画面の下の方(高さの70%)に止める。真ん中に寄せると、すぐ下の結果の節(勝ち負け)が映る */
@@ -1308,3 +1422,48 @@ const EX = {
   conModel: 'Mistral Large 3',
   turns: 8,
 };
+
+/** 3本目の、ターン8の終わりの文に色を付ける場面 */
+const EX2_LAST_MARK = 'ex2-turn8-mark2';
+
+/**
+ * 3本目の、文に色を付ける場面。どれも、1つ前の場面の終わりと同じ状態(前の文に色を付けた位置)から、前の色を消して録る。
+ * ターンが替わるときは、先に新しいターンの頭までなめらかにスクロールしてから、文を真ん中に寄せて塗る
+ */
+function ex2MarkScenes(): Scene[] {
+  return EX2_MARKS.map(([id, turn, mark, text], i): Scene => {
+    const prev = EX2_MARKS[i - 1];
+    return {
+      id,
+      kind: 'video',
+      video: 'examples2',
+      title: `実例編2: ターン${turn}の「${text}」に色を付ける`,
+      loggedIn: true,
+      needsDebate: true,
+      async setup(page, ctx) {
+        await openDebateWithoutCutIn(page, ctx);
+        if (prev) {
+          await markText(page, `#turn-${prev[1]} .speech-body`, ...prev[2], { animate: false });
+          await clearMarks(page);
+        } else {
+          await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+        }
+      },
+      async run(page) {
+        await page.waitForTimeout(300);
+        if (!prev || prev[1] !== turn) {
+          await scrollToTurn(page, turn, 'smooth');
+          await page.waitForTimeout(300);
+        }
+        if (id === EX2_LAST_MARK) {
+          // ターン8の終わりの文。真ん中に寄せると、すぐ下の結果の節(勝ち負け)が映るので、画面の下の方に止める
+          await scrollTurn8End(page, 'smooth');
+          await markText(page, `#turn-${turn} .speech-body`, ...mark, { scroll: false });
+        } else {
+          await markText(page, `#turn-${turn} .speech-body`, ...mark);
+        }
+        await page.waitForTimeout(5000);
+      },
+    };
+  });
+}

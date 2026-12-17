@@ -1,6 +1,6 @@
 // セリフを時間の上に並べる(Remotion と CLI の両方で使う。Node の機能を使わない)
 // docs/06-explainer-video/README.md「映像」
-import type { ScreenRef, ScriptLine } from './script.ts';
+import type { ScreenRef, ScreenTable, ScriptLine } from './script.ts';
 import type { VoiceLine } from './voice/build.ts';
 
 export const FPS = 30;
@@ -70,7 +70,10 @@ export const isMouthOpen = (voice: VoiceLine, sec: number) => voice.mouth.some((
 
 /** 画面の映像を出す区間 */
 export interface ScreenSegment {
+  /** 録った場面の ID(表のときは空) */
   id: string;
+  /** 録った画面の代わりに出す表 */
+  table?: ScreenTable;
   /** 始まりのフレームと長さ */
   from: number;
   frames: number;
@@ -93,14 +96,16 @@ export function screenSegments(lines: TimedLine[], totalFrames: number): ScreenS
     if (l.screen !== undefined) cur = l.screen;
     if (!cur) return;
     const last = segs[segs.length - 1];
-    const continues = last && last.id === cur.id && last.from + last.frames === from && (l.screen === undefined || l.screen?.start === undefined);
+    // 表は、同じ指定(省いて続けたもの)の間だけ続ける
+    const same = last && (cur.table ? last.table === cur.table : !last.table && last.id === cur.id);
+    const continues = same && last.from + last.frames === from && (l.screen === undefined || l.screen?.start === undefined);
     if (continues) {
       last.frames = end - last.from;
       if (l.screen?.zoom !== undefined) last.zoom = l.screen.zoom;
       if (l.screen?.focus !== undefined) last.focus = l.screen.focus;
       return;
     }
-    segs.push({ id: cur.id, from, frames: end - from, start: cur.start ?? 0, zoom: cur.zoom ?? 1.06, focus: cur.focus ?? [0.5, 0.5] });
+    segs.push({ id: cur.id ?? '', ...(cur.table ? { table: cur.table } : {}), from, frames: end - from, start: cur.start ?? 0, zoom: cur.zoom ?? 1.06, focus: cur.focus ?? [0.5, 0.5] });
   });
   return segs;
 }

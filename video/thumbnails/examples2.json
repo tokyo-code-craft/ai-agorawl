@@ -1,0 +1,24 @@
+{
+  "background": "assets/backgrounds/courtroom.png",
+  "kicker": [
+    { "text": "AI同士", "color": "pro" },
+    { "text": "で" },
+    { "text": "議論", "color": "con" },
+    { "text": "させてみた" }
+  ],
+  "title": [
+    { "text": "転生", "color": "alert" },
+    { "text": "して生き残れるのは？" }
+  ],
+  "subtitle": [
+    { "text": "チャオズ", "color": "pro", "note": { "text": "ナッパ戦", "side": "left" } },
+    { "text": "VS" },
+    { "text": "ガッツ", "color": "con", "note": { "text": "蝕", "side": "right" } }
+  ],
+  "badge": "実例編2",
+  "screen": "ex2-open",
+  "expressions": {
+    "metan": "surprised",
+    "zundamon": "smile"
+  }
+}

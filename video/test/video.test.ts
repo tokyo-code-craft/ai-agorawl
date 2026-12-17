@@ -119,3 +119,47 @@ test('2人で同時に言う行: 長い方の音声に合わせて進み、with 
   assert.equal(timed[0].frames, 2 * FPS);
   assert.throws(() => parseScript(JSON.stringify({ title: 't', lines: [{ speaker: 'zundamon', with: 'zundamon', text: 'a' }] })));
 });
+
+test('表の場面: id か table のどちらか1つ。行は [項目名, 中身] か、3つ目に pro・con', () => {
+  const s = (screen: unknown) => JSON.stringify({ title: 't', lines: [{ speaker: 'metan', text: 'a', screen }] });
+  const table = { title: '設定', rows: [['テーマ', 'x'], ['先攻', 'y', 'pro']] };
+  assert.deepEqual(parseScript(s({ table })).lines[0].screen?.table, table);
+  assert.throws(() => parseScript(s({ id: 'a', table })), /どちらか1つ/);
+  assert.throws(() => parseScript(s({})), /どちらか1つ/);
+  assert.throws(() => parseScript(s({ table: { rows: [] } })), /rows/);
+  assert.throws(() => parseScript(s({ table: { rows: [['先攻', 'y', 'left']] } })), /rows/);
+  assert.throws(() => parseScript(s({ table, start: 1 })), /start/);
+});
+
+test('表の区間: 省いた行の間は続け、録った場面に替わったら分ける', async () => {
+  const { screenSegments } = await import('../src/timeline.ts');
+  const v = { file: 'x.wav', duration: 1, mouth: [] };
+  const table = { rows: [['テーマ', 'x']] as [string, string][] };
+  const line = (from: number, screen?: object | null) => ({ speaker: 'zundamon' as const, text: 't', voice: v, from, frames: 30, ...(screen !== undefined ? { screen } : {}) });
+  const segs = screenSegments([line(0, { table }), line(40), line(80, { id: 'a' }), line(120, { table: { rows: [['テーマ', 'y']] } })], 160);
+  assert.deepEqual(
+    segs.map((s) => [s.id, !!s.table, s.from, s.frames]),
+    [
+      ['', true, 0, 80],
+      ['a', false, 80, 40],
+      ['', true, 120, 40],
+    ],
+  );
+});
+
+test('読みの辞書: 語はカタカナの読みと0以上の整数のアクセント。同じ語は2回書けない', () => {
+  const s = (dictionary: unknown) => JSON.stringify({ title: 't', dictionary, lines: [{ speaker: 'metan', text: 'a' }] });
+  const d = [{ word: 'ベヘリット', pronunciation: 'ベヘリット', accent: 1 }];
+  assert.deepEqual(parseScript(s(d)).dictionary, d);
+  assert.throws(() => parseScript(s([{ word: 'ベヘリット', pronunciation: 'べへりっと', accent: 1 }])), /カタカナ/);
+  assert.throws(() => parseScript(s([{ word: 'ベヘリット', pronunciation: 'ベヘリット', accent: -1 }])), /accent/);
+  assert.throws(() => parseScript(s([...d, ...d])), /2回/);
+});
+
+test('音声の鍵: 辞書の語を含む読みだけ、語の読みとアクセントで変わる', async () => {
+  const { voiceKey } = await import('../src/voice/build.ts');
+  const d = [{ word: 'ベヘリット', pronunciation: 'ベヘリット', accent: 1 }];
+  assert.equal(voiceKey(3, 'こんにちは', 1.2, d), voiceKey(3, 'こんにちは', 1.2, []));
+  assert.notEqual(voiceKey(3, 'ベヘリットを奪う', 1.2, d), voiceKey(3, 'ベヘリットを奪う', 1.2, []));
+  assert.notEqual(voiceKey(3, 'ベヘリットを奪う', 1.2, d), voiceKey(3, 'ベヘリットを奪う', 1.2, [{ ...d[0], accent: 0 }]));
+});
