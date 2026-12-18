@@ -47,7 +47,8 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 - `.github/workflows/` : GitHub Actions(PRの自動レビュー)
 - `video/` : 解説動画の自動生成
 - `docs/` : 仕様の正本
-- `CONTRIBUTING.md` : Issue・PR・ブランチ・コミットの汎用のルール(他のリポジトリでも使える形で書く)
+- `CONTRIBUTING.md` : Issue・PR・ブランチ・コミットとリポジトリの精査の汎用のルール(他のリポジトリでも使える形で書く)
+- `.claude/skills/` : Claude Code のスキル。`repo-audit` はリポジトリの精査、`branch-audit` はブランチの分の精査の手順(どちらも汎用。他のリポジトリでも使える形で書く)
 
 ## 守るべき設計方針
 
@@ -66,6 +67,9 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 - 認証情報、`.env`、`cdk.out` はコミットしない。
 - 不明点は推測で進めず、ユーザーに確認する。
 - 外部のサービス(AWS、Azure、GitHub など)の画面・手順・仕組み・制限について答える前に、公式のドキュメントを読むか、CLI・API で実際の状態を確かめる。確かめずに、画面の名前や手順を書かない。確かめられないことは「確かめていない」と書き、手順として並べない。
+- リポジトリの精査(`CONTRIBUTING.md`「リポジトリの精査」)は、スキル `/repo-audit` で行う。リポジトリを公開する前、公開・非公開を切り替える前、リポジトリの設定を変える前には、依頼者に言われなくても行い、結果を報告してから進める。
+- ブランチの分の精査(`CONTRIBUTING.md`「ブランチの分の精査」)は、スキル `/branch-audit` で行う。push する前と PR を作る前には、依頼者に言われなくても行い、結果を報告してから進める。ログの置き場所は `tmp/branch-audit/`(コミットしない)。
+- 文書に書いてあることと、実際の設定・挙動の食い違いに気づいたら、精査の途中でなくても、補足や仕様の行にせず、まず食い違いとして報告する。
 
 ## Issue と PR
 
