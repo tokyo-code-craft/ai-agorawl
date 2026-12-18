@@ -96,7 +96,7 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 
 - 不具合を表すラベルは `bug`(GitHub に最初からあるもの)。領域のラベルと一緒に付ける。機能の追加などには、種類のラベルは付けない。
 
-- このリポジトリは、Issue・PR・#6 ごと公開する想定で扱う。書く文章は `CONTRIBUTING.md`「Issue・PR・コメントに書く文章」に従う。このリポジトリで書かないもの・伏せるものの例:
+- このリポジトリは、Issue・PR・#6 ごと公開している。書く文章は `CONTRIBUTING.md`「Issue・PR・コメントに書く文章」に従う。このリポジトリで書かないもの・伏せるものの例:
   - AWS のアカウント ID、Cognito のユーザープール ID とクライアント ID、API Gateway の URL(`xxxx.execute-api…`)、ログインに使うメールアドレス。必要なら `<ユーザープール ID>` のように書く。
   - `infra/local.json`、`app/web/public/config.json`、`.env` の中身。
   - 議論の ID、テーマ、モデル名、費用の額、コマンドの名前、公開している画面の URL(CloudFront。記事などですでに公開している)は書いてよい。
@@ -120,7 +120,6 @@ AWS(CDK / Lambda / Step Functions / Bedrock / DynamoDB / API Gateway)で構築�
 - 動作確認(デプロイ後): `npm run start-debate -- "テーマ" "先攻の立場" "後攻の立場" [maxTurns]`
 - 議論の分析(デプロイ後): `npm run analyze-debate -- <議論ID> [<議論ID> …]`
 - HTTP APIの動作確認(デプロイ後): `AGORAWL_USER=… AGORAWL_PASSWORD=… npm run call-api -- <list|get|create|watch|raw> …`
-- 公開用のリポジトリ(`tokyo-code-craft/ai-agorawl-public`)へ写す: `npm run publish-public`(ユーザーの指示があるときのみ。先に `npm run publish-public -- --dry-run` で差分を見せる。手元の `main` を GitHub の `main` と同じにしておく。仕様: `docs/00-overview/README.md`「リポジトリの公開」)
 - Azure 側の準備(最初の1回だけ。`az login` の後。状態のファイルを置くストレージを作り、`infra/local.json` に名前と暗号化の合言葉を書き足す): `bash infra/azure/bootstrap.sh`
 - Azure 側の変更を見る・作る(`infra/azure/` で実行): `tofu init`、`tofu plan`、`tofu apply`(apply はユーザーの指示があるときのみ。仕様: `docs/01-architecture/README.md`「Azure の構成」)
 - Azure のモデルの呼び出し先の URL とキーを、AWS の Secrets Manager(`agorawl/azure-foundry`)に入れる(`az login` と AWS の認証の後。キーを作り直したときも): `npm run put-azure-key`(ユーザーの指示があるときのみ。仕様: `docs/01-architecture/README.md`「AWS からの呼び出し」)

@@ -87,7 +87,7 @@ npm run cdk -- deploy --all          # すべてのスタックをデプロイ�
 
 開発は Claude Code で行っています。AI への作業の決まりは [CLAUDE.md](CLAUDE.md)、Issue・PR・コミットの決まりは [CONTRIBUTING.md](CONTRIBUTING.md) にあります。
 
-このリポジトリは、開発に使っているリポジトリから、区切りのよいときに写した公開版です。開発の履歴、Issue、PR は含みません。文書の中の「Issue #103」などの番号は、開発に使っているリポジトリの Issue です。
+開発の履歴、Issue、PR もこのリポジトリで公開しています。どう考え、何がうまくいかず、どう変えたかの記録は、[Issue #6](https://github.com/tokyo-code-craft/ai-agorawl/issues/6)(開発の経緯)にあります。
 
 ## ライセンス
 

@@ -66,27 +66,18 @@
 
 ### リポジトリの公開
 
-開発に使うリポジトリ(`tokyo-code-craft/ai-agorawl`)を、Issue・PR・開発の経緯(#6)ごと公開する想定で扱う。そのため、Issue・PR・コメント・コミットのメッセージは、今から公開されるものとして書く(書き方は `CONTRIBUTING.md`「Issue・PR・コメントに書く文章」と `CLAUDE.md`「Issue と PR」)。
+開発に使うリポジトリ(`tokyo-code-craft/ai-agorawl`)を、Issue・PR・開発の経緯(#6)ごと公開する。Issue・PR・コメント・コミットのメッセージは、公開されるものとして書く(書き方は `CONTRIBUTING.md`「Issue・PR・コメントに書く文章」と `CLAUDE.md`「Issue と PR」)。
 
 | 項目 | 内容 | 状態 |
 |---|---|---|
-| 開発に使うリポジトリ | Issue・PR・#6 ごと公開する想定で扱う。公開するまでは非公開 | 確定 |
-| 公開するときの、コミットの作者の扱い | 開発の履歴の一部のコミットの作者とコミッターに、個人のメールアドレスが入っている。履歴は書き換えずにそのまま公開する(過去のコミットのアドレスは見える)。それより後のコミットは、noreply のアドレスにする(`CONTRIBUTING.md`「コミット」) | 確定 |
-| 公開用のリポジトリ `ai-agorawl-public` | いずれ消す。場所を書いてある文書があるため、開発に使うリポジトリを公開するまでは残し、下の決まりで写し続ける | 確定 |
-
-`ai-agorawl-public` へ写す決まり(開発に使うリポジトリを公開するまで):
-
-| 項目 | 内容 | 状態 |
-|---|---|---|
-| 公開用のリポジトリ | `tokyo-code-craft/ai-agorawl-public`(公開) | 確定 |
-| 履歴 | 開発の履歴は写さない。写すたびに「公開版(YYYY-MM-DD)」のコミットを1つ足す。作者とコミッターは、写す人の GitHub の noreply のアドレス(`<ID>+<ユーザー名>@users.noreply.github.com`)にする | 確定 |
-| 写すとき | 区切りのよいとき(動画を出すときなど)に、開発に使うリポジトリの `main` から写す(`npm run publish-public`。→ `tools/README.md`) | 確定 |
-| 写すもの | `main` でコミットしているファイルすべて(`CLAUDE.md` を含む)。ただし、PR の自動レビュー(`.github/workflows/claude-code-review.yml`)は写さない(公開用では PR を受け付けない) | 確定 |
-| 写さないもの | Issue、PR、開発の経緯(#6)。文書の中の Issue の番号(「Issue #103」など)は、そのまま残す(公開用のリポジトリには、その Issue はない) | 確定 |
+| 開発に使うリポジトリ | Issue・PR・#6 ごと公開する | 確定 |
+| コミットの作者の扱い | 開発の履歴の一部のコミットの作者とコミッターに、個人のメールアドレスが入っている。履歴は書き換えずにそのまま公開する(過去のコミットのアドレスは見える)。それより後のコミットは、noreply のアドレスにする(`CONTRIBUTING.md`「コミット」) | 確定 |
 | ライセンス | MIT(コード、文書、画面の絵のすべて)。`LICENSE` に書く | 確定 |
 | README | 外の人向けに、何ができるか、動かし方(AWS のアカウントが要る)、費用の注意、Issue と PR の受け付けを書く | 確定 |
-| Issue と PR | 公開用のリポジトリでは、Issue は受け付け、PR は受け付けない(README に書く) | 確定 |
-| 公開用のリポジトリの設定 | `main` の強制プッシュと削除を禁止する。秘密の検出(push protection)を有効にする。Dependabot の脆弱性の知らせを有効にする(更新の PR は作らせない) | 確定 |
+| Issue と PR | Issue は受け付け、外の人の PR は受け付けない。GitHub の設定で、PR を作れるのを Collaborators だけにする(`pull_request_creation_policy: collaborators_only`)。README にも書く | 確定 |
+| 外の人の PR と PR の自動レビュー | PR の自動レビューは `pull_request` で動かす。フォークから出た PR で動いたワークフローには、シークレット(`CLAUDE_CODE_OAUTH_TOKEN`)が渡らない。シークレットが渡る `pull_request_target` は使わない | 確定 |
+| リポジトリの設定 | `main` の強制プッシュと削除を禁止する。秘密の検出(push protection)を有効にする。Dependabot の脆弱性の知らせを有効にする(更新の PR は作らせない) | 確定 |
+| 公開用のリポジトリ `ai-agorawl-public` | もう写さない。最後に写した中身のまま公開しておき、リンクを書いた所(解説動画の概要欄など)をすべて `ai-agorawl` に書き換えたら消す。`ai-agorawl` への案内は足さない(暫定で残すだけのため) | 確定 |
 
 ## 検討事項(未決)
 
