@@ -328,7 +328,7 @@ HTTP APIで議論を始めるたびに、管理者にメールで知らせる。
 | グループ | `admin` と `demo` を AuthStack が作る | 確定 |
 | 両方のグループに入っている人 | 管理者として扱う | 確定 |
 | 種類の変更 | 管理者が AWS CLI で、グループに入れるか外す(`aws cognito-idp admin-add-user-to-group` / `admin-remove-user-from-group`)。変えた後は、ログインし直すとトークンに反映される | 確定 |
-| 今のアカウント | `agorawl-dev@example.com` は管理者、`demo@example.com` はデモ。一般のアカウントは、しばらく作らない | 確定 |
+| 今のアカウント | 管理者のアカウントが1つ、`demo@example.com` はデモ。一般のアカウントは、しばらく作らない | 確定 |
 | 見分ける場所 | API と WebSocket と画面で、「管理者の見分け方」と同じく `cognito:groups` を読む。デモかどうかを使うのは `POST /debates` だけ | 確定 |
 
 ### ログインのロック
