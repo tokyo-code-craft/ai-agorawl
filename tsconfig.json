@@ -29,7 +29,6 @@
     "tools/analyze-debate/test",
     "tools/call-api/src",
     "tools/put-azure-key/src",
-    "tools/publish-public/src",
     "tools/unlock-user/src",
     "tools/generate-illustration/src",
     "tools/generate-illustration/test"
