@@ -76,7 +76,7 @@
 | README | 外の人向けに、何ができるか、動かし方(AWS のアカウントが要る)、費用の注意、Issue と PR の受け付けを書く | 確定 |
 | Issue と PR | Issue は受け付け、外の人の PR は受け付けない。GitHub の設定で、PR を作れるのを Collaborators だけにする(`pull_request_creation_policy: collaborators_only`)。README にも書く | 確定 |
 | 外の人の PR と PR の自動レビュー | PR の自動レビューは `pull_request` で動かす。フォークから出た PR で動いたワークフローには、シークレット(`CLAUDE_CODE_OAUTH_TOKEN`)が渡らない。シークレットが渡る `pull_request_target` は使わない | 確定 |
-| リポジトリの設定 | `main` の強制プッシュと削除を禁止する。秘密の検出(push protection)を有効にする。Dependabot の脆弱性の知らせを有効にする(更新の PR は作らせない) | 確定 |
+| リポジトリの設定 | `main` の強制プッシュと削除を禁止する。秘密の検出(push protection)を有効にする。Dependabot は、脆弱性の知らせ(Dependabot alerts)だけを有効にする。知らせは、使っているライブラリ(`package-lock.json` などから読む)に脆弱性が見つかると、書き込みの権限を持つ人にメールと Security の画面で知らせる。PR を作る機能(脆弱性の修正の Dependabot security updates、版の更新の Dependabot version updates)は使わない(`.github/dependabot.yml` は置かない) | 確定 |
 | 公開用のリポジトリ `ai-agorawl-public` | もう写さない。最後に写した中身のまま公開しておき、リンクを書いた所(解説動画の概要欄など)をすべて `ai-agorawl` に書き換えたら消す。`ai-agorawl` への案内は足さない(暫定で残すだけのため) | 確定 |
 
 ## 検討事項(未決)
