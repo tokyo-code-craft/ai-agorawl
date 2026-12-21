@@ -76,7 +76,8 @@
 | README | 外の人向けに、何ができるか、動かし方(AWS のアカウントが要る)、費用の注意、Issue と PR の受け付けを書く | 確定 |
 | Issue と PR | Issue は受け付け、外の人の PR は受け付けない。GitHub の設定で、PR を作れるのを Collaborators だけにする(`pull_request_creation_policy: collaborators_only`)。README にも書く | 確定 |
 | 外の人の PR と PR の自動レビュー | PR の自動レビューは `pull_request` で動かす。フォークから出た PR で動いたワークフローには、シークレット(`CLAUDE_CODE_OAUTH_TOKEN`)が渡らない。シークレットが渡る `pull_request_target` は使わない | 確定 |
-| リポジトリの設定 | `main` の強制プッシュと削除を禁止する。秘密の検出(push protection)を有効にする。Dependabot は、脆弱性の知らせ(Dependabot alerts)だけを有効にする。知らせは、使っているライブラリ(`package-lock.json` などから読む)に脆弱性が見つかると、書き込みの権限を持つ人にメールと Security の画面で知らせる。PR を作る機能(脆弱性の修正の Dependabot security updates、版の更新の Dependabot version updates)は使わない(`.github/dependabot.yml` は置かない) | 確定 |
+| `main` のルールセット | `main` に、次の4つの決まりを入れる。例外(バイパス)は置かず、管理者も従う。①消せない(Restrict deletions)。②強制 push できない(Block force pushes)。③PR を通さずに変えられない(Require a pull request before merging)。承認の数は0(書き込める人が1人で、1以上にすると自分の PR をマージできないため)。マージの方式は、マージコミット・squash・rebase のどれでもよい。④PR のレビューのコメントが、すべて解決済みでないとマージできない(Require conversation resolution)。秘密の検出の知らせが残っているとマージさせない決まり(Require secret scanning alerts are resolved。試験提供)は、ルールセットを作る REST API の文書に書き方が載ったら足す。チェックが通るまでマージさせない決まり(Require status checks to pass)は、テストを動かす CI ができるまで入れない | 確定 |
+| リポジトリの設定 | 秘密の検出(secret scanning)と push protection を有効にする。push protection は、秘密の値の入った push を GitHub が断る。Dependabot は、脆弱性の知らせ(Dependabot alerts)だけを有効にする。知らせは、使っているライブラリ(`package-lock.json` などから読む)に脆弱性が見つかると、書き込みの権限を持つ人にメールと Security の画面で知らせる。PR を作る機能(脆弱性の修正の Dependabot security updates、版の更新の Dependabot version updates)は使わない(`.github/dependabot.yml` は置かない) | 確定 |
 | 公開用のリポジトリ `ai-agorawl-public` | もう写さない。最後に写した中身のまま公開しておき、リンクを書いた所(解説動画の概要欄など)をすべて `ai-agorawl` に書き換えたら消す。`ai-agorawl` への案内は足さない(暫定で残すだけのため) | 確定 |
 
 ## 検討事項(未決)
