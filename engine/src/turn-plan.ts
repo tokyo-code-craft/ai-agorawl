@@ -15,7 +15,7 @@ export const OPENING_TURNS = 2;
 
 /** 立論のターンか */
 export function isOpeningTurn(turn: number): boolean {
-  return turn <= OPENING_TURNS;
+  return turn < OPENING_TURNS;
 }
 
 /** 自分の最初の攻防のターンか(ターン3が先攻、ターン4が後攻) */
@@ -53,5 +53,5 @@ export function turnEnd(turn: number, maxTurns: number, message: Pick<Message, '
 /** このターンを含めた、その発言者の残りの発言回数(ターン N まで) */
 export function remainingTurns(turn: number, maxTurns: number): number {
   if (turn > maxTurns) return 0;
-  return Math.floor((maxTurns - turn) / 2) + 1;
+  return Math.floor((maxTurns - turn) / 2);
 }
