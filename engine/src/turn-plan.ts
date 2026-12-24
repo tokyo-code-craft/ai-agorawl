@@ -53,5 +53,5 @@ export function turnEnd(turn: number, maxTurns: number, message: Pick<Message, '
 /** このターンを含めた、その発言者の残りの発言回数(ターン N まで) */
 export function remainingTurns(turn: number, maxTurns: number): number {
   if (turn > maxTurns) return 0;
-  return Math.floor((maxTurns - turn) / 2);
+  return Math.floor((maxTurns - turn) / 2) + 1;
 }
