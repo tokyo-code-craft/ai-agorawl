@@ -15,7 +15,7 @@ export const OPENING_TURNS = 2;
 
 /** 立論のターンか */
 export function isOpeningTurn(turn: number): boolean {
-  return turn < OPENING_TURNS;
+  return turn <= OPENING_TURNS;
 }
 
 /** 自分の最初の攻防のターンか(ターン3が先攻、ターン4が後攻) */
