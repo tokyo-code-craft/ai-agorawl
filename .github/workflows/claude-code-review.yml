@@ -27,5 +27,19 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           plugin_marketplaces: "https://github.com/anthropics/claude-plugins-official.git"
           plugins: "code-review@claude-plugins-official"
-          prompt: "/code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
-          claude_args: '--allowedTools "mcp__github_inline_comment__create_inline_comment"'
+          # プラグインの手順(1〜6)どおり、子エージェントで調べさせる(#13)。本体だけで判断すると、差分を1回読むだけの浅いレビューになる
+          prompt: |
+            /code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}
+
+            このコマンドに書かれた手順 1〜6 を、省略せずに、書かれたとおりに行うこと。各手順の子エージェントは Agent ツール(古い名前は Task ツール)で立ち上げ、指定されたモデル(haiku・sonnet・opus)を使うこと。手順 4 では4体を並行して立ち上げ、手順 5 では見つかった指摘を1件ずつ子エージェントに確かめさせること。本体だけで差分を読んで判断しないこと。
+            子エージェントは、裏で動かさずに(run_in_background: false)立ち上げ、その結果を受け取ってから次の手順へ進むこと。この実行は、本体が終わった時点で閉じるため、完了の通知を待って終わってはいけない。手順 7〜9(結果のまとめとコメント)まで終えてから終わること。
+            手順 1 のうち、「Claude がすでにこの PR にコメントしている」かどうかは確かめないこと(PR への push のたびにレビューするため)。閉じた PR、下書きの PR などの、ほかの確認は書かれたとおりに行うこと。
+            コメントする前に、この PR にある前の回の Claude のコメントを読むこと。まとめのコメントは `gh pr view ${{ github.event.pull_request.number }} --comments` で、行ごとのコメントは `gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments` で読む。前の回と同じ指摘は、もう一度書かないこと。
+            PR に書くコメントは、すべて日本語で書くこと。まとめのコメントには、レビューした PR の先頭のコミットの ID(フルの ID)を書くこと。指摘がないときのコメントは、コマンドに書かれた英語の文ではなく、次の日本語の文にすること(<コミットの ID> は、レビューしたコミットの ID に置き換える)。
+
+            ## コードレビュー
+
+            <コミットの ID> で、指摘はありません。不具合と CLAUDE.md の決まりへの違反を確かめました。
+          # 子エージェントを立ち上げる道具(Agent。古い名前は Task)と、プラグインの allowed-tools と同じ gh のコマンドを許す
+          # 前の回の行ごとのコメントを読むため、この PR の行ごとのコメントを読む gh api だけを足す(gh pr view --comments では読めない)
+          claude_args: '--allowedTools "Agent,Task,Bash(gh issue view:*),Bash(gh search:*),Bash(gh issue list:*),Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh api repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/comments:*),mcp__github_inline_comment__create_inline_comment"'
